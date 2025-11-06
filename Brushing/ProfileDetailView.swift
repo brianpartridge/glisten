@@ -12,6 +12,8 @@ struct ProfileDetailView: View {
     @State private var profile: Profile
     @State private var showingEditProfile = false
     @State private var navigateToBrushingActivity = false
+    @State private var selectedPhotoIdentifier: String?
+    @State private var showingFullscreenPhoto = false
     
     var onProfileDeleted: (() -> Void)?
     
@@ -105,7 +107,15 @@ struct ProfileDetailView: View {
                     } else {
                         VStack(spacing: 0) {
                             ForEach(recentBrushingEvents) { event in
-                                BrushingEventRow(event: event)
+                                BrushingEventRow(
+                                    event: event,
+                                    onPhotoTapped: { identifier in
+                                        print("🎯 Setting photo identifier: \(identifier)")
+                                        selectedPhotoIdentifier = identifier
+                                        print("🎯 Showing fullscreen photo")
+                                        showingFullscreenPhoto = true
+                                    }
+                                )
                                 
                                 if event.id != recentBrushingEvents.last?.id {
                                     Divider()
@@ -143,6 +153,17 @@ struct ProfileDetailView: View {
                 }
             )
         }
+        .fullScreenCover(item: Binding(
+            get: { showingFullscreenPhoto && selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: selectedPhotoIdentifier!) : nil },
+            set: { newValue in
+                showingFullscreenPhoto = (newValue != nil)
+                if newValue == nil {
+                    selectedPhotoIdentifier = nil
+                }
+            }
+        )) { wrapper in
+            FullscreenPhotoView(photoIdentifier: wrapper.id)
+        }
     }
     
     private func refreshProfile() {
@@ -153,10 +174,20 @@ struct ProfileDetailView: View {
     }
 }
 
+// MARK: - Photo Identifier Wrapper
+
+struct PhotoIdentifierWrapper: Identifiable {
+    let id: String
+}
+
 // MARK: - Brushing Event Row
 
 struct BrushingEventRow: View {
     let event: BrushingEvent
+    let onPhotoTapped: ((String) -> Void)?
+    
+    @State private var thumbnailImage: UIImage?
+    @StateObject private var photoService = PhotoService()
     
     private var formattedDate: String {
         let formatter = DateFormatter()
@@ -167,9 +198,33 @@ struct BrushingEventRow: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title2)
-                .foregroundColor(.green)
+            // Photo thumbnail or checkmark
+            if let identifier = event.photoLocalIdentifier {
+                Group {
+                    if let thumbnail = thumbnailImage {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.2))
+                            .overlay(
+                                ProgressView()
+                            )
+                    }
+                }
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .onTapGesture {
+                    print("🖼️ Photo tapped with identifier: \(identifier)")
+                    onPhotoTapped?(identifier)
+                }
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 60))
+                    .foregroundColor(.green)
+                    .frame(width: 60, height: 60)
+            }
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Brushed")
@@ -181,9 +236,25 @@ struct BrushingEventRow: View {
             }
             
             Spacer()
+            
+            if event.photoLocalIdentifier != nil {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 12)
+        .task {
+            if let identifier = event.photoLocalIdentifier {
+                await loadThumbnail(identifier: identifier)
+            }
+        }
+    }
+    
+    private func loadThumbnail(identifier: String) async {
+        _ = await photoService.requestAuthorization()
+        thumbnailImage = await photoService.loadThumbnail(for: identifier)
     }
 }
 

@@ -19,6 +19,9 @@ struct ProfileCreationView: View {
     @State private var selectedImage: UIImage?
     @State private var showingImagePicker = false
     @State private var showingDeleteConfirmation = false
+    @State private var selectedAlbumIdentifier: String?
+    @State private var selectedAlbumTitle: String?
+    @State private var showingAlbumPicker = false
     
     var onProfileCreated: ((Profile) -> Void)?
     var onProfileDeleted: (() -> Void)?
@@ -43,6 +46,13 @@ struct ProfileCreationView: View {
         if let profile = existingProfile {
             _name = State(initialValue: profile.name)
             _selectedImage = State(initialValue: profile.avatarImage)
+            _selectedAlbumIdentifier = State(initialValue: profile.selectedAlbumIdentifier)
+            
+            // Load album title if we have an identifier
+            if let albumId = profile.selectedAlbumIdentifier {
+                let photoService = PhotoService()
+                _selectedAlbumTitle = State(initialValue: photoService.getAlbumTitle(for: albumId))
+            }
         }
     }
     
@@ -82,6 +92,39 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
                 
+                Section(header: Text("Photo Album")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let albumTitle = selectedAlbumTitle {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Selected Album")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Text(albumTitle)
+                                        .font(.body)
+                                }
+                                Spacer()
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.green)
+                            }
+                        } else {
+                            Text("Select a photo album to use for brushing photos")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        Button(action: {
+                            showingAlbumPicker = true
+                        }) {
+                            Label(
+                                selectedAlbumTitle == nil ? "Select Album" : "Change Album",
+                                systemImage: "photo.on.rectangle.angled"
+                            )
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                
                 if isEditMode {
                     Section {
                         Button(role: .destructive, action: {
@@ -115,6 +158,12 @@ struct ProfileCreationView: View {
             .sheet(isPresented: $showingImagePicker) {
                 ImagePicker(selectedImage: $selectedImage)
             }
+            .sheet(isPresented: $showingAlbumPicker) {
+                AlbumPickerView { identifier, title in
+                    selectedAlbumIdentifier = identifier
+                    selectedAlbumTitle = title
+                }
+            }
             .alert("Delete Profile", isPresented: $showingDeleteConfirmation) {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive) {
@@ -136,6 +185,7 @@ struct ProfileCreationView: View {
                 id: existing.id,
                 name: trimmedName,
                 avatarImageData: imageData,
+                selectedAlbumIdentifier: selectedAlbumIdentifier,
                 brushingEvents: existing.brushingEvents
             )
             profileManager.updateProfile(updatedProfile)
@@ -145,6 +195,7 @@ struct ProfileCreationView: View {
             let profile = Profile(
                 name: trimmedName,
                 avatarImageData: imageData,
+                selectedAlbumIdentifier: selectedAlbumIdentifier,
                 brushingEvents: []
             )
             profileManager.addProfile(profile)

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Photos
 
 // MARK: - Brushing State
 
@@ -25,6 +26,9 @@ struct BrushingActivityView: View {
     @State private var timer: Timer?
     @State private var showConfetti: Bool = false
     @State private var emojiCenter: CGPoint = .zero
+    @State private var backgroundImage: UIImage?
+    @State private var selectedPhotoAsset: PHAsset?
+    @StateObject private var photoService = PhotoService()
     
     private let countdownDuration = 3
     #if DEBUG
@@ -36,8 +40,23 @@ struct BrushingActivityView: View {
     var onBrushingCompleted: (() -> Void)?
     
     var body: some View {
-        VStack(spacing: 40) {
-            Spacer()
+        ZStack {
+            // Background photo
+            if let backgroundImage = backgroundImage {
+                GeometryReader { geometry in
+                    Image(uiImage: backgroundImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .opacity(0.3)
+                        .blur(radius: 2)
+                }
+                .ignoresSafeArea()
+            }
+            
+            VStack(spacing: 40) {
+                Spacer()
             
             // Main content area
             switch state {
@@ -100,8 +119,9 @@ struct BrushingActivityView: View {
                     Color.clear.frame(height: 100)
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.bottom, 32)
+                .padding(.horizontal, 32)
+                .padding(.bottom, 32)
+            }
         }
         .overlay(
             Group {
@@ -112,6 +132,9 @@ struct BrushingActivityView: View {
         )
         .navigationTitle("Brushing Activity")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await loadRandomPhoto()
+        }
         .onAppear {
             startCountdown()
         }
@@ -238,8 +261,31 @@ struct BrushingActivityView: View {
         return String(format: "%d:%02d", minutes, seconds)
     }
     
+    private func loadRandomPhoto() async {
+        // Only load if profile has a selected album
+        guard let albumId = profile.selectedAlbumIdentifier else { return }
+        
+        // Request authorization if needed
+        _ = await photoService.requestAuthorization()
+        
+        // Get random photo from album
+        guard let asset = photoService.getRandomPhoto(from: albumId) else { return }
+        
+        selectedPhotoAsset = asset
+        
+        // Load the image
+        if let image = await photoService.loadImage(
+            for: asset,
+            targetSize: CGSize(width: 800, height: 800),
+            contentMode: .aspectFill
+        ) {
+            backgroundImage = image
+        }
+    }
+    
     private func saveBrushingEvent() {
-        let newEvent = BrushingEvent()
+        let photoIdentifier = selectedPhotoAsset?.localIdentifier
+        let newEvent = BrushingEvent(photoLocalIdentifier: photoIdentifier)
         
         // Create updated profile with new event
         var updatedProfile = profile
