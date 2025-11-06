@@ -12,9 +12,12 @@ struct ProfileDetailView: View {
     @State private var profile: Profile
     @State private var showingEditProfile = false
     
-    init(profileManager: ProfileManager, profile: Profile) {
+    var onProfileDeleted: (() -> Void)?
+    
+    init(profileManager: ProfileManager, profile: Profile, onProfileDeleted: (() -> Void)? = nil) {
         self.profileManager = profileManager
         _profile = State(initialValue: profile)
+        self.onProfileDeleted = onProfileDeleted
     }
     
     var body: some View {
@@ -59,6 +62,9 @@ struct ProfileDetailView: View {
                 existingProfile: profile,
                 onProfileCreated: { updatedProfile in
                     profile = updatedProfile
+                },
+                onProfileDeleted: {
+                    onProfileDeleted?()
                 }
             )
         }

@@ -25,7 +25,13 @@ struct ProfileListView: View {
                 NavigationLink(
                     destination: Group {
                         if let selected = selectedProfile {
-                            ProfileDetailView(profileManager: profileManager, profile: selected)
+                            ProfileDetailView(
+                                profileManager: profileManager,
+                                profile: selected,
+                                onProfileDeleted: {
+                                    shouldNavigateToDetail = false
+                                }
+                            )
                         }
                     },
                     isActive: $shouldNavigateToDetail

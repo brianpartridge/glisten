@@ -18,8 +18,10 @@ struct ProfileCreationView: View {
     @State private var name: String = ""
     @State private var selectedImage: UIImage?
     @State private var showingImagePicker = false
+    @State private var showingDeleteConfirmation = false
     
     var onProfileCreated: ((Profile) -> Void)?
+    var onProfileDeleted: (() -> Void)?
     
     // Computed property to determine if we're editing
     private var isEditMode: Bool {
@@ -31,10 +33,11 @@ struct ProfileCreationView: View {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImage != nil
     }
     
-    init(profileManager: ProfileManager, existingProfile: Profile? = nil, onProfileCreated: ((Profile) -> Void)? = nil) {
+    init(profileManager: ProfileManager, existingProfile: Profile? = nil, onProfileCreated: ((Profile) -> Void)? = nil, onProfileDeleted: (() -> Void)? = nil) {
         self.profileManager = profileManager
         self.existingProfile = existingProfile
         self.onProfileCreated = onProfileCreated
+        self.onProfileDeleted = onProfileDeleted
         
         // Initialize state with existing profile data if editing
         if let profile = existingProfile {
@@ -78,6 +81,20 @@ struct ProfileCreationView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
                 }
+                
+                if isEditMode {
+                    Section {
+                        Button(role: .destructive, action: {
+                            showingDeleteConfirmation = true
+                        }) {
+                            HStack {
+                                Spacer()
+                                Text("Delete Profile")
+                                Spacer()
+                            }
+                        }
+                    }
+                }
             }
             .navigationTitle(isEditMode ? "Edit Profile" : "New Profile")
             .navigationBarTitleDisplayMode(.inline)
@@ -97,6 +114,14 @@ struct ProfileCreationView: View {
             }
             .sheet(isPresented: $showingImagePicker) {
                 ImagePicker(selectedImage: $selectedImage)
+            }
+            .alert("Delete Profile", isPresented: $showingDeleteConfirmation) {
+                Button("Cancel", role: .cancel) { }
+                Button("Delete", role: .destructive) {
+                    deleteProfile()
+                }
+            } message: {
+                Text("Are you sure you want to delete this profile? This action cannot be undone.")
             }
         }
     }
@@ -127,6 +152,14 @@ struct ProfileCreationView: View {
         }
         
         dismiss()
+    }
+    
+    private func deleteProfile() {
+        guard let profile = existingProfile else { return }
+        
+        profileManager.deleteProfile(profile)
+        dismiss()
+        onProfileDeleted?()
     }
 }
 
