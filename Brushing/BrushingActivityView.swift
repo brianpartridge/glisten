@@ -74,72 +74,96 @@ struct BrushingActivityView: View {
                 .ignoresSafeArea()
             }
             
-            VStack(spacing: 40) {
-                Spacer()
-            
-            // Main content area
-            switch state {
-            case .none:
-                EmptyView()
+            GeometryReader { geometry in
+                let containerSize = geometry.size.width * 0.5
                 
-            case .countdown(let remaining):
-                Text("\(remaining)")
-                    .font(.system(size: 150, weight: .bold))
-                    .foregroundColor(.blue)
-                    .transition(.scale.combined(with: .opacity))
-                
-                Text("Get ready...")
-                    .font(.title)
-                    .fontWeight(.semibold)
-                
-            case .brushing(_):
-                Text("🪥")
-                    .font(.system(size: 150))
-                    .transition(.scale.combined(with: .opacity))
-                
-                Text("Brush your teeth!")
-                    .font(.title)
-                    .fontWeight(.semibold)
-                
-            case .completed:
-                Text("🎉")
-                    .font(.system(size: 150))
-                    .transition(.scale.combined(with: .opacity))
-                    .background(
-                        GeometryReader { geometry in
-                            Color.clear.onAppear {
-                                // Capture position immediately when emoji appears
-                                emojiCenter = CGPoint(
-                                    x: geometry.frame(in: .global).midX,
-                                    y: geometry.frame(in: .global).midY
+                VStack(spacing: 0) {
+                    Spacer()
+                    
+                    // Floating content container (centered, square)
+                    VStack(spacing: 12) {
+                        switch state {
+                        case .none:
+                            EmptyView()
+                            
+                        case .countdown(let remaining):
+                            Text("\(remaining)")
+                                .font(.system(size: containerSize * 0.5, weight: .bold))
+                                .foregroundColor(.blue)
+                                .transition(.scale.combined(with: .opacity))
+                            
+                            Text("Get ready...")
+                                .font(.system(size: containerSize * 0.12))
+                                .fontWeight(.semibold)
+                                .multilineTextAlignment(.center)
+                            
+                        case .brushing(_):
+                            Text("🪥")
+                                .font(.system(size: containerSize * 0.5))
+                                .transition(.scale.combined(with: .opacity))
+                            
+                            Text("Brush!")
+                                .font(.system(size: containerSize * 0.12))
+                                .fontWeight(.semibold)
+                                .multilineTextAlignment(.center)
+                            
+                        case .completed:
+                            Text("🎉")
+                                .font(.system(size: containerSize * 0.5))
+                                .transition(.scale.combined(with: .opacity))
+                                .background(
+                                    GeometryReader { geometry in
+                                        Color.clear.onAppear {
+                                            // Capture position immediately when emoji appears
+                                            emojiCenter = CGPoint(
+                                                x: geometry.frame(in: .global).midX,
+                                                y: geometry.frame(in: .global).midY
+                                            )
+                                        }
+                                    }
                                 )
-                            }
+                            
+                            Text("Great job!")
+                                .font(.system(size: containerSize * 0.12))
+                                .fontWeight(.semibold)
+                                .multilineTextAlignment(.center)
                         }
+                    }
+                    .frame(width: containerSize, height: containerSize)
+                    .background(
+                        RoundedRectangle(cornerRadius: 24)
+                            .fill(Color(uiColor: .systemBackground))
+                            .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
+                            .opacity(0.85)
                     )
-                
-                Text("Great job!")
-                    .font(.title)
-                    .fontWeight(.semibold)
-            }
-            
-            Spacer()
-            
-            // Bottom area - timer info or save button
-            VStack(spacing: 16) {
-                switch state {
-                case .brushing(let elapsed):
-                    brushingTimerView(elapsed: elapsed)
+                    .frame(maxWidth: .infinity)
                     
-                case .completed:
-                    saveButton
+                    Spacer()
                     
-                default:
-                    // Empty space during countdown and none states
-                    Color.clear.frame(height: 100)
+                    // Bottom area - container only for timer
+                    switch state {
+                    case .brushing(let elapsed):
+                        brushingTimerView(elapsed: elapsed)
+                            .padding(.vertical, 24)
+                            .padding(.horizontal, 32)
+                            .background(
+                                RoundedRectangle(cornerRadius: 24)
+                                    .fill(Color(uiColor: .systemBackground))
+                                    .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: -10)
+                                    .opacity(0.85)
+                            )
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 32)
+                        
+                    case .completed:
+                        saveButton
+                            .padding(.horizontal, 32)
+                            .padding(.bottom, 32)
+                        
+                    default:
+                        EmptyView()
+                    }
                 }
-            }
-                .padding(.horizontal, 32)
-                .padding(.bottom, 32)
             }
         }
         .overlay(
