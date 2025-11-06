@@ -39,18 +39,37 @@ struct BrushingActivityView: View {
 
     var onBrushingCompleted: (() -> Void)?
     
+    // Computed property for curtain opacity based on brushing progress
+    private var curtainOpacity: Double {
+        switch state {
+        case .brushing(let elapsed):
+            // Progress from 1.0 (fully opaque) to 0.0 (fully transparent)
+            return max(0.0, 1.0 - (elapsed / brushingDuration))
+        case .completed:
+            // Transparent when completed
+            return 0.0
+        default:
+            // Fully opaque during countdown and none states
+            return 1.0
+        }
+    }
+    
     var body: some View {
         ZStack {
             // Background photo
             if let backgroundImage = backgroundImage {
-                GeometryReader { geometry in
-                    Image(uiImage: backgroundImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .opacity(0.3)
-                        .blur(radius: 2)
+                ZStack {
+                    GeometryReader { geometry in
+                        Image(uiImage: backgroundImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                    }
+                    
+                    // Curtain overlay that reveals the photo over time
+                    Color(uiColor: .systemBackground)
+                        .opacity(curtainOpacity)
                 }
                 .ignoresSafeArea()
             }
