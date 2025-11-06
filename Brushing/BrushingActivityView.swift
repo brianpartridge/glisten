@@ -9,7 +9,7 @@ import SwiftUI
 
 // MARK: - Brushing State
 
-enum BrushingState {
+enum BrushingState: Equatable {
     case none
     case countdown(remaining: Int)
     case brushing(elapsed: TimeInterval)
@@ -23,10 +23,16 @@ struct BrushingActivityView: View {
     
     @State private var state: BrushingState = .none
     @State private var timer: Timer?
+    @State private var showConfetti: Bool = false
+    @State private var emojiCenter: CGPoint = .zero
     
     private let countdownDuration = 3
+    #if DEBUG
+    private let brushingDuration: TimeInterval = 5 // 2 minutes
+    #else
     private let brushingDuration: TimeInterval = 120 // 2 minutes
-    
+    #endif
+
     var onBrushingCompleted: (() -> Void)?
     
     var body: some View {
@@ -61,6 +67,17 @@ struct BrushingActivityView: View {
                 Text("🎉")
                     .font(.system(size: 150))
                     .transition(.scale.combined(with: .opacity))
+                    .background(
+                        GeometryReader { geometry in
+                            Color.clear.onAppear {
+                                // Capture position immediately when emoji appears
+                                emojiCenter = CGPoint(
+                                    x: geometry.frame(in: .global).midX,
+                                    y: geometry.frame(in: .global).midY
+                                )
+                            }
+                        }
+                    )
                 
                 Text("Great job!")
                     .font(.title)
@@ -86,6 +103,13 @@ struct BrushingActivityView: View {
             .padding(.horizontal, 32)
             .padding(.bottom, 32)
         }
+        .overlay(
+            Group {
+                if showConfetti {
+                    ConfettiView(centerPoint: emojiCenter)
+                }
+            }
+        )
         .navigationTitle("Brushing Activity")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -93,6 +117,14 @@ struct BrushingActivityView: View {
         }
         .onDisappear {
             stopTimer()
+        }
+        .onChange(of: state) { oldValue, newValue in
+            if case .completed = newValue {
+                // Delay showing confetti to ensure emoji position is captured
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    showConfetti = true
+                }
+            }
         }
     }
     
@@ -220,6 +252,84 @@ struct BrushingActivityView: View {
         onBrushingCompleted?()
         dismiss()
     }
+}
+
+// MARK: - Confetti View
+
+struct ConfettiView: View {
+    let centerPoint: CGPoint
+    @State private var confettiPieces: [ConfettiPiece] = []
+    
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                ForEach(confettiPieces) { piece in
+                    Text(piece.emoji)
+                        .font(.system(size: piece.size))
+                        .position(x: piece.x, y: piece.y)
+                        .rotationEffect(.degrees(piece.rotation))
+                        .opacity(piece.opacity)
+                }
+            }
+            .task {
+                // Wait a moment to ensure we have the center point
+                try? await Task.sleep(nanoseconds: 50_000_000) // 0.05 seconds
+                await MainActor.run {
+                    generateConfetti(in: geometry.size)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+    
+    private func generateConfetti(in size: CGSize) {
+        let emojis = ["🎉", "✨", "⭐️", "🌟", "💫", "🎊", "🦷"]
+        
+        confettiPieces = (0..<50).map { i in
+            return ConfettiPiece(
+                id: i,
+                emoji: emojis.randomElement() ?? "🎉",
+                x: centerPoint.x,
+                y: centerPoint.y,
+                size: CGFloat.random(in: 20...40),
+                rotation: 0,
+                opacity: 1.0
+            )
+        }
+        
+        // Animate each piece bursting outward from center
+        for (index, _) in confettiPieces.enumerated() {
+            let randomDelay = Double.random(in: 0...0.3)
+            let randomDuration = Double.random(in: 1.5...2.5)
+            
+            // Calculate burst direction (radial outward from center)
+            let angle = Double.random(in: 0...(2 * .pi))
+            let distance = CGFloat.random(in: 150...400)
+            let endX = centerPoint.x + cos(angle) * distance
+            let endY = centerPoint.y + sin(angle) * distance
+            
+            let randomRotation = Double.random(in: -720...720)
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + randomDelay) {
+                withAnimation(.easeOut(duration: randomDuration)) {
+                    confettiPieces[index].x = endX
+                    confettiPieces[index].y = endY
+                    confettiPieces[index].rotation = randomRotation
+                    confettiPieces[index].opacity = 0.0
+                }
+            }
+        }
+    }
+}
+
+struct ConfettiPiece: Identifiable {
+    let id: Int
+    let emoji: String
+    var x: CGFloat
+    var y: CGFloat
+    let size: CGFloat
+    var rotation: Double
+    var opacity: Double
 }
 
 #Preview {
