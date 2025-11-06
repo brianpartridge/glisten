@@ -1,6 +1,6 @@
 //
-//  BrushingApp.swift
-//  Brushing
+//  GlistenApp.swift
+//  Glisten
 //
 //  Created by Brian Partridge on 11/5/25.
 //
@@ -8,7 +8,7 @@
 import SwiftUI
 
 @main
-struct BrushingApp: App {
+struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     var body: some Scene {

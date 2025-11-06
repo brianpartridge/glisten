@@ -1,12 +1,12 @@
 //
-//  BrushingTests.swift
-//  BrushingTests
+//  GlistenTests.swift
+//  GlistenTests
 //
 //  Created by Brian Partridge on 11/5/25.
 //
 
 import Testing
-@testable import Brushing
+@testable import Glisten
 
 struct BrushingTests {
 

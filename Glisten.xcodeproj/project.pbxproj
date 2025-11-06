@@ -24,38 +24,38 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		BD4741982EBC346200EAC310 /* Brushing.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Brushing.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		BD4741A52EBC346400EAC310 /* BrushingTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BrushingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		BD4741AF2EBC346400EAC310 /* BrushingUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BrushingUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD4741982EBC346200EAC310 /* Glisten.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glisten.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD4741A52EBC346400EAC310 /* GlistenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GlistenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD4741AF2EBC346400EAC310 /* GlistenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GlistenUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		BD4741D52EBCEF9900EAC310 /* Exceptions for "Brushing" folder in "Brushing" target */ = {
+		BD4741D52EBCEF9900EAC310 /* Exceptions for "Glisten" folder in "Glisten" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = BD4741972EBC346200EAC310 /* Brushing */;
+			target = BD4741972EBC346200EAC310 /* Glisten */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		BD47419A2EBC346200EAC310 /* Brushing */ = {
+		BD47419A2EBC346200EAC310 /* Glisten */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				BD4741D52EBCEF9900EAC310 /* Exceptions for "Brushing" folder in "Brushing" target */,
+				BD4741D52EBCEF9900EAC310 /* Exceptions for "Glisten" folder in "Glisten" target */,
 			);
-			path = Brushing;
+			path = Glisten;
 			sourceTree = "<group>";
 		};
-		BD4741A82EBC346400EAC310 /* BrushingTests */ = {
+		BD4741A82EBC346400EAC310 /* GlistenTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = BrushingTests;
+			path = GlistenTests;
 			sourceTree = "<group>";
 		};
-		BD4741B22EBC346400EAC310 /* BrushingUITests */ = {
+		BD4741B22EBC346400EAC310 /* GlistenUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = BrushingUITests;
+			path = GlistenUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -88,9 +88,9 @@
 		BD47418F2EBC346200EAC310 = {
 			isa = PBXGroup;
 			children = (
-				BD47419A2EBC346200EAC310 /* Brushing */,
-				BD4741A82EBC346400EAC310 /* BrushingTests */,
-				BD4741B22EBC346400EAC310 /* BrushingUITests */,
+				BD47419A2EBC346200EAC310 /* Glisten */,
+				BD4741A82EBC346400EAC310 /* GlistenTests */,
+				BD4741B22EBC346400EAC310 /* GlistenUITests */,
 				BD4741992EBC346200EAC310 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -98,9 +98,9 @@
 		BD4741992EBC346200EAC310 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				BD4741982EBC346200EAC310 /* Brushing.app */,
-				BD4741A52EBC346400EAC310 /* BrushingTests.xctest */,
-				BD4741AF2EBC346400EAC310 /* BrushingUITests.xctest */,
+				BD4741982EBC346200EAC310 /* Glisten.app */,
+				BD4741A52EBC346400EAC310 /* GlistenTests.xctest */,
+				BD4741AF2EBC346400EAC310 /* GlistenUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,9 +108,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		BD4741972EBC346200EAC310 /* Brushing */ = {
+		BD4741972EBC346200EAC310 /* Glisten */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BD4741B92EBC346400EAC310 /* Build configuration list for PBXNativeTarget "Brushing" */;
+			buildConfigurationList = BD4741B92EBC346400EAC310 /* Build configuration list for PBXNativeTarget "Glisten" */;
 			buildPhases = (
 				BD4741942EBC346200EAC310 /* Sources */,
 				BD4741952EBC346200EAC310 /* Frameworks */,
@@ -121,18 +121,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				BD47419A2EBC346200EAC310 /* Brushing */,
+				BD47419A2EBC346200EAC310 /* Glisten */,
 			);
-			name = Brushing;
+			name = Glisten;
 			packageProductDependencies = (
 			);
 			productName = Brushing;
-			productReference = BD4741982EBC346200EAC310 /* Brushing.app */;
+			productReference = BD4741982EBC346200EAC310 /* Glisten.app */;
 			productType = "com.apple.product-type.application";
 		};
-		BD4741A42EBC346400EAC310 /* BrushingTests */ = {
+		BD4741A42EBC346400EAC310 /* GlistenTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BD4741BC2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "BrushingTests" */;
+			buildConfigurationList = BD4741BC2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "GlistenTests" */;
 			buildPhases = (
 				BD4741A12EBC346400EAC310 /* Sources */,
 				BD4741A22EBC346400EAC310 /* Frameworks */,
@@ -144,18 +144,18 @@
 				BD4741A72EBC346400EAC310 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				BD4741A82EBC346400EAC310 /* BrushingTests */,
+				BD4741A82EBC346400EAC310 /* GlistenTests */,
 			);
-			name = BrushingTests;
+			name = GlistenTests;
 			packageProductDependencies = (
 			);
 			productName = BrushingTests;
-			productReference = BD4741A52EBC346400EAC310 /* BrushingTests.xctest */;
+			productReference = BD4741A52EBC346400EAC310 /* GlistenTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		BD4741AE2EBC346400EAC310 /* BrushingUITests */ = {
+		BD4741AE2EBC346400EAC310 /* GlistenUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BD4741BF2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "BrushingUITests" */;
+			buildConfigurationList = BD4741BF2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "GlistenUITests" */;
 			buildPhases = (
 				BD4741AB2EBC346400EAC310 /* Sources */,
 				BD4741AC2EBC346400EAC310 /* Frameworks */,
@@ -167,13 +167,13 @@
 				BD4741B12EBC346400EAC310 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				BD4741B22EBC346400EAC310 /* BrushingUITests */,
+				BD4741B22EBC346400EAC310 /* GlistenUITests */,
 			);
-			name = BrushingUITests;
+			name = GlistenUITests;
 			packageProductDependencies = (
 			);
 			productName = BrushingUITests;
-			productReference = BD4741AF2EBC346400EAC310 /* BrushingUITests.xctest */;
+			productReference = BD4741AF2EBC346400EAC310 /* GlistenUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -199,7 +199,7 @@
 					};
 				};
 			};
-			buildConfigurationList = BD4741932EBC346200EAC310 /* Build configuration list for PBXProject "Brushing" */;
+			buildConfigurationList = BD4741932EBC346200EAC310 /* Build configuration list for PBXProject "Glisten" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -213,9 +213,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				BD4741972EBC346200EAC310 /* Brushing */,
-				BD4741A42EBC346400EAC310 /* BrushingTests */,
-				BD4741AE2EBC346400EAC310 /* BrushingUITests */,
+				BD4741972EBC346200EAC310 /* Glisten */,
+				BD4741A42EBC346400EAC310 /* GlistenTests */,
+				BD4741AE2EBC346400EAC310 /* GlistenUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -271,12 +271,12 @@
 /* Begin PBXTargetDependency section */
 		BD4741A72EBC346400EAC310 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = BD4741972EBC346200EAC310 /* Brushing */;
+			target = BD4741972EBC346200EAC310 /* Glisten */;
 			targetProxy = BD4741A62EBC346400EAC310 /* PBXContainerItemProxy */;
 		};
 		BD4741B12EBC346400EAC310 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = BD4741972EBC346200EAC310 /* Brushing */;
+			target = BD4741972EBC346200EAC310 /* Glisten */;
 			targetProxy = BD4741B02EBC346400EAC310 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -410,7 +410,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Brushing/Info.plist;
+				INFOPLIST_FILE = Glisten/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -422,7 +422,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.Brushing;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.Glisten;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -443,7 +443,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Brushing/Info.plist;
+				INFOPLIST_FILE = Glisten/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -455,7 +455,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.Brushing;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.Glisten;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -476,7 +476,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.BrushingTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.GlistenTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -484,7 +484,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Brushing.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Brushing";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glisten.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Glisten";
 			};
 			name = Debug;
 		};
@@ -497,7 +497,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.BrushingTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.GlistenTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -505,7 +505,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Brushing.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Brushing";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Glisten.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Glisten";
 			};
 			name = Release;
 		};
@@ -516,7 +516,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.BrushingUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.GlistenUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -524,7 +524,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Brushing;
+				TEST_TARGET_NAME = Glisten;
 			};
 			name = Debug;
 		};
@@ -535,7 +535,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.BrushingUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edgecom.GlistenUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -543,14 +543,14 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Brushing;
+				TEST_TARGET_NAME = Glisten;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		BD4741932EBC346200EAC310 /* Build configuration list for PBXProject "Brushing" */ = {
+		BD4741932EBC346200EAC310 /* Build configuration list for PBXProject "Glisten" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BD4741B72EBC346400EAC310 /* Debug */,
@@ -559,7 +559,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BD4741B92EBC346400EAC310 /* Build configuration list for PBXNativeTarget "Brushing" */ = {
+		BD4741B92EBC346400EAC310 /* Build configuration list for PBXNativeTarget "Glisten" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BD4741BA2EBC346400EAC310 /* Debug */,
@@ -568,7 +568,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BD4741BC2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "BrushingTests" */ = {
+		BD4741BC2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "GlistenTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BD4741BD2EBC346400EAC310 /* Debug */,
@@ -577,7 +577,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BD4741BF2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "BrushingUITests" */ = {
+		BD4741BF2EBC346400EAC310 /* Build configuration list for PBXNativeTarget "GlistenUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BD4741C02EBC346400EAC310 /* Debug */,

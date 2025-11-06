@@ -1,13 +1,13 @@
 //
-//  BrushingUITestsLaunchTests.swift
-//  BrushingUITests
+//  GlistenUITestsLaunchTests.swift
+//  GlistenUITests
 //
 //  Created by Brian Partridge on 11/5/25.
 //
 
 import XCTest
 
-final class BrushingUITestsLaunchTests: XCTestCase {
+final class GlistenUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true
