@@ -23,7 +23,11 @@ struct ProfileListView: View {
                 }
                 
                 NavigationLink(
-                    destination: ProfileDetailView(profile: selectedProfile ?? Profile(name: "")),
+                    destination: Group {
+                        if let selected = selectedProfile {
+                            ProfileDetailView(profileManager: profileManager, profile: selected)
+                        }
+                    },
                     isActive: $shouldNavigateToDetail
                 ) {
                     EmptyView()

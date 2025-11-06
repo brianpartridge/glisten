@@ -8,7 +8,14 @@
 import SwiftUI
 
 struct ProfileDetailView: View {
-    let profile: Profile
+    @ObservedObject var profileManager: ProfileManager
+    @State private var profile: Profile
+    @State private var showingEditProfile = false
+    
+    init(profileManager: ProfileManager, profile: Profile) {
+        self.profileManager = profileManager
+        _profile = State(initialValue: profile)
+    }
     
     var body: some View {
         VStack(spacing: 24) {
@@ -39,12 +46,31 @@ struct ProfileDetailView: View {
         .padding()
         .navigationTitle(profile.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("Edit") {
+                    showingEditProfile = true
+                }
+            }
+        }
+        .sheet(isPresented: $showingEditProfile) {
+            ProfileCreationView(
+                profileManager: profileManager,
+                existingProfile: profile,
+                onProfileCreated: { updatedProfile in
+                    profile = updatedProfile
+                }
+            )
+        }
     }
 }
 
 #Preview {
     NavigationStack {
-        ProfileDetailView(profile: Profile(name: "Emma", brushingEvents: []))
+        ProfileDetailView(
+            profileManager: ProfileManager(),
+            profile: Profile(name: "Emma", avatarImageData: nil, brushingEvents: [])
+        )
     }
 }
 

@@ -12,11 +12,36 @@ struct ProfileCreationView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var profileManager: ProfileManager
     
+    // Optional profile for edit mode
+    let existingProfile: Profile?
+    
     @State private var name: String = ""
     @State private var selectedImage: UIImage?
     @State private var showingImagePicker = false
     
     var onProfileCreated: ((Profile) -> Void)?
+    
+    // Computed property to determine if we're editing
+    private var isEditMode: Bool {
+        existingProfile != nil
+    }
+    
+    // Computed property for save button enabled state
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImage != nil
+    }
+    
+    init(profileManager: ProfileManager, existingProfile: Profile? = nil, onProfileCreated: ((Profile) -> Void)? = nil) {
+        self.profileManager = profileManager
+        self.existingProfile = existingProfile
+        self.onProfileCreated = onProfileCreated
+        
+        // Initialize state with existing profile data if editing
+        if let profile = existingProfile {
+            _name = State(initialValue: profile.name)
+            _selectedImage = State(initialValue: profile.avatarImage)
+        }
+    }
     
     var body: some View {
         NavigationStack {
@@ -54,7 +79,7 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
             }
-            .navigationTitle("New Profile")
+            .navigationTitle(isEditMode ? "Edit Profile" : "New Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -67,7 +92,7 @@ struct ProfileCreationView: View {
                     Button("Save") {
                         saveProfile()
                     }
-                    .disabled(name.isEmpty)
+                    .disabled(!canSave)
                 }
             }
             .sheet(isPresented: $showingImagePicker) {
@@ -77,15 +102,30 @@ struct ProfileCreationView: View {
     }
     
     private func saveProfile() {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = selectedImage?.jpegData(compressionQuality: 0.8)
-        let profile = Profile(
-            name: name,
-            avatarImageData: imageData,
-            brushingEvents: []
-        )
         
-        profileManager.addProfile(profile)
-        onProfileCreated?(profile)
+        if let existing = existingProfile {
+            // Update existing profile
+            let updatedProfile = Profile(
+                id: existing.id,
+                name: trimmedName,
+                avatarImageData: imageData,
+                brushingEvents: existing.brushingEvents
+            )
+            profileManager.updateProfile(updatedProfile)
+            onProfileCreated?(updatedProfile)
+        } else {
+            // Create new profile
+            let profile = Profile(
+                name: trimmedName,
+                avatarImageData: imageData,
+                brushingEvents: []
+            )
+            profileManager.addProfile(profile)
+            onProfileCreated?(profile)
+        }
+        
         dismiss()
     }
 }
