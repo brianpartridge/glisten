@@ -31,8 +31,8 @@ struct BrushingActivityView: View {
     @StateObject private var photoService = PhotoService()
     
     private let countdownDuration = 3
-    #if DEBUG
-    private let brushingDuration: TimeInterval = 5 // 2 minutes
+    #if targetEnvironment(simulator)
+    private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
     #else
     private let brushingDuration: TimeInterval = 120 // 2 minutes
     #endif
