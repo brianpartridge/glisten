@@ -29,10 +29,14 @@ struct BrushingActivityView: View {
     @State private var backgroundImage: UIImage?
     @State private var selectedPhotoAsset: PHAsset?
     @StateObject private var photoService = PhotoService()
+    @State private var soundManager = SoundManager()
+    
+    // Track which milestones have been reached to avoid duplicate sounds
+    @State private var milestonesReached: Set<Int> = []
     
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
-    private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
+    private let brushingDuration: TimeInterval = 15 // 5 seconds for quick local testing
     #else
     private let brushingDuration: TimeInterval = 120 // 2 minutes
     #endif
@@ -179,6 +183,7 @@ struct BrushingActivityView: View {
             await loadRandomPhoto()
         }
         .onAppear {
+            soundManager.preloadSounds()
             startCountdown()
         }
         .onDisappear {
@@ -260,6 +265,9 @@ struct BrushingActivityView: View {
     private func startCountdown() {
         state = .countdown(remaining: countdownDuration)
         
+        // Play tick sound for initial countdown number
+        soundManager.playSound(.countdownTick)
+        
         var remaining = countdownDuration
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             withAnimation {
@@ -267,6 +275,8 @@ struct BrushingActivityView: View {
                 
                 if remaining > 0 {
                     state = .countdown(remaining: remaining)
+                    // Play tick sound on each countdown
+                    soundManager.playSound(.countdownTick)
                 } else {
                     stopTimer()
                     startBrushing()
@@ -277,6 +287,10 @@ struct BrushingActivityView: View {
     
     private func startBrushing() {
         state = .brushing(elapsed: 0)
+        milestonesReached = []
+        
+        // Play start sound
+        soundManager.playSound(.brushingStart)
         
         let startTime = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
@@ -287,9 +301,34 @@ struct BrushingActivityView: View {
                     stopTimer()
                     state = .completed
                 }
+                // Play completion sound
+                soundManager.playSound(.completed)
             } else {
                 state = .brushing(elapsed: elapsed)
+                checkMilestones(elapsed: elapsed)
             }
+        }
+    }
+    
+    private func checkMilestones(elapsed: TimeInterval) {
+        let progress = elapsed / brushingDuration
+        
+        // Check 1/4 milestone (25%)
+        if progress >= 0.25 && !milestonesReached.contains(25) {
+            milestonesReached.insert(25)
+            soundManager.playSound(.quarterComplete)
+        }
+        
+        // Check 1/2 milestone (50%)
+        if progress >= 0.50 && !milestonesReached.contains(50) {
+            milestonesReached.insert(50)
+            soundManager.playSound(.halfComplete)
+        }
+        
+        // Check 3/4 milestone (75%)
+        if progress >= 0.75 && !milestonesReached.contains(75) {
+            milestonesReached.insert(75)
+            soundManager.playSound(.threeQuarterComplete)
         }
     }
     
