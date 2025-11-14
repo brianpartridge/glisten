@@ -34,6 +34,10 @@ struct BrushingActivityView: View {
     // Track which milestones have been reached to avoid duplicate sounds
     @State private var milestonesReached: Set<Int> = []
     
+    // Pause state
+    @State private var isPaused: Bool = false
+    @State private var pausedElapsedTime: TimeInterval = 0
+    
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
     private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
@@ -288,7 +292,7 @@ struct BrushingActivityView: View {
             }
             .frame(height: 12)
             
-            // Time labels
+            // Time labels with pause/resume button
             HStack {
                 // Elapsed time
                 VStack(alignment: .leading, spacing: 4) {
@@ -298,6 +302,17 @@ struct BrushingActivityView: View {
                     Text(formatTime(elapsed))
                         .font(.title3)
                         .fontWeight(.semibold)
+                }
+                
+                Spacer()
+                
+                // Pause/Resume button
+                Button(action: {
+                    togglePause()
+                }) {
+                    Image(systemName: isPaused ? "play.circle.fill" : "pause.circle.fill")
+                        .font(.system(size: 44))
+                        .foregroundColor(profile.tintColor.color)
                 }
                 
                 Spacer()
@@ -343,13 +358,66 @@ struct BrushingActivityView: View {
     private func startBrushing() {
         state = .brushing(elapsed: 0)
         milestonesReached = []
+        isPaused = false
+        pausedElapsedTime = 0
         
         // Play start sound
         soundManager.playSound(.brushingStart)
         
         let startTime = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            let elapsed = Date().timeIntervalSince(startTime)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] _ in
+            // Skip timer updates when paused
+            if isPaused {
+                return
+            }
+            
+            let elapsed = pausedElapsedTime + Date().timeIntervalSince(startTime)
+            
+            if elapsed >= brushingDuration {
+                withAnimation {
+                    stopTimer()
+                    state = .completed
+                }
+                // Play completion sound
+                soundManager.playSound(.completed)
+            } else {
+                state = .brushing(elapsed: elapsed)
+                checkMilestones(elapsed: elapsed)
+            }
+        }
+    }
+    
+    private func togglePause() {
+        isPaused.toggle()
+        
+        if isPaused {
+            // Store current elapsed time when pausing
+            if case .brushing(let elapsed) = state {
+                pausedElapsedTime = elapsed
+            }
+            // Re-enable automatic sleep when paused
+            UIApplication.shared.isIdleTimerDisabled = false
+        } else {
+            // Resume: restart timer with accumulated time
+            // Prevent screen from sleeping while brushing
+            UIApplication.shared.isIdleTimerDisabled = true
+            resumeBrushing()
+        }
+    }
+    
+    private func resumeBrushing() {
+        // Keep the paused elapsed time and restart the timer
+        let resumeStartTime = Date()
+        let accumulatedTime = pausedElapsedTime
+        
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] _ in
+            // Skip timer updates when paused
+            if isPaused {
+                return
+            }
+            
+            let elapsed = accumulatedTime + Date().timeIntervalSince(resumeStartTime)
             
             if elapsed >= brushingDuration {
                 withAnimation {
