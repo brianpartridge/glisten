@@ -22,7 +22,7 @@ struct ProfileCreationView: View {
     @State private var selectedAlbumIdentifier: String?
     @State private var selectedAlbumTitle: String?
     @State private var showingAlbumPicker = false
-    @State private var imageRevealStyle: ImageRevealStyle = .fade
+    @State private var imageRevealStyle: ImageRevealStyle = .bubbles
     
     var onProfileCreated: ((Profile) -> Void)?
     var onProfileDeleted: (() -> Void)?

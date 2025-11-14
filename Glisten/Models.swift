@@ -60,7 +60,7 @@ struct Profile: Codable, Identifiable {
     var imageRevealStyle: ImageRevealStyle
     var brushingEvents: [BrushingEvent]
     
-    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .fade, brushingEvents: [BrushingEvent] = []) {
+    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, brushingEvents: [BrushingEvent] = []) {
         self.id = id
         self.name = name
         self.avatarImageData = avatarImageData
