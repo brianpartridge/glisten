@@ -16,6 +16,7 @@ enum ImageRevealStyle: String, Codable, CaseIterable {
     case zoom = "Zoom"
     case slideUp = "Slide Up"
     case slideDown = "Slide Down"
+    case bubbles = "Bubbles"
     
     var description: String {
         switch self {
@@ -31,6 +32,8 @@ enum ImageRevealStyle: String, Codable, CaseIterable {
             return "Image slides up from bottom to reveal"
         case .slideDown:
             return "Image slides down from top to reveal"
+        case .bubbles:
+            return "Bubbles pop to reveal the image"
         }
     }
 }

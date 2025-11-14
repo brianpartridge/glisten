@@ -100,6 +100,16 @@ struct BrushingActivityView: View {
             let offset = (1.0 - brushingProgress) * -size.height
             baseImage
                 .offset(y: offset)
+            
+        case .bubbles:
+            // Bubbles: show blured full image with bubble overlay
+            ZStack {
+                // Blur: 0% progress = max blur (50), 100% progress = no blur (0)
+                let blurRadius = (1.0 - brushingProgress) * 50.0
+                baseImage
+                    .blur(radius: blurRadius)
+                BubbleOverlayView(progress: brushingProgress, size: size)
+            }
         }
     }
     
@@ -502,6 +512,103 @@ struct ConfettiPiece: Identifiable {
     var y: CGFloat
     let size: CGFloat
     var rotation: Double
+    var opacity: Double
+}
+
+// MARK: - Bubble Overlay View
+
+struct BubbleOverlayView: View {
+    let progress: Double
+    let size: CGSize
+    
+    @State private var bubbles: [BubbleItem] = []
+    
+    var body: some View {
+        ZStack {
+            ForEach(bubbles) { bubble in
+                Text("🫧")
+                    .font(.system(size: bubble.size))
+                    .position(x: bubble.x, y: bubble.y)
+                    .scaleEffect(bubble.scale)
+                    .opacity(bubble.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            generateBubbles()
+        }
+        .onChange(of: progress) { oldValue, newValue in
+            updateBubbles(for: newValue)
+        }
+    }
+    
+    private func generateBubbles() {
+        var newBubbles: [BubbleItem] = []
+        let bubbleSize: CGFloat = 60
+        
+        // Calculate how many bubbles we need to cover the screen
+        let columns = Int(ceil(size.width / bubbleSize)) + 1
+        let rows = Int(ceil(size.height / bubbleSize)) + 1
+        
+        var id = 0
+        for row in 0..<rows {
+            for col in 0..<columns {
+                // Add some randomness to position
+                let baseX = CGFloat(col) * bubbleSize + bubbleSize / 2
+                let baseY = CGFloat(row) * bubbleSize + bubbleSize / 2
+                let randomOffsetX = CGFloat.random(in: -15...15)
+                let randomOffsetY = CGFloat.random(in: -15...15)
+                
+                let bubble = BubbleItem(
+                    id: id,
+                    x: baseX + randomOffsetX,
+                    y: baseY + randomOffsetY,
+                    size: CGFloat.random(in: 50...70),
+                    popThreshold: Double.random(in: 0...1), // Random pop time for each bubble
+                    scale: 1.0,
+                    opacity: 1.0
+                )
+                newBubbles.append(bubble)
+                id += 1
+            }
+        }
+        
+        bubbles = newBubbles
+    }
+    
+    private func updateBubbles(for progress: Double) {
+        for index in bubbles.indices {
+            // If we're at 100%, force all bubbles to be fully popped
+            if progress >= 1.0 {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    bubbles[index].scale = 0.0
+                    bubbles[index].opacity = 0.0
+                }
+            }
+            // Check if this bubble should start popping
+            else if progress >= bubbles[index].popThreshold {
+                // Calculate how far past the threshold we are (0.0 to 1.0)
+                // Use a small window for each bubble to pop
+                let popWindow = 0.05 // Each bubble takes 5% of progress to fully pop
+                let popProgress = min(1.0, (progress - bubbles[index].popThreshold) / popWindow)
+                
+                // Animate the pop: shrink and fade
+                withAnimation(.easeOut(duration: 0.3)) {
+                    bubbles[index].scale = 1.0 - popProgress
+                    bubbles[index].opacity = 1.0 - popProgress
+                }
+            }
+        }
+    }
+}
+
+struct BubbleItem: Identifiable {
+    let id: Int
+    var x: CGFloat
+    var y: CGFloat
+    let size: CGFloat
+    let popThreshold: Double // Progress value (0-1) when this bubble should start popping
+    var scale: CGFloat
     var opacity: Double
 }
 
