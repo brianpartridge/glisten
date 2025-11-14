@@ -258,6 +258,8 @@ struct BrushingActivityView: View {
             stopTimer()
             // Re-enable automatic sleep when leaving the view
             UIApplication.shared.isIdleTimerDisabled = false
+            // Stop background music
+            soundManager.stopBackgroundMusic()
             
             // Remove notification observer
             if let observer = backgroundObserver {
@@ -383,6 +385,9 @@ struct BrushingActivityView: View {
         // Play start sound
         soundManager.playSound(.brushingStart)
         
+        // Start background music
+        soundManager.startBackgroundMusic()
+        
         let startTime = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] _ in
             // Skip timer updates when paused
@@ -397,6 +402,8 @@ struct BrushingActivityView: View {
                     stopTimer()
                     state = .completed
                 }
+                // Stop background music
+                soundManager.stopBackgroundMusic()
                 // Play completion sound
                 soundManager.playSound(.completed)
             } else {
@@ -416,10 +423,14 @@ struct BrushingActivityView: View {
             }
             // Re-enable automatic sleep when paused
             UIApplication.shared.isIdleTimerDisabled = false
+            // Pause background music
+            soundManager.pauseBackgroundMusic()
         } else {
             // Resume: restart timer with accumulated time
             // Prevent screen from sleeping while brushing
             UIApplication.shared.isIdleTimerDisabled = true
+            // Resume background music
+            soundManager.resumeBackgroundMusic()
             resumeBrushing()
         }
     }
@@ -443,6 +454,8 @@ struct BrushingActivityView: View {
                     stopTimer()
                     state = .completed
                 }
+                // Stop background music
+                soundManager.stopBackgroundMusic()
                 // Play completion sound
                 soundManager.playSound(.completed)
             } else {

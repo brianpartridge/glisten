@@ -11,6 +11,7 @@ import SwiftUI
 /// Manages sound effects for the brushing activity
 class SoundManager {
     private var audioPlayers: [String: AVAudioPlayer] = [:]
+    private var backgroundMusicPlayer: AVAudioPlayer?
     
     enum SoundEffect: String {
         case countdownTick = "countdown_tick"
@@ -97,6 +98,54 @@ class SoundManager {
         for effect in [SoundEffect.brushingStart, .quarterComplete, .halfComplete, .threeQuarterComplete, .completed] {
             _ = loadSoundFile(effect)
         }
+        
+        // Preload background music
+        loadBackgroundMusic()
+    }
+    
+    // MARK: - Background Music
+    
+    /// Load the background music file
+    private func loadBackgroundMusic() {
+        guard let url = Bundle.main.url(forResource: "Epidemic.Sound.Hygiene.Brushing.Teeth", withExtension: "mp3") else {
+            print("Background music file not found")
+            return
+        }
+        
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.numberOfLoops = -1 // Loop indefinitely
+            player.prepareToPlay()
+            backgroundMusicPlayer = player
+        } catch {
+            print("Failed to load background music: \(error)")
+        }
+    }
+    
+    /// Start playing background music
+    func startBackgroundMusic() {
+        backgroundMusicPlayer?.play()
+    }
+    
+    /// Pause background music
+    func pauseBackgroundMusic() {
+        backgroundMusicPlayer?.pause()
+    }
+    
+    /// Resume background music (continue from where it was paused)
+    func resumeBackgroundMusic() {
+        backgroundMusicPlayer?.play()
+    }
+    
+    /// Stop background music and reset to beginning
+    func stopBackgroundMusic() {
+        backgroundMusicPlayer?.stop()
+        backgroundMusicPlayer?.currentTime = 0
+    }
+    
+    /// Check if background music is currently playing
+    var isBackgroundMusicPlaying: Bool {
+        backgroundMusicPlayer?.isPlaying ?? false
     }
 }
 
