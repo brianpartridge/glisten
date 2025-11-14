@@ -184,13 +184,19 @@ struct BrushingActivityView: View {
         }
         .onAppear {
             soundManager.preloadSounds()
+            // Prevent screen from sleeping during brushing
+            UIApplication.shared.isIdleTimerDisabled = true
             startCountdown()
         }
         .onDisappear {
             stopTimer()
+            // Re-enable automatic sleep when leaving the view
+            UIApplication.shared.isIdleTimerDisabled = false
         }
         .onChange(of: state) { oldValue, newValue in
             if case .completed = newValue {
+                // Re-enable automatic sleep when brushing completes
+                UIApplication.shared.isIdleTimerDisabled = false
                 // Delay showing confetti to ensure emoji position is captured
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     showConfetti = true
