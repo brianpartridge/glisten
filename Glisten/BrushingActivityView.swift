@@ -37,6 +37,7 @@ struct BrushingActivityView: View {
     // Pause state
     @State private var isPaused: Bool = false
     @State private var pausedElapsedTime: TimeInterval = 0
+    @State private var backgroundObserver: NSObjectProtocol?
     
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
@@ -240,11 +241,29 @@ struct BrushingActivityView: View {
             // Prevent screen from sleeping during brushing
             UIApplication.shared.isIdleTimerDisabled = true
             startCountdown()
+            
+            // Add observer for app entering background
+            backgroundObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                // Auto-pause when app goes to background
+                if case .brushing = state, !isPaused {
+                    togglePause()
+                }
+            }
         }
         .onDisappear {
             stopTimer()
             // Re-enable automatic sleep when leaving the view
             UIApplication.shared.isIdleTimerDisabled = false
+            
+            // Remove notification observer
+            if let observer = backgroundObserver {
+                NotificationCenter.default.removeObserver(observer)
+                backgroundObserver = nil
+            }
         }
         .onChange(of: state) { oldValue, newValue in
             if case .completed = newValue {
