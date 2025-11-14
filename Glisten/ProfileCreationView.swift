@@ -22,6 +22,7 @@ struct ProfileCreationView: View {
     @State private var selectedAlbumIdentifier: String?
     @State private var selectedAlbumTitle: String?
     @State private var showingAlbumPicker = false
+    @State private var imageRevealStyle: ImageRevealStyle = .fade
     
     var onProfileCreated: ((Profile) -> Void)?
     var onProfileDeleted: (() -> Void)?
@@ -47,6 +48,7 @@ struct ProfileCreationView: View {
             _name = State(initialValue: profile.name)
             _selectedImage = State(initialValue: profile.avatarImage)
             _selectedAlbumIdentifier = State(initialValue: profile.selectedAlbumIdentifier)
+            _imageRevealStyle = State(initialValue: profile.imageRevealStyle)
             
             // Load album title if we have an identifier
             if let albumId = profile.selectedAlbumIdentifier {
@@ -125,6 +127,15 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 4)
                 }
                 
+                Section(header: Text("Image Reveal Style"), footer: Text(imageRevealStyle.description)) {
+                    Picker("Reveal Style", selection: $imageRevealStyle) {
+                        ForEach(ImageRevealStyle.allCases, id: \.self) { style in
+                            Text(style.rawValue).tag(style)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+                
                 if isEditMode {
                     Section {
                         Button(role: .destructive, action: {
@@ -186,6 +197,7 @@ struct ProfileCreationView: View {
                 name: trimmedName,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
+                imageRevealStyle: imageRevealStyle,
                 brushingEvents: existing.brushingEvents
             )
             profileManager.updateProfile(updatedProfile)
@@ -196,6 +208,7 @@ struct ProfileCreationView: View {
                 name: trimmedName,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
+                imageRevealStyle: imageRevealStyle,
                 brushingEvents: []
             )
             profileManager.addProfile(profile)

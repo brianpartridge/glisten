@@ -8,6 +8,33 @@
 import Foundation
 import SwiftUI
 
+/// Defines how the background image is revealed during brushing
+enum ImageRevealStyle: String, Codable, CaseIterable {
+    case fade = "Fade"
+    case blur = "Blur"
+    case pixelate = "Pixelate"
+    case zoom = "Zoom"
+    case slideUp = "Slide Up"
+    case slideDown = "Slide Down"
+    
+    var description: String {
+        switch self {
+        case .fade:
+            return "Image fades in gradually"
+        case .blur:
+            return "Image starts blurred, becomes clear"
+        case .pixelate:
+            return "Image starts pixelated, becomes sharp"
+        case .zoom:
+            return "Image starts zoomed in, zooms out"
+        case .slideUp:
+            return "Image slides up from bottom to reveal"
+        case .slideDown:
+            return "Image slides down from top to reveal"
+        }
+    }
+}
+
 /// Represents a single teeth brushing event
 struct BrushingEvent: Codable, Identifiable {
     let id: UUID
@@ -27,13 +54,15 @@ struct Profile: Codable, Identifiable {
     var name: String
     var avatarImageData: Data?
     var selectedAlbumIdentifier: String?
+    var imageRevealStyle: ImageRevealStyle
     var brushingEvents: [BrushingEvent]
     
-    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, brushingEvents: [BrushingEvent] = []) {
+    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .fade, brushingEvents: [BrushingEvent] = []) {
         self.id = id
         self.name = name
         self.avatarImageData = avatarImageData
         self.selectedAlbumIdentifier = selectedAlbumIdentifier
+        self.imageRevealStyle = imageRevealStyle
         self.brushingEvents = brushingEvents
     }
     

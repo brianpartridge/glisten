@@ -36,44 +36,83 @@ struct BrushingActivityView: View {
     
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
-    private let brushingDuration: TimeInterval = 15 // 5 seconds for quick local testing
+    private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
     #else
     private let brushingDuration: TimeInterval = 120 // 2 minutes
     #endif
 
     var onBrushingCompleted: (() -> Void)?
     
-    // Computed property for curtain opacity based on brushing progress
-    private var curtainOpacity: Double {
+    // Computed property for brushing progress (0.0 to 1.0)
+    private var brushingProgress: Double {
         switch state {
         case .brushing(let elapsed):
-            // Progress from 1.0 (fully opaque) to 0.0 (fully transparent)
-            return max(0.0, 1.0 - (elapsed / brushingDuration))
+            return min(1.0, elapsed / brushingDuration)
         case .completed:
-            // Transparent when completed
-            return 0.0
-        default:
-            // Fully opaque during countdown and none states
             return 1.0
+        default:
+            return 0.0
+        }
+    }
+    
+    // Apply the reveal effect to the image based on the profile's style
+    @ViewBuilder
+    private func revealedImage(_ image: UIImage, in size: CGSize) -> some View {
+        let baseImage = Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        
+        switch profile.imageRevealStyle {
+        case .fade:
+            // Fade in: 0% progress = invisible, 100% progress = fully visible
+            baseImage
+                .opacity(brushingProgress)
+            
+        case .blur:
+            // Blur: 0% progress = max blur (50), 100% progress = no blur (0)
+            let blurRadius = (1.0 - brushingProgress) * 50.0
+            baseImage
+                .blur(radius: blurRadius)
+            
+        case .pixelate:
+            // Pixelate effect using low scale
+            let scale = 0.05 + (brushingProgress * 0.95) // 5% to 100% scale
+            baseImage
+                .scaleEffect(scale, anchor: .center)
+                .blur(radius: (1.0 - brushingProgress) * 3)
+            
+        case .zoom:
+            // Zoom: starts zoomed in (2x), zooms out to normal (1x)
+            let zoomScale = 2.0 - brushingProgress
+            baseImage
+                .scaleEffect(zoomScale)
+            
+        case .slideUp:
+            // Slide up: image slides up from bottom
+            let offset = (1.0 - brushingProgress) * size.height
+            baseImage
+                .offset(y: offset)
+            
+        case .slideDown:
+            // Slide down: image slides down from top
+            let offset = (1.0 - brushingProgress) * -size.height
+            baseImage
+                .offset(y: offset)
         }
     }
     
     var body: some View {
         ZStack {
-            // Background photo
+            // Background color
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea()
+            
+            // Background photo with reveal effect
             if let backgroundImage = backgroundImage {
-                ZStack {
-                    GeometryReader { geometry in
-                        Image(uiImage: backgroundImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .clipped()
-                    }
-                    
-                    // Curtain overlay that reveals the photo over time
-                    Color(uiColor: .systemBackground)
-                        .opacity(curtainOpacity)
+                GeometryReader { geometry in
+                    revealedImage(backgroundImage, in: geometry.size)
                 }
                 .ignoresSafeArea()
             }
