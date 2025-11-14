@@ -132,7 +132,6 @@ struct ProfileDetailView: View {
                 Spacer()
             }
         }
-        .navigationTitle(profile.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {

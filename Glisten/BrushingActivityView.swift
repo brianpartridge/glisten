@@ -226,7 +226,6 @@ struct BrushingActivityView: View {
                 }
             }
         )
-        .navigationTitle("Brushing Activity")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await loadRandomPhoto()
