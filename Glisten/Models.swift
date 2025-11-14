@@ -58,14 +58,16 @@ struct Profile: Codable, Identifiable {
     var avatarImageData: Data?
     var selectedAlbumIdentifier: String?
     var imageRevealStyle: ImageRevealStyle
+    var tintColor: ProfileColor
     var brushingEvents: [BrushingEvent]
     
-    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, brushingEvents: [BrushingEvent] = []) {
+    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, tintColor: ProfileColor = .blue, brushingEvents: [BrushingEvent] = []) {
         self.id = id
         self.name = name
         self.avatarImageData = avatarImageData
         self.selectedAlbumIdentifier = selectedAlbumIdentifier
         self.imageRevealStyle = imageRevealStyle
+        self.tintColor = tintColor
         self.brushingEvents = brushingEvents
     }
     

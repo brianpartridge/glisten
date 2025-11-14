@@ -23,6 +23,7 @@ struct ProfileCreationView: View {
     @State private var selectedAlbumTitle: String?
     @State private var showingAlbumPicker = false
     @State private var imageRevealStyle: ImageRevealStyle = .bubbles
+    @State private var tintColor: ProfileColor = .blue
     
     var onProfileCreated: ((Profile) -> Void)?
     var onProfileDeleted: (() -> Void)?
@@ -49,6 +50,7 @@ struct ProfileCreationView: View {
             _selectedImage = State(initialValue: profile.avatarImage)
             _selectedAlbumIdentifier = State(initialValue: profile.selectedAlbumIdentifier)
             _imageRevealStyle = State(initialValue: profile.imageRevealStyle)
+            _tintColor = State(initialValue: profile.tintColor)
             
             // Load album title if we have an identifier
             if let albumId = profile.selectedAlbumIdentifier {
@@ -136,6 +138,42 @@ struct ProfileCreationView: View {
                     .pickerStyle(.menu)
                 }
                 
+                Section(header: Text("Profile Color"), footer: Text("Choose a color theme for this profile")) {
+                    LazyVGrid(columns: [
+                        GridItem(.adaptive(minimum: 60))
+                    ], spacing: 16) {
+                        ForEach(ProfileColor.allCases) { color in
+                            Button(action: {
+                                tintColor = color
+                            }) {
+                                VStack(spacing: 8) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(color.displayColor)
+                                            .frame(width: 50, height: 50)
+                                        
+                                        if tintColor == color {
+                                            Circle()
+                                                .stroke(Color.primary, lineWidth: 3)
+                                                .frame(width: 56, height: 56)
+                                            
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 20, weight: .bold))
+                                                .foregroundColor(.white)
+                                        }
+                                    }
+                                    
+                                    Text(color.rawValue)
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+                
                 if isEditMode {
                     Section {
                         Button(role: .destructive, action: {
@@ -198,6 +236,7 @@ struct ProfileCreationView: View {
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
                 imageRevealStyle: imageRevealStyle,
+                tintColor: tintColor,
                 brushingEvents: existing.brushingEvents
             )
             profileManager.updateProfile(updatedProfile)
@@ -209,6 +248,7 @@ struct ProfileCreationView: View {
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
                 imageRevealStyle: imageRevealStyle,
+                tintColor: tintColor,
                 brushingEvents: []
             )
             profileManager.addProfile(profile)

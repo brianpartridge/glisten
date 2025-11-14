@@ -111,18 +111,25 @@ struct ProfileRowView: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            if let avatarImage = profile.avatarImage {
-                Image(uiImage: avatarImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 60, height: 60)
-                    .clipShape(Circle())
-            } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 60, height: 60)
-                    .foregroundColor(.blue)
+            ZStack {
+                if let avatarImage = profile.avatarImage {
+                    Image(uiImage: avatarImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 60, height: 60)
+                        .clipShape(Circle())
+                } else {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 60, height: 60)
+                        .foregroundColor(profile.tintColor.color)
+                }
+                
+                // Color ring indicator
+                Circle()
+                    .stroke(profile.tintColor.color, lineWidth: 3)
+                    .frame(width: 66, height: 66)
             }
             
             VStack(alignment: .leading, spacing: 4) {

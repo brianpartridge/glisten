@@ -142,7 +142,7 @@ struct BrushingActivityView: View {
                         case .countdown(let remaining):
                             Text("\(remaining)")
                                 .font(.system(size: containerSize * 0.5, weight: .bold))
-                                .foregroundColor(.blue)
+                                .foregroundColor(profile.tintColor.color)
                                 .transition(.scale.combined(with: .opacity))
                             
                             Text("Get ready...")
@@ -227,6 +227,7 @@ struct BrushingActivityView: View {
             }
         )
         .navigationBarTitleDisplayMode(.inline)
+        .tint(profile.tintColor.color)
         .task {
             await loadRandomPhoto()
         }
@@ -264,7 +265,7 @@ struct BrushingActivityView: View {
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.blue)
+                .background(profile.tintColor.color)
                 .cornerRadius(12)
         }
     }
@@ -281,7 +282,7 @@ struct BrushingActivityView: View {
                     
                     // Progress
                     RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.blue)
+                        .fill(profile.tintColor.color)
                         .frame(width: geometry.size.width * min(elapsed / brushingDuration, 1.0), height: 12)
                 }
             }

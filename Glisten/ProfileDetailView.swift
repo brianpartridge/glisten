@@ -33,18 +33,25 @@ struct ProfileDetailView: View {
             VStack(spacing: 32) {
                 // Profile Avatar
                 VStack(spacing: 16) {
-                    if let avatarImage = profile.avatarImage {
-                        Image(uiImage: avatarImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 120, height: 120)
-                            .clipShape(Circle())
-                    } else {
-                        Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 120, height: 120)
-                            .foregroundColor(.blue)
+                    ZStack {
+                        if let avatarImage = profile.avatarImage {
+                            Image(uiImage: avatarImage)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 120, height: 120)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.circle.fill")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 120, height: 120)
+                                .foregroundColor(profile.tintColor.color)
+                        }
+                        
+                        // Color ring indicator
+                        Circle()
+                            .stroke(profile.tintColor.color, lineWidth: 4)
+                            .frame(width: 128, height: 128)
                     }
                     
                     Text(profile.name)
@@ -74,7 +81,7 @@ struct ProfileDetailView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 20)
-                        .background(Color.blue)
+                        .background(profile.tintColor.color)
                         .cornerRadius(16)
                 }
                 .padding(.horizontal, 32)
@@ -133,6 +140,7 @@ struct ProfileDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .tint(profile.tintColor.color)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Edit") {
