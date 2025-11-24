@@ -39,6 +39,13 @@ struct BrushingActivityView: View {
     @State private var pausedElapsedTime: TimeInterval = 0
     @State private var backgroundObserver: NSObjectProtocol?
     
+    // Full image viewing state
+    @State private var showingFullImage: Bool = false
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
     private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
@@ -124,109 +131,141 @@ struct BrushingActivityView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea()
             
-            // Background photo with reveal effect
+            // Background photo with reveal effect or full zoomable image
             if let backgroundImage = backgroundImage {
-                GeometryReader { geometry in
-                    revealedImage(backgroundImage, in: geometry.size)
-                }
-                .ignoresSafeArea()
-            }
-            
-            GeometryReader { geometry in
-                let containerSize = geometry.size.width * 0.5
-                
-                VStack(spacing: 0) {
-                    Spacer()
-                    
-                    // Floating content container (centered, square)
-                    VStack(spacing: 12) {
-                        switch state {
-                        case .none:
-                            EmptyView()
-                            
-                        case .countdown(let remaining):
-                            Text("\(remaining)")
-                                .font(.system(size: containerSize * 0.5, weight: .bold))
-                                .foregroundColor(profile.tintColor.color)
-                                .transition(.scale.combined(with: .opacity))
-                            
-                            Text("Get ready...")
-                                .font(.system(size: containerSize * 0.12))
-                                .fontWeight(.semibold)
-                                .multilineTextAlignment(.center)
-                            
-                        case .brushing(_):
-                            Text("🪥")
-                                .font(.system(size: containerSize * 0.5))
-                                .transition(.scale.combined(with: .opacity))
-                            
-                            Text("Brush!")
-                                .font(.system(size: containerSize * 0.12))
-                                .fontWeight(.semibold)
-                                .multilineTextAlignment(.center)
-                            
-                        case .completed:
-                            Text("🎉")
-                                .font(.system(size: containerSize * 0.5))
-                                .transition(.scale.combined(with: .opacity))
-                                .background(
-                                    GeometryReader { geometry in
-                                        Color.clear.onAppear {
-                                            // Capture position immediately when emoji appears
-                                            emojiCenter = CGPoint(
-                                                x: geometry.frame(in: .global).midX,
-                                                y: geometry.frame(in: .global).midY
-                                            )
-                                        }
-                                    }
-                                )
-                            
-                            Text("Great job!")
-                                .font(.system(size: containerSize * 0.12))
-                                .fontWeight(.semibold)
-                                .multilineTextAlignment(.center)
+                if state == .completed && showingFullImage {
+                    // Show full zoomable image
+                    ZoomableImageView(
+                        image: backgroundImage,
+                        scale: $scale,
+                        lastScale: $lastScale,
+                        offset: $offset,
+                        lastOffset: $lastOffset,
+                        onDismiss: {
+                            if scale == 1.0 {
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    showingFullImage = false
+                                }
+                            }
+                        }
+                    )
+                    .ignoresSafeArea()
+                } else {
+                    // Show revealed image with tap gesture
+                    GeometryReader { geometry in
+                        revealedImage(backgroundImage, in: geometry.size)
+                    }
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        // Only toggle full image view when completed
+                        if case .completed = state {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                showingFullImage = true
+                            }
                         }
                     }
-                    .frame(width: containerSize, height: containerSize)
-                    .background(
-                        RoundedRectangle(cornerRadius: 24)
-                            .fill(Color(uiColor: .systemBackground))
-                            .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
-                            .opacity(0.85)
-                    )
-                    .frame(maxWidth: .infinity)
+                }
+            }
+            
+            // UI overlay - hide when showing full image in completed state
+            if !(state == .completed && showingFullImage) {
+                GeometryReader { geometry in
+                    let containerSize = geometry.size.width * 0.5
                     
-                    Spacer()
-                    
-                    // Bottom area - container only for timer
-                    switch state {
-                    case .brushing(let elapsed):
-                        brushingTimerView(elapsed: elapsed)
-                            .padding(.vertical, 24)
-                            .padding(.horizontal, 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 24)
-                                    .fill(Color(uiColor: .systemBackground))
-                                    .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: -10)
-                                    .opacity(0.85)
-                            )
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 32)
+                    VStack(spacing: 0) {
+                        Spacer()
                         
-                    case .completed:
-                        saveButton
-                            .padding(.horizontal, 32)
-                            .padding(.bottom, 32)
+                        // Floating content container (centered, square)
+                        VStack(spacing: 12) {
+                            switch state {
+                            case .none:
+                                EmptyView()
+                                
+                            case .countdown(let remaining):
+                                Text("\(remaining)")
+                                    .font(.system(size: containerSize * 0.5, weight: .bold))
+                                    .foregroundColor(profile.tintColor.color)
+                                    .transition(.scale.combined(with: .opacity))
+                                
+                                Text("Get ready...")
+                                    .font(.system(size: containerSize * 0.12))
+                                    .fontWeight(.semibold)
+                                    .multilineTextAlignment(.center)
+                                
+                            case .brushing(_):
+                                Text("🪥")
+                                    .font(.system(size: containerSize * 0.5))
+                                    .transition(.scale.combined(with: .opacity))
+                                
+                                Text("Brush!")
+                                    .font(.system(size: containerSize * 0.12))
+                                    .fontWeight(.semibold)
+                                    .multilineTextAlignment(.center)
+                                
+                            case .completed:
+                                Text("🎉")
+                                    .font(.system(size: containerSize * 0.5))
+                                    .transition(.scale.combined(with: .opacity))
+                                    .background(
+                                        GeometryReader { geometry in
+                                            Color.clear.onAppear {
+                                                // Capture position immediately when emoji appears
+                                                emojiCenter = CGPoint(
+                                                    x: geometry.frame(in: .global).midX,
+                                                    y: geometry.frame(in: .global).midY
+                                                )
+                                            }
+                                        }
+                                    )
+                                
+                                Text("Great job!")
+                                    .font(.system(size: containerSize * 0.12))
+                                    .fontWeight(.semibold)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                        .frame(width: containerSize, height: containerSize)
+                        .background(
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(Color(uiColor: .systemBackground))
+                                .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
+                                .opacity(0.85)
+                        )
+                        .frame(maxWidth: .infinity)
                         
-                    default:
-                        EmptyView()
+                        Spacer()
+                        
+                        // Bottom area - container only for timer
+                        switch state {
+                        case .brushing(let elapsed):
+                            brushingTimerView(elapsed: elapsed)
+                                .padding(.vertical, 24)
+                                .padding(.horizontal, 32)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 24)
+                                        .fill(Color(uiColor: .systemBackground))
+                                        .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: -10)
+                                        .opacity(0.85)
+                                )
+                                .padding(.horizontal, 24)
+                                .padding(.bottom, 32)
+                            
+                        case .completed:
+                            saveButton
+                                .padding(.horizontal, 32)
+                                .padding(.bottom, 32)
+                            
+                        default:
+                            EmptyView()
+                        }
                     }
                 }
             }
         }
         .overlay(
             Group {
-                if showConfetti {
+                if showConfetti && !showingFullImage {
                     ConfettiView(centerPoint: emojiCenter)
                 }
             }
@@ -275,6 +314,22 @@ struct BrushingActivityView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     showConfetti = true
                 }
+            } else {
+                // Reset full image viewing when leaving completed state
+                showingFullImage = false
+                scale = 1.0
+                offset = .zero
+                lastScale = 1.0
+                lastOffset = .zero
+            }
+        }
+        .onChange(of: showingFullImage) { oldValue, newValue in
+            if !newValue {
+                // Reset zoom when exiting full image mode
+                scale = 1.0
+                offset = .zero
+                lastScale = 1.0
+                lastOffset = .zero
             }
         }
     }
