@@ -222,10 +222,6 @@ struct BrushingEventRow: View {
                 }
                 .frame(width: 60, height: 60)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                .onTapGesture {
-                    print("🖼️ Photo tapped with identifier: \(identifier)")
-                    onPhotoTapped?(identifier)
-                }
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 60))
@@ -252,6 +248,13 @@ struct BrushingEventRow: View {
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let identifier = event.photoLocalIdentifier {
+                print("🖼️ Row tapped with identifier: \(identifier)")
+                onPhotoTapped?(identifier)
+            }
+        }
         .task {
             if let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)
