@@ -200,6 +200,7 @@ struct BrushingEventRow: View {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
         return formatter.string(from: event.timestamp)
     }
     
