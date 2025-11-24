@@ -81,7 +81,7 @@ class PhotoService: ObservableObject {
     
     // MARK: - Random Photo
     
-    func getRandomPhoto(from albumIdentifier: String) -> PHAsset? {
+    func getRandomPhoto(from albumIdentifier: String, excluding usedIdentifiers: Set<String> = []) -> PHAsset? {
         guard let collection = PHAssetCollection.fetchAssetCollections(
             withLocalIdentifiers: [albumIdentifier],
             options: nil
@@ -96,8 +96,27 @@ class PhotoService: ObservableObject {
         
         guard assets.count > 0 else { return nil }
         
-        let randomIndex = Int.random(in: 0..<assets.count)
-        return assets.object(at: randomIndex)
+        // Build dictionary of assets keyed by localIdentifier for O(1) lookup
+        var assetsByIdentifier: [String: PHAsset] = [:]
+        assets.enumerateObjects { asset, _, _ in
+            assetsByIdentifier[asset.localIdentifier] = asset
+        }
+        
+        // Use Set operations to find unused identifiers
+        let allIdentifiers = Set(assetsByIdentifier.keys)
+        let unusedIdentifiers = allIdentifiers.subtracting(usedIdentifiers)
+        
+        // If we have unused photos, pick from those
+        // Otherwise, we've seen all photos, so pick from all photos (reset the cycle)
+        let availableIdentifiers = unusedIdentifiers.isEmpty ? allIdentifiers : unusedIdentifiers
+        
+        // Pick a random identifier and look up the asset
+        guard let randomIdentifier = availableIdentifiers.randomElement(),
+              let randomAsset = assetsByIdentifier[randomIdentifier] else {
+            return nil
+        }
+        
+        return randomAsset
     }
     
     // MARK: - Image Loading

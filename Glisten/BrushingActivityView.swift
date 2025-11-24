@@ -505,8 +505,11 @@ struct BrushingActivityView: View {
         // Request authorization if needed
         _ = await photoService.requestAuthorization()
         
-        // Get random photo from album
-        guard let asset = photoService.getRandomPhoto(from: albumId) else { return }
+        // Collect all previously used photo identifiers from brushing history as a Set for O(1) lookup
+        let usedPhotoIdentifiers = Set(profile.brushingEvents.compactMap { $0.photoLocalIdentifier })
+        
+        // Get random photo from album, excluding previously used ones
+        guard let asset = photoService.getRandomPhoto(from: albumId, excluding: usedPhotoIdentifiers) else { return }
         
         selectedPhotoAsset = asset
         
