@@ -126,13 +126,13 @@ struct ProfileDetailView: View {
                                 
                                 if event.id != recentBrushingEvents.last?.id {
                                     Divider()
-                                        .padding(.leading, 32)
+                                        .padding(.leading, 92) // 16 (row padding) + 60 (thumbnail) + 16 (spacing)
                                 }
                             }
                         }
                         .background(Color(.systemBackground))
                         .cornerRadius(12)
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 16)
                     }
                 }
                 
@@ -246,7 +246,7 @@ struct BrushingEventRow: View {
                     .foregroundColor(.secondary)
             }
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
         .onTapGesture {
