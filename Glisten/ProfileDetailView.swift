@@ -89,7 +89,7 @@ struct ProfileDetailView: View {
                 // Recent Brushing Section
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Recent Brushing")
+                        Text("Recent Activity")
                             .font(.title2)
                             .fontWeight(.semibold)
                         

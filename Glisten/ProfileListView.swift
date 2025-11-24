@@ -40,7 +40,7 @@ struct ProfileListView: View {
                 }
                 .hidden()
             }
-            .navigationTitle("Brushing Tracker")
+            .navigationTitle("Brushers")
             .sheet(isPresented: $showingCreateProfile) {
                 ProfileCreationView(
                     profileManager: profileManager,
@@ -136,7 +136,7 @@ struct ProfileRowView: View {
                 Text(profile.name)
                     .font(.headline)
                 
-                Text("\(profile.brushingEvents.count) brushing sessions")
+                Text("has brushed \(profile.brushingEvents.count) times")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
