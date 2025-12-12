@@ -18,10 +18,10 @@ struct ProfileDetailView: View {
     var onProfileDeleted: (() -> Void)?
 
     private enum Constants {
-        static let recentBrushingEventsLimit: Int = 5
+        static let recentBrushingEventsLimit: Int = 3
     }
 
-    // Computed property for recent events (5 most recent, reverse chronological)
+    // Computed property for recent events (most recent, reverse chronological)
     private var recentBrushingEvents: [BrushingEvent] {
         Array(profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp }).prefix(Constants.recentBrushingEventsLimit))
     }
