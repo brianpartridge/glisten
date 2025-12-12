@@ -16,12 +16,20 @@ struct ProfileDetailView: View {
     @State private var showingFullscreenPhoto = false
     
     var onProfileDeleted: (() -> Void)?
-    
+
+    private enum Constants {
+        static let recentBrushingEventsLimit: Int = 5
+    }
+
     // Computed property for recent events (5 most recent, reverse chronological)
     private var recentBrushingEvents: [BrushingEvent] {
-        Array(profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp }).prefix(5))
+        Array(profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp }).prefix(Constants.recentBrushingEventsLimit))
     }
-    
+
+    private var hasMoreBrushingEvents: Bool {
+        profile.brushingEvents.count > Constants.recentBrushingEventsLimit
+    }
+
     init(profileManager: ProfileManager, profile: Profile, onProfileDeleted: (() -> Void)? = nil) {
         self.profileManager = profileManager
         _profile = State(initialValue: profile)
@@ -93,9 +101,15 @@ struct ProfileDetailView: View {
                             .font(.title2)
                             .fontWeight(.semibold)
                         
-                        Text("(\(profile.brushingEvents.count))")
-                            .font(.title3)
-                            .foregroundColor(.secondary)
+                        Spacer()
+                        
+                        if hasMoreBrushingEvents {
+                            NavigationLink(destination: BrushingHistoryView(profile: profile)) {
+                                Text("View All")
+                                    .font(.body)
+                                    .foregroundColor(profile.tintColor.color)
+                            }
+                        }
                     }
                     .padding(.horizontal, 32)
                     
