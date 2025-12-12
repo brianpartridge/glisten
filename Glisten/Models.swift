@@ -39,7 +39,7 @@ enum ImageRevealStyle: String, Codable, CaseIterable {
 }
 
 /// Represents a single teeth brushing event
-struct BrushingEvent: Codable, Identifiable {
+struct BrushingEvent: Codable, Equatable, Identifiable {
     let id: UUID
     let timestamp: Date
     let photoLocalIdentifier: String?

@@ -15,6 +15,7 @@ struct ProfileDetailView: View {
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
     @StateObject private var photoService = PhotoService()
+    @State private var recentBrushingEvents: [BrushingEvent] = []
     
     var onProfileDeleted: (() -> Void)?
 
@@ -22,13 +23,17 @@ struct ProfileDetailView: View {
         static let recentBrushingEventsLimit: Int = 3
     }
 
-    // Computed property for recent events (most recent, reverse chronological)
-    private var recentBrushingEvents: [BrushingEvent] {
-        Array(profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp }).prefix(Constants.recentBrushingEventsLimit))
-    }
-
     private var hasMoreBrushingEvents: Bool {
         profile.brushingEvents.count > Constants.recentBrushingEventsLimit
+    }
+    
+    // Updates the cached recent events when profile changes
+    private func updateRecentEvents() {
+        recentBrushingEvents = Array(
+            profile.brushingEvents
+                .sorted(by: { $0.timestamp > $1.timestamp })
+                .prefix(Constants.recentBrushingEventsLimit)
+        )
     }
 
     init(profileManager: ProfileManager, profile: Profile, onProfileDeleted: (() -> Void)? = nil) {
@@ -40,106 +45,9 @@ struct ProfileDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                // Profile Avatar
-                VStack(spacing: 16) {
-                    ZStack {
-                        if let avatarImage = profile.avatarImage {
-                            Image(uiImage: avatarImage)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 120, height: 120)
-                                .clipShape(Circle())
-                        } else {
-                            Image(systemName: "person.circle.fill")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 120, height: 120)
-                                .foregroundColor(profile.tintColor.color)
-                        }
-                        
-                        // Color ring indicator
-                        Circle()
-                            .stroke(profile.tintColor.color, lineWidth: 4)
-                            .frame(width: 128, height: 128)
-                    }
-                    
-                    Text(profile.name)
-                        .font(.title)
-                        .fontWeight(.bold)
-                }
-                .padding(.top, 24)
-                
-                // Start Brushing Button
-                NavigationLink(destination: BrushingActivityView(
-                    profileManager: profileManager,
-                    profile: profile,
-                    onBrushingCompleted: {
-                        refreshProfile()
-                    }
-                ), isActive: $navigateToBrushingActivity) {
-                    EmptyView()
-                }
-                .hidden()
-                
-                Button(action: {
-                    navigateToBrushingActivity = true
-                }) {
-                    Text("Start Brushing")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
-                        .background(profile.tintColor.color)
-                        .cornerRadius(16)
-                }
-                .padding(.horizontal, 32)
-                
-                // Recent Brushing Section
-                VStack(alignment: .leading, spacing: 16) {
-                    if !recentBrushingEvents.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("Recent Activity")
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                            
-                            Spacer()
-                            
-                            if hasMoreBrushingEvents {
-                                NavigationLink(destination: BrushingHistoryView(profile: profile)) {
-                                    Text("View All")
-                                        .font(.body)
-                                        .foregroundColor(profile.tintColor.color)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 32)
-                        
-                        VStack(spacing: 0) {
-                            ForEach(recentBrushingEvents) { event in
-                                BrushingEventRow(
-                                    event: event,
-                                    photoService: photoService,
-                                    onPhotoTapped: { identifier in
-                                        print("🎯 Setting photo identifier: \(identifier)")
-                                        selectedPhotoIdentifier = identifier
-                                        print("🎯 Showing fullscreen photo")
-                                        showingFullscreenPhoto = true
-                                    }
-                                )
-                                
-                                if event.id != recentBrushingEvents.last?.id {
-                                    Divider()
-                                        .padding(.leading, 92) // 16 (row padding) + 60 (thumbnail) + 16 (spacing)
-                                }
-                            }
-                        }
-                        .background(Color(.systemBackground))
-                        .cornerRadius(12)
-                        .padding(.horizontal, 16)
-                    }
-                }
-                
+                profileAvatarSection
+                startBrushingButton
+                recentActivitySection
                 Spacer()
             }
         }
@@ -175,6 +83,126 @@ struct ProfileDetailView: View {
         )) { wrapper in
             FullscreenPhotoView(photoIdentifier: wrapper.id)
         }
+        .onAppear {
+            updateRecentEvents()
+        }
+        .onChange(of: profile.brushingEvents) { oldValue, newValue in
+            updateRecentEvents()
+        }
+    }
+    
+    // MARK: - Subviews
+    
+    private var profileAvatarSection: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                if let avatarImage = profile.avatarImage {
+                    Image(uiImage: avatarImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 120, height: 120)
+                        .clipShape(Circle())
+                } else {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 120, height: 120)
+                        .foregroundColor(profile.tintColor.color)
+                }
+                
+                // Color ring indicator
+                Circle()
+                    .stroke(profile.tintColor.color, lineWidth: 4)
+                    .frame(width: 128, height: 128)
+            }
+            
+            Text(profile.name)
+                .font(.title)
+                .fontWeight(.bold)
+        }
+        .padding(.top, 24)
+    }
+    
+    private var startBrushingButton: some View {
+        VStack {
+            NavigationLink(destination: BrushingActivityView(
+                profileManager: profileManager,
+                profile: profile,
+                onBrushingCompleted: {
+                    refreshProfile()
+                }
+            ), isActive: $navigateToBrushingActivity) {
+                EmptyView()
+            }
+            .hidden()
+            
+            Button(action: {
+                navigateToBrushingActivity = true
+            }) {
+                Text("Start Brushing")
+                    .font(.title2)
+                    .fontWeight(.bold)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .background(profile.tintColor.color)
+                    .cornerRadius(16)
+            }
+            .padding(.horizontal, 32)
+        }
+    }
+    
+    private var recentActivitySection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if !recentBrushingEvents.isEmpty {
+                recentActivityHeader
+                recentEventsList
+            }
+        }
+    }
+    
+    private var recentActivityHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Recent Activity")
+                .font(.title2)
+                .fontWeight(.semibold)
+            
+            Spacer()
+            
+            if hasMoreBrushingEvents {
+                NavigationLink(destination: BrushingHistoryView(profile: profile)) {
+                    Text("View All")
+                        .font(.body)
+                        .foregroundColor(profile.tintColor.color)
+                }
+            }
+        }
+        .padding(.horizontal, 32)
+    }
+    
+    private var recentEventsList: some View {
+        VStack(spacing: 0) {
+            ForEach(recentBrushingEvents) { event in
+                BrushingEventRow(
+                    event: event,
+                    photoService: photoService,
+                    onPhotoTapped: { identifier in
+                        print("🎯 Setting photo identifier: \(identifier)")
+                        selectedPhotoIdentifier = identifier
+                        print("🎯 Showing fullscreen photo")
+                        showingFullscreenPhoto = true
+                    }
+                )
+                
+                if event.id != recentBrushingEvents.last?.id {
+                    Divider()
+                        .padding(.leading, 92)
+                }
+            }
+        }
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .padding(.horizontal, 16)
     }
     
     private func refreshProfile() {
