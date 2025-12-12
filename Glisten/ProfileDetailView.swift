@@ -210,12 +210,17 @@ struct BrushingEventRow: View {
     @State private var thumbnailImage: UIImage?
     @StateObject private var photoService = PhotoService()
     
-    private var formattedDate: String {
+    // Shared DateFormatter to avoid expensive recreation on every render
+    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
-        return formatter.string(from: event.timestamp)
+        return formatter
+    }()
+    
+    private var formattedDate: String {
+        Self.dateFormatter.string(from: event.timestamp)
     }
     
     var body: some View {
