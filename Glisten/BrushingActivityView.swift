@@ -251,11 +251,6 @@ struct BrushingActivityView: View {
                                 .padding(.horizontal, 24)
                                 .padding(.bottom, 32)
                             
-                        case .completed:
-                            saveButton
-                                .padding(.horizontal, 32)
-                                .padding(.bottom, 32)
-                            
                         default:
                             EmptyView()
                         }
@@ -314,6 +309,8 @@ struct BrushingActivityView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     showConfetti = true
                 }
+                // Automatically save the brushing event
+                saveBrushingEvent()
             } else {
                 // Reset full image viewing when leaving completed state
                 showingFullImage = false
@@ -335,20 +332,6 @@ struct BrushingActivityView: View {
     }
     
     // MARK: - Views
-    
-    private var saveButton: some View {
-        Button(action: {
-            saveBrushingEvent()
-        }) {
-            Text("Save")
-                .font(.headline)
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(profile.tintColor.color)
-                .cornerRadius(12)
-        }
-    }
     
     private func brushingTimerView(elapsed: TimeInterval) -> some View {
         VStack(spacing: 12) {
@@ -591,7 +574,6 @@ struct BrushingActivityView: View {
         
         // Notify and dismiss
         onBrushingCompleted?()
-        dismiss()
     }
 }
 
