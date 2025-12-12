@@ -181,7 +181,7 @@ struct ProfileDetailView: View {
     }
     
     private var recentEventsList: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(recentBrushingEvents) { event in
                 BrushingEventRow(
                     event: event,

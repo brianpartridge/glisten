@@ -40,7 +40,7 @@ struct BrushingHistoryView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            LazyVStack(spacing: 24, pinnedViews: []) {
                 // Summary Section
                 VStack(spacing: 16) {
                     // Total count
@@ -86,7 +86,7 @@ struct BrushingHistoryView: View {
                                 .padding(.horizontal, 16)
                             
                             // Events for this month
-                            VStack(spacing: 0) {
+                            LazyVStack(spacing: 0) {
                                 ForEach(events) { event in
                                     BrushingEventRow(
                                         event: event,
@@ -109,8 +109,6 @@ struct BrushingHistoryView: View {
                         }
                     }
                 }
-                
-                Spacer()
             }
         }
         .navigationTitle("Activity")
