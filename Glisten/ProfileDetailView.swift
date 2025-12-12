@@ -16,6 +16,7 @@ struct ProfileDetailView: View {
     @State private var showingFullscreenPhoto = false
     @StateObject private var photoService = PhotoService()
     @State private var recentBrushingEvents: [BrushingEvent] = []
+    @State private var shouldLoadThumbnails = false
     
     var onProfileDeleted: (() -> Void)?
 
@@ -85,6 +86,10 @@ struct ProfileDetailView: View {
         }
         .onAppear {
             updateRecentEvents()
+            // Defer thumbnail loading until after navigation animation completes
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                shouldLoadThumbnails = true
+            }
         }
         .onChange(of: profile.brushingEvents) { oldValue, newValue in
             updateRecentEvents()
@@ -191,7 +196,8 @@ struct ProfileDetailView: View {
                         selectedPhotoIdentifier = identifier
                         print("🎯 Showing fullscreen photo")
                         showingFullscreenPhoto = true
-                    }
+                    },
+                    shouldLoadThumbnail: shouldLoadThumbnails
                 )
                 
                 if event.id != recentBrushingEvents.last?.id {
@@ -225,6 +231,7 @@ struct BrushingEventRow: View {
     let event: BrushingEvent
     let photoService: PhotoService
     let onPhotoTapped: ((String) -> Void)?
+    let shouldLoadThumbnail: Bool
     
     @State private var thumbnailImage: UIImage?
     
@@ -293,8 +300,9 @@ struct BrushingEventRow: View {
                 onPhotoTapped?(identifier)
             }
         }
-        .task {
-            if let identifier = event.photoLocalIdentifier {
+        .task(id: shouldLoadThumbnail) {
+            // Load thumbnails when shouldLoadThumbnail becomes true
+            if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)
             }
         }

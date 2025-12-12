@@ -12,6 +12,7 @@ struct BrushingHistoryView: View {
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
     @StateObject private var photoService = PhotoService()
+    @State private var shouldLoadThumbnails = false
     
     // All brushing events in reverse chronological order
     private var allBrushingEvents: [BrushingEvent] {
@@ -94,7 +95,8 @@ struct BrushingHistoryView: View {
                                         onPhotoTapped: { identifier in
                                             selectedPhotoIdentifier = identifier
                                             showingFullscreenPhoto = true
-                                        }
+                                        },
+                                        shouldLoadThumbnail: shouldLoadThumbnails
                                     )
                                     
                                     if event.id != events.last?.id {
@@ -114,6 +116,12 @@ struct BrushingHistoryView: View {
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.large)
         .tint(profile.tintColor.color)
+        .onAppear {
+            // Defer thumbnail loading until after navigation animation completes
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                shouldLoadThumbnails = true
+            }
+        }
         .fullScreenCover(item: Binding(
             get: { showingFullscreenPhoto && selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: selectedPhotoIdentifier!) : nil },
             set: { newValue in
