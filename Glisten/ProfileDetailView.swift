@@ -97,36 +97,24 @@ struct ProfileDetailView: View {
                 
                 // Recent Brushing Section
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Recent Activity")
-                            .font(.title2)
-                            .fontWeight(.semibold)
-                        
-                        Spacer()
-                        
-                        if hasMoreBrushingEvents {
-                            NavigationLink(destination: BrushingHistoryView(profile: profile)) {
-                                Text("View All")
-                                    .font(.body)
-                                    .foregroundColor(profile.tintColor.color)
+                    if !recentBrushingEvents.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("Recent Activity")
+                                .font(.title2)
+                                .fontWeight(.semibold)
+                            
+                            Spacer()
+                            
+                            if hasMoreBrushingEvents {
+                                NavigationLink(destination: BrushingHistoryView(profile: profile)) {
+                                    Text("View All")
+                                        .font(.body)
+                                        .foregroundColor(profile.tintColor.color)
+                                }
                             }
                         }
-                    }
-                    .padding(.horizontal, 32)
-                    
-                    if recentBrushingEvents.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "list.bullet.clipboard")
-                                .font(.system(size: 50))
-                                .foregroundColor(.secondary)
-                            
-                            Text("No brushing events yet")
-                                .font(.body)
-                                .foregroundColor(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 32)
-                    } else {
+                        .padding(.horizontal, 32)
+                        
                         VStack(spacing: 0) {
                             ForEach(recentBrushingEvents) { event in
                                 BrushingEventRow(
