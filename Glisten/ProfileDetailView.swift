@@ -14,6 +14,7 @@ struct ProfileDetailView: View {
     @State private var navigateToBrushingActivity = false
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
+    @StateObject private var photoService = PhotoService()
     
     var onProfileDeleted: (() -> Void)?
 
@@ -130,6 +131,7 @@ struct ProfileDetailView: View {
                             ForEach(recentBrushingEvents) { event in
                                 BrushingEventRow(
                                     event: event,
+                                    photoService: photoService,
                                     onPhotoTapped: { identifier in
                                         print("🎯 Setting photo identifier: \(identifier)")
                                         selectedPhotoIdentifier = identifier
@@ -205,10 +207,10 @@ struct PhotoIdentifierWrapper: Identifiable {
 
 struct BrushingEventRow: View {
     let event: BrushingEvent
+    let photoService: PhotoService
     let onPhotoTapped: ((String) -> Void)?
     
     @State private var thumbnailImage: UIImage?
-    @StateObject private var photoService = PhotoService()
     
     // Shared DateFormatter to avoid expensive recreation on every render
     private static let dateFormatter: DateFormatter = {

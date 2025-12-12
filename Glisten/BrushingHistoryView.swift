@@ -11,6 +11,7 @@ struct BrushingHistoryView: View {
     let profile: Profile
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
+    @StateObject private var photoService = PhotoService()
     
     // All brushing events in reverse chronological order
     private var allBrushingEvents: [BrushingEvent] {
@@ -89,6 +90,7 @@ struct BrushingHistoryView: View {
                                 ForEach(events) { event in
                                     BrushingEventRow(
                                         event: event,
+                                        photoService: photoService,
                                         onPhotoTapped: { identifier in
                                             selectedPhotoIdentifier = identifier
                                             showingFullscreenPhoto = true
