@@ -17,6 +17,8 @@ struct ProfileDetailView: View {
     @StateObject private var photoService = PhotoService()
     @State private var recentBrushingEvents: [BrushingEvent] = []
     @State private var shouldLoadThumbnails = false
+    @State private var showConfetti = false
+    @State private var hasShownBirthdayConfetti = false
     
     var onProfileDeleted: (() -> Void)?
 
@@ -44,12 +46,19 @@ struct ProfileDetailView: View {
     }
     
     var body: some View {
-        ScrollView {
-            VStack(spacing: 32) {
-                profileAvatarSection
-                startBrushingButton
-                recentActivitySection
-                Spacer()
+        ZStack {
+            ScrollView {
+                VStack(spacing: 32) {
+                    profileAvatarSection
+                    startBrushingButton
+                    recentActivitySection
+                    Spacer()
+                }
+            }
+            
+            if showConfetti {
+                BirthdayConfettiView()
+                    .allowsHitTesting(false)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -91,12 +100,29 @@ struct ProfileDetailView: View {
                 shouldLoadThumbnails = true
             }
         }
+        .task {
+            // Trigger confetti on birthday (only once per view instance)
+            guard isBirthday && !hasShownBirthdayConfetti else { return }
+            hasShownBirthdayConfetti = true
+            showConfetti = true
+            // Hide confetti after animation completes (~5 seconds)
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            showConfetti = false
+        }
         .onChange(of: profile.brushingEvents) { oldValue, newValue in
             updateRecentEvents()
         }
     }
     
     // MARK: - Subviews
+    
+    private var isBirthday: Bool {
+        let calendar = Calendar.current
+        let today = Date()
+        let todayComponents = calendar.dateComponents([.month, .day], from: today)
+        let birthdayComponents = calendar.dateComponents([.month, .day], from: profile.birthday)
+        return todayComponents.month == birthdayComponents.month && todayComponents.day == birthdayComponents.day
+    }
     
     private var profileAvatarSection: some View {
         VStack(spacing: 16) {
@@ -121,24 +147,16 @@ struct ProfileDetailView: View {
                     .frame(width: 128, height: 128)
             }
             
-            VStack(spacing: 4) {
-                Text(profile.name)
-                    .font(.title)
-                    .fontWeight(.bold)
-                
-                Text(formattedBirthday(profile.birthday))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+            Text(profile.name)
+                .font(.title)
+                .fontWeight(.bold)
+            
+            if isBirthday {
+                Text("🎂 Happy Birthday! 🎉")
+                    .font(.headline)
             }
         }
         .padding(.top, 24)
-    }
-    
-    private func formattedBirthday(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return "🎂 \(formatter.string(from: date))"
     }
     
     private var startBrushingButton: some View {
@@ -324,6 +342,83 @@ struct BrushingEventRow: View {
     private func loadThumbnail(identifier: String) async {
         _ = await photoService.requestAuthorization()
         thumbnailImage = await photoService.loadThumbnail(for: identifier)
+    }
+}
+
+// MARK: - Birthday Confetti View
+
+struct BirthdayConfettiPiece: Identifiable {
+    let id: Int
+    let emoji: String
+    var x: CGFloat
+    var y: CGFloat
+    let size: CGFloat
+    var rotation: Double
+    var opacity: Double
+}
+
+struct BirthdayConfettiView: View {
+    @State private var pieces: [BirthdayConfettiPiece] = []
+    
+    private let emojis = ["🎉", "🎂", "🎈", "🎁", "✨", "⭐️", "🥳", "🎊"]
+    
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                ForEach(pieces) { piece in
+                    Text(piece.emoji)
+                        .font(.system(size: piece.size))
+                        .position(x: piece.x, y: piece.y)
+                        .rotationEffect(.degrees(piece.rotation))
+                        .opacity(piece.opacity)
+                }
+            }
+            .task {
+                await MainActor.run {
+                    generateConfetti(in: geometry.size)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+    
+    private func generateConfetti(in size: CGSize) {
+        // Create pieces starting from the top, spread across the width
+        pieces = (0..<50).map { i in
+            BirthdayConfettiPiece(
+                id: i,
+                emoji: emojis.randomElement() ?? "🎉",
+                x: CGFloat.random(in: 0...size.width),
+                y: -50,
+                size: CGFloat.random(in: 24...40),
+                rotation: 0,
+                opacity: 1.0
+            )
+        }
+        
+        // Animate each piece falling down
+        for (index, _) in pieces.enumerated() {
+            let randomDelay = Double.random(in: 0...1.0)
+            let randomDuration = Double.random(in: 2.0...4.0)
+            let endY = size.height + 100
+            let drift = CGFloat.random(in: -50...50)
+            let randomRotation = Double.random(in: -360...360)
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + randomDelay) {
+                withAnimation(.easeIn(duration: randomDuration)) {
+                    pieces[index].y = endY
+                    pieces[index].x += drift
+                    pieces[index].rotation = randomRotation
+                }
+            }
+            
+            // Fade out near the end
+            DispatchQueue.main.asyncAfter(deadline: .now() + randomDelay + randomDuration * 0.7) {
+                withAnimation(.easeOut(duration: randomDuration * 0.3)) {
+                    pieces[index].opacity = 0.0
+                }
+            }
+        }
     }
 }
 
