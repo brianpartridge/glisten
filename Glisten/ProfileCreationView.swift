@@ -16,6 +16,7 @@ struct ProfileCreationView: View {
     let existingProfile: Profile?
     
     @State private var name: String = ""
+    @State private var birthday: Date = Date()
     @State private var selectedImage: UIImage?
     @State private var showingImagePicker = false
     @State private var showingDeleteConfirmation = false
@@ -47,6 +48,7 @@ struct ProfileCreationView: View {
         // Initialize state with existing profile data if editing
         if let profile = existingProfile {
             _name = State(initialValue: profile.name)
+            _birthday = State(initialValue: profile.birthday)
             _selectedImage = State(initialValue: profile.avatarImage)
             _selectedAlbumIdentifier = State(initialValue: profile.selectedAlbumIdentifier)
             _imageRevealStyle = State(initialValue: profile.imageRevealStyle)
@@ -65,6 +67,12 @@ struct ProfileCreationView: View {
             Form {
                 Section(header: Text("Profile Information")) {
                     TextField("Name", text: $name)
+                    
+                    DatePicker(
+                        "Birthday",
+                        selection: $birthday,
+                        displayedComponents: .date
+                    )
                 }
                 
                 Section(header: Text("Avatar")) {
@@ -233,6 +241,7 @@ struct ProfileCreationView: View {
             let updatedProfile = Profile(
                 id: existing.id,
                 name: trimmedName,
+                birthday: birthday,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
                 imageRevealStyle: imageRevealStyle,
@@ -245,6 +254,7 @@ struct ProfileCreationView: View {
             // Create new profile
             let profile = Profile(
                 name: trimmedName,
+                birthday: birthday,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: selectedAlbumIdentifier,
                 imageRevealStyle: imageRevealStyle,

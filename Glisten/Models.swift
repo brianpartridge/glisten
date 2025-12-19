@@ -55,20 +55,40 @@ struct BrushingEvent: Codable, Equatable, Identifiable {
 struct Profile: Codable, Identifiable {
     let id: UUID
     var name: String
+    var birthday: Date
     var avatarImageData: Data?
     var selectedAlbumIdentifier: String?
     var imageRevealStyle: ImageRevealStyle
     var tintColor: ProfileColor
     var brushingEvents: [BrushingEvent]
     
-    init(id: UUID = UUID(), name: String, avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, tintColor: ProfileColor = .blue, brushingEvents: [BrushingEvent] = []) {
+    init(id: UUID = UUID(), name: String, birthday: Date = Date(), avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, tintColor: ProfileColor = .blue, brushingEvents: [BrushingEvent] = []) {
         self.id = id
         self.name = name
+        self.birthday = birthday
         self.avatarImageData = avatarImageData
         self.selectedAlbumIdentifier = selectedAlbumIdentifier
         self.imageRevealStyle = imageRevealStyle
         self.tintColor = tintColor
         self.brushingEvents = brushingEvents
+    }
+    
+    // MARK: - Backward Compatible Decoding
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        
+        // birthday: Added in a later version, default to today for existing profiles
+        birthday = try container.decodeIfPresent(Date.self, forKey: .birthday) ?? Date()
+        
+        avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
+        selectedAlbumIdentifier = try container.decodeIfPresent(String.self, forKey: .selectedAlbumIdentifier)
+        imageRevealStyle = try container.decode(ImageRevealStyle.self, forKey: .imageRevealStyle)
+        tintColor = try container.decode(ProfileColor.self, forKey: .tintColor)
+        brushingEvents = try container.decode([BrushingEvent].self, forKey: .brushingEvents)
     }
     
     // Helper to get UIImage from data

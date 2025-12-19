@@ -121,11 +121,24 @@ struct ProfileDetailView: View {
                     .frame(width: 128, height: 128)
             }
             
-            Text(profile.name)
-                .font(.title)
-                .fontWeight(.bold)
+            VStack(spacing: 4) {
+                Text(profile.name)
+                    .font(.title)
+                    .fontWeight(.bold)
+                
+                Text(formattedBirthday(profile.birthday))
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(.top, 24)
+    }
+    
+    private func formattedBirthday(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return "🎂 \(formatter.string(from: date))"
     }
     
     private var startBrushingButton: some View {
