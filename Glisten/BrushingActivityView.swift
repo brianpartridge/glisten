@@ -339,8 +339,11 @@ struct BrushingActivityView: View {
     
     private func brushingTimerView(elapsed: TimeInterval) -> some View {
         VStack(spacing: 12) {
-            // Progress bar
+            // Progress bar with toothbrush emoji
             GeometryReader { geometry in
+                let progress = min(elapsed / brushingDuration, 1.0)
+                let progressWidth = geometry.size.width * progress
+                
                 ZStack(alignment: .leading) {
                     // Background
                     RoundedRectangle(cornerRadius: 8)
@@ -350,10 +353,15 @@ struct BrushingActivityView: View {
                     // Progress
                     RoundedRectangle(cornerRadius: 8)
                         .fill(profile.tintColor.color)
-                        .frame(width: geometry.size.width * min(elapsed / brushingDuration, 1.0), height: 12)
+                        .frame(width: progressWidth, height: 12)
+                    
+                    // Toothbrush emoji at the head of progress
+                    Text("🪥")
+                        .font(.system(size: 40))
+                        .offset(x: progressWidth - 20) // Center emoji on the progress edge
                 }
             }
-            .frame(height: 12)
+            .frame(height: 44) // Taller to accommodate emoji
             
             // Time labels with pause/resume button
             HStack {
