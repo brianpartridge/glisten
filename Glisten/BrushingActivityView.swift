@@ -180,63 +180,60 @@ struct BrushingActivityView: View {
                     VStack(spacing: 0) {
                         Spacer()
                         
-                        // Floating content container (centered, square)
-                        VStack(spacing: 12) {
-                            switch state {
-                            case .none:
-                                EmptyView()
-                                
-                            case .countdown(let remaining):
-                                Text("\(remaining)")
-                                    .font(.system(size: containerSize * 0.5, weight: .bold))
-                                    .foregroundColor(profile.tintColor.color)
-                                    .transition(.scale.combined(with: .opacity))
-                                
-                                Text("Get ready...")
-                                    .font(.system(size: containerSize * 0.12))
-                                    .fontWeight(.semibold)
-                                    .multilineTextAlignment(.center)
-                                
-                            case .brushing(_):
-                                Text("🪥")
-                                    .font(.system(size: containerSize * 0.5))
-                                    .transition(.scale.combined(with: .opacity))
-                                
-                                Text("Brush!")
-                                    .font(.system(size: containerSize * 0.12))
-                                    .fontWeight(.semibold)
-                                    .multilineTextAlignment(.center)
-                                
-                            case .completed:
-                                Text("🎉")
-                                    .font(.system(size: containerSize * 0.5))
-                                    .transition(.scale.combined(with: .opacity))
-                                    .background(
-                                        GeometryReader { geometry in
-                                            Color.clear.onAppear {
-                                                // Capture position immediately when emoji appears
-                                                emojiCenter = CGPoint(
-                                                    x: geometry.frame(in: .global).midX,
-                                                    y: geometry.frame(in: .global).midY
-                                                )
+                        // Floating content container (centered, square) - hidden during brushing
+                        if case .brushing = state {
+                            EmptyView()
+                        } else {
+                            VStack(spacing: 12) {
+                                switch state {
+                                case .none:
+                                    EmptyView()
+                                    
+                                case .countdown(let remaining):
+                                    Text("\(remaining)")
+                                        .font(.system(size: containerSize * 0.5, weight: .bold))
+                                        .foregroundColor(profile.tintColor.color)
+                                        .transition(.scale.combined(with: .opacity))
+                                    
+                                    Text("Get ready...")
+                                        .font(.system(size: containerSize * 0.12))
+                                        .fontWeight(.semibold)
+                                        .multilineTextAlignment(.center)
+                                    
+                                case .brushing(_):
+                                    EmptyView()
+                                    
+                                case .completed:
+                                    Text("🎉")
+                                        .font(.system(size: containerSize * 0.5))
+                                        .transition(.scale.combined(with: .opacity))
+                                        .background(
+                                            GeometryReader { geometry in
+                                                Color.clear.onAppear {
+                                                    // Capture position immediately when emoji appears
+                                                    emojiCenter = CGPoint(
+                                                        x: geometry.frame(in: .global).midX,
+                                                        y: geometry.frame(in: .global).midY
+                                                    )
+                                                }
                                             }
-                                        }
-                                    )
-                                
-                                Text("Great job!")
-                                    .font(.system(size: containerSize * 0.12))
-                                    .fontWeight(.semibold)
-                                    .multilineTextAlignment(.center)
+                                        )
+                                    
+                                    Text("Great job!")
+                                        .font(.system(size: containerSize * 0.12))
+                                        .fontWeight(.semibold)
+                                        .multilineTextAlignment(.center)
+                                }
                             }
+                            .frame(width: containerSize, height: containerSize)
+                            .background(
+                                RoundedRectangle(cornerRadius: 24)
+                                    .fill(Color(uiColor: .systemBackground))
+                                    .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
+                                    .opacity(0.85)
+                            )
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(width: containerSize, height: containerSize)
-                        .background(
-                            RoundedRectangle(cornerRadius: 24)
-                                .fill(Color(uiColor: .systemBackground))
-                                .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
-                                .opacity(0.85)
-                        )
-                        .frame(maxWidth: .infinity)
                         
                         Spacer()
                         
