@@ -122,6 +122,10 @@ struct BrushingActivityView: View {
                     .blur(radius: blurRadius)
                 BubbleOverlayView(progress: brushingProgress, size: size)
             }
+            
+        case .flip:
+            // Flip: tiles flip horizontally to reveal the image (one tile per second)
+            FlipGridOverlayView(image: image, progress: brushingProgress, size: size, totalTiles: Int(brushingDuration))
         }
     }
     
@@ -750,6 +754,205 @@ struct BubbleItem: Identifiable {
     let popThreshold: Double // Progress value (0-1) when this bubble should start popping
     var scale: CGFloat
     var opacity: Double
+}
+
+// MARK: - Flip Grid Overlay View
+
+struct FlipGridOverlayView: View {
+    let image: UIImage
+    let progress: Double
+    let size: CGSize
+    let totalTiles: Int // One tile per second of brushing duration
+    
+    // Calculate grid dimensions based on total tiles and aspect ratio
+    private var gridDimensions: (columns: Int, rows: Int) {
+        // Calculate aspect ratio of the view
+        let aspectRatio = size.width / size.height
+        
+        // Find grid dimensions that:
+        // 1. Have approximately totalTiles tiles
+        // 2. Make tiles as square as possible given the aspect ratio
+        // 
+        // If aspectRatio = width/height, and we want square tiles:
+        // columns/rows ≈ aspectRatio
+        // columns * rows ≈ totalTiles
+        // 
+        // So: rows = sqrt(totalTiles / aspectRatio)
+        //     columns = totalTiles / rows
+        
+        let idealRows = sqrt(Double(totalTiles) / aspectRatio)
+        let rows = max(1, Int(round(idealRows)))
+        let columns = max(1, Int(round(Double(totalTiles) / Double(rows))))
+        
+        return (columns, rows)
+    }
+    
+    @State private var tiles: [FlipTile] = []
+    @State private var revealOrder: [Int] = []
+    @State private var lastRevealedCount: Int = 0
+    
+    var body: some View {
+        let columns = gridDimensions.columns
+        let rows = gridDimensions.rows
+        let tileWidth = size.width / CGFloat(columns)
+        let tileHeight = size.height / CGFloat(rows)
+        
+        ZStack {
+            ForEach(tiles) { tile in
+                FlipTileView(
+                    tile: tile,
+                    tileWidth: tileWidth,
+                    tileHeight: tileHeight,
+                    fullImage: image,
+                    fullSize: size
+                )
+                .position(
+                    x: CGFloat(tile.column) * tileWidth + tileWidth / 2,
+                    y: CGFloat(tile.row) * tileHeight + tileHeight / 2
+                )
+            }
+        }
+        .onAppear {
+            generateTiles()
+        }
+        .onChange(of: progress) { oldValue, newValue in
+            updateRevealedTiles(for: newValue)
+        }
+    }
+    
+    private func generateTiles() {
+        let columns = gridDimensions.columns
+        let rows = gridDimensions.rows
+        
+        var newTiles: [FlipTile] = []
+        var id = 0
+        
+        for row in 0..<rows {
+            for col in 0..<columns {
+                let tile = FlipTile(
+                    id: id,
+                    row: row,
+                    column: col,
+                    isRevealed: false
+                )
+                newTiles.append(tile)
+                id += 1
+            }
+        }
+        
+        tiles = newTiles
+        // Create a shuffled order for revealing tiles
+        revealOrder = Array(0..<tiles.count).shuffled()
+        lastRevealedCount = 0
+    }
+    
+    private func updateRevealedTiles(for progress: Double) {
+        // Calculate how many tiles should be revealed based on progress
+        let totalTiles = tiles.count
+        let targetRevealedCount = Int(Double(totalTiles) * progress)
+        
+        // If we're at 100%, reveal all remaining tiles
+        if progress >= 1.0 {
+            for i in lastRevealedCount..<totalTiles {
+                let tileIndex = revealOrder[i]
+                if !tiles[tileIndex].isRevealed {
+                    tiles[tileIndex].isRevealed = true
+                }
+            }
+            lastRevealedCount = totalTiles
+            return
+        }
+        
+        // Reveal new tiles up to the target count
+        while lastRevealedCount < targetRevealedCount && lastRevealedCount < totalTiles {
+            let tileIndex = revealOrder[lastRevealedCount]
+            tiles[tileIndex].isRevealed = true
+            lastRevealedCount += 1
+        }
+    }
+}
+
+struct FlipTile: Identifiable {
+    let id: Int
+    let row: Int
+    let column: Int
+    var isRevealed: Bool
+}
+
+struct FlipTileView: View {
+    let tile: FlipTile
+    let tileWidth: CGFloat
+    let tileHeight: CGFloat
+    let fullImage: UIImage
+    let fullSize: CGSize
+    
+    @State private var rotation: Double = 0
+    @State private var showingImage: Bool = false
+    
+    var body: some View {
+        ZStack {
+            // Persistent black background - always visible to prevent white flash during flip
+            Rectangle()
+                .fill(Color.black)
+                .frame(width: tileWidth, height: tileHeight)
+            
+            // Flipping content
+            ZStack {
+                // Black side (back of tile)
+                Rectangle()
+                    .fill(Color.black)
+                    .frame(width: tileWidth, height: tileHeight)
+                    .opacity(showingImage ? 0 : 1)
+                
+                // Image side (front of tile)
+                // Pre-flip the image horizontally so when 3D rotation completes, it appears correct
+                if showingImage {
+                    imageTile
+                        .frame(width: tileWidth, height: tileHeight)
+                        .clipped()
+                        .scaleEffect(x: -1, y: 1) // Counter the horizontal mirror from 180° Y rotation
+                }
+            }
+            .rotation3DEffect(
+                .degrees(rotation),
+                axis: (x: 0, y: 1, z: 0),
+                perspective: 0.5
+            )
+        }
+        .onChange(of: tile.isRevealed) { oldValue, newValue in
+            if newValue && !oldValue {
+                flipTile()
+            }
+        }
+    }
+    
+    private var imageTile: some View {
+        // Calculate the offset to show the correct portion of the image
+        let xOffset = -CGFloat(tile.column) * tileWidth
+        let yOffset = -CGFloat(tile.row) * tileHeight
+        
+        return Image(uiImage: fullImage)
+            .resizable()
+            .scaledToFill()
+            .frame(width: fullSize.width, height: fullSize.height)
+            .offset(x: xOffset + (fullSize.width - tileWidth) / 2,
+                    y: yOffset + (fullSize.height - tileHeight) / 2)
+    }
+    
+    private func flipTile() {
+        // Animate the flip
+        withAnimation(.easeInOut(duration: 0.4)) {
+            rotation = 90
+        }
+        
+        // At 90 degrees (edge-on), switch to showing the image
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            showingImage = true
+            withAnimation(.easeInOut(duration: 0.4)) {
+                rotation = 180
+            }
+        }
+    }
 }
 
 #Preview {
