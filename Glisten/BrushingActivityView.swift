@@ -46,6 +46,9 @@ struct BrushingActivityView: View {
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     
+    // Completion overlay state
+    @State private var showCompletionOverlay: Bool = true
+    
     private let countdownDuration = 3
     #if targetEnvironment(simulator)
     private let brushingDuration: TimeInterval = 5 // 5 seconds for quick local testing
@@ -172,8 +175,8 @@ struct BrushingActivityView: View {
                 }
             }
             
-            // UI overlay - hide when showing full image in completed state
-            if !(state == .completed && showingFullImage) {
+            // UI overlay - hide when showing full image in completed state, or after completion animation
+            if !(state == .completed && (showingFullImage || !showCompletionOverlay)) {
                 GeometryReader { geometry in
                     let containerSize = geometry.size.width * 0.5
                     
@@ -261,7 +264,7 @@ struct BrushingActivityView: View {
         }
         .overlay(
             Group {
-                if showConfetti && !showingFullImage {
+                if showConfetti && showCompletionOverlay && !showingFullImage {
                     ConfettiView(centerPoint: emojiCenter)
                 }
             }
@@ -306,15 +309,24 @@ struct BrushingActivityView: View {
             if case .completed = newValue {
                 // Re-enable automatic sleep when brushing completes
                 UIApplication.shared.isIdleTimerDisabled = false
+                // Show completion overlay initially
+                showCompletionOverlay = true
                 // Delay showing confetti to ensure emoji position is captured
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     showConfetti = true
+                }
+                // Dismiss completion overlay after confetti animation (about 3 seconds)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    withAnimation(.easeOut(duration: 0.5)) {
+                        showCompletionOverlay = false
+                    }
                 }
                 // Automatically save the brushing event
                 saveBrushingEvent()
             } else {
                 // Reset full image viewing when leaving completed state
                 showingFullImage = false
+                showCompletionOverlay = true
                 scale = 1.0
                 offset = .zero
                 lastScale = 1.0
