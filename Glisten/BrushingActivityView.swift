@@ -351,19 +351,21 @@ struct BrushingActivityView: View {
             .frame(height: 44) // Taller to accommodate emoji
             
             // Time labels with pause/resume button
+            let elapsedSeconds = Int(elapsed)
+            let remainingSeconds = max(0, Int(brushingDuration) - elapsedSeconds)
             HStack {
                 // Elapsed time
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Elapsed")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text(formatTime(elapsed))
+                    Text(formatTime(TimeInterval(elapsedSeconds)))
                         .font(.title3)
                         .fontWeight(.semibold)
                 }
-                
+
                 Spacer()
-                
+
                 // Pause/Resume button
                 Button(action: {
                     togglePause()
@@ -372,15 +374,15 @@ struct BrushingActivityView: View {
                         .font(.system(size: 44))
                         .foregroundColor(profile.tintColor.color)
                 }
-                
+
                 Spacer()
-                
+
                 // Remaining time
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("Remaining")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text(formatTime(max(0, brushingDuration - elapsed)))
+                    Text(formatTime(TimeInterval(remainingSeconds)))
                         .font(.title3)
                         .fontWeight(.semibold)
                 }
