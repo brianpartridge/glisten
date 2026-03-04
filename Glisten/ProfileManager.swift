@@ -12,17 +12,19 @@ import Combine
 @MainActor
 class ProfileManager: ObservableObject {
     @Published var profiles: [Profile] = []
-    
+
     private let storageKey = "brushing.profiles"
-    
-    init() {
+    private let userDefaults: UserDefaults
+
+    init(userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
         loadProfiles()
     }
     
     // MARK: - Persistence
     
     private func loadProfiles() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey) else {
+        guard let data = userDefaults.data(forKey: storageKey) else {
             profiles = []
             return
         }
@@ -40,7 +42,7 @@ class ProfileManager: ObservableObject {
         do {
             let encoder = JSONEncoder()
             let data = try encoder.encode(profiles)
-            UserDefaults.standard.set(data, forKey: storageKey)
+            userDefaults.set(data, forKey: storageKey)
         } catch {
             print("Failed to save profiles: \(error)")
         }

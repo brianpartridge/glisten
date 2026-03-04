@@ -16,27 +16,12 @@ struct BrushingHistoryView: View {
     
     // All brushing events in reverse chronological order
     private var allBrushingEvents: [BrushingEvent] {
-        profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp })
+        EventGrouping.sortedDescending(profile.brushingEvents)
     }
-    
+
     // Group events by month/year
     private var groupedEvents: [(String, [BrushingEvent])] {
-        let calendar = Calendar.current
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMMM yyyy"
-        
-        let grouped = Dictionary(grouping: allBrushingEvents) { event in
-            formatter.string(from: event.timestamp)
-        }
-        
-        return grouped.sorted { left, right in
-            // Parse dates back to compare
-            guard let leftDate = formatter.date(from: left.key),
-                  let rightDate = formatter.date(from: right.key) else {
-                return false
-            }
-            return leftDate > rightDate
-        }
+        EventGrouping.groupedByMonth(profile.brushingEvents)
     }
     
     var body: some View {

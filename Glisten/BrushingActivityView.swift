@@ -60,14 +60,7 @@ struct BrushingActivityView: View {
     
     // Computed property for brushing progress (0.0 to 1.0)
     private var brushingProgress: Double {
-        switch state {
-        case .brushing(let elapsed):
-            return min(1.0, elapsed / brushingDuration)
-        case .completed:
-            return 1.0
-        default:
-            return 0.0
-        }
+        BrushingCalculations.brushingProgress(state: state, brushingDuration: brushingDuration)
     }
     
     // Apply the reveal effect to the image based on the profile's style
@@ -81,40 +74,35 @@ struct BrushingActivityView: View {
         
         switch profile.imageRevealStyle {
         case .fade:
-            // Fade in: 0% progress = invisible, 100% progress = fully visible
+            let result = RevealEffectCalculations.fade(progress: brushingProgress)
             baseImage
-                .opacity(brushingProgress)
-            
+                .opacity(result.opacity)
+
         case .blur:
-            // Blur: 0% progress = max blur (50), 100% progress = no blur (0)
-            let blurRadius = (1.0 - brushingProgress) * 50.0
+            let result = RevealEffectCalculations.blur(progress: brushingProgress)
             baseImage
-                .blur(radius: blurRadius)
-            
+                .blur(radius: result.blurRadius)
+
         case .pixelate:
-            // Pixelate effect using low scale
-            let scale = 0.05 + (brushingProgress * 0.95) // 5% to 100% scale
+            let result = RevealEffectCalculations.pixelate(progress: brushingProgress)
             baseImage
-                .scaleEffect(scale, anchor: .center)
-                .blur(radius: (1.0 - brushingProgress) * 3)
-            
+                .scaleEffect(result.scale, anchor: .center)
+                .blur(radius: result.blurRadius)
+
         case .zoom:
-            // Zoom: starts zoomed in (2x), zooms out to normal (1x)
-            let zoomScale = 2.0 - brushingProgress
+            let result = RevealEffectCalculations.zoom(progress: brushingProgress)
             baseImage
-                .scaleEffect(zoomScale)
-            
+                .scaleEffect(result.scale)
+
         case .slideUp:
-            // Slide up: image slides up from bottom
-            let offset = (1.0 - brushingProgress) * size.height
+            let result = RevealEffectCalculations.slideUp(progress: brushingProgress, height: size.height)
             baseImage
-                .offset(y: offset)
-            
+                .offset(y: result.offsetY)
+
         case .slideDown:
-            // Slide down: image slides down from top
-            let offset = (1.0 - brushingProgress) * -size.height
+            let result = RevealEffectCalculations.slideDown(progress: brushingProgress, height: size.height)
             baseImage
-                .offset(y: offset)
+                .offset(y: result.offsetY)
             
         case .bubbles:
             // Bubbles: show blured full image with bubble overlay
@@ -525,24 +513,15 @@ struct BrushingActivityView: View {
     }
     
     private func checkMilestones(elapsed: TimeInterval) {
-        let progress = elapsed / brushingDuration
-        
-        // Check 1/4 milestone (25%)
-        if progress >= 0.25 && !milestonesReached.contains(25) {
-            milestonesReached.insert(25)
-            soundManager.playSound(.quarterComplete)
-        }
-        
-        // Check 1/2 milestone (50%)
-        if progress >= 0.50 && !milestonesReached.contains(50) {
-            milestonesReached.insert(50)
-            soundManager.playSound(.halfComplete)
-        }
-        
-        // Check 3/4 milestone (75%)
-        if progress >= 0.75 && !milestonesReached.contains(75) {
-            milestonesReached.insert(75)
-            soundManager.playSound(.threeQuarterComplete)
+        let new = BrushingCalculations.newMilestones(elapsed: elapsed, brushingDuration: brushingDuration, alreadyReached: milestonesReached)
+        for milestone in new.sorted() {
+            milestonesReached.insert(milestone)
+            switch milestone {
+            case 25: soundManager.playSound(.quarterComplete)
+            case 50: soundManager.playSound(.halfComplete)
+            case 75: soundManager.playSound(.threeQuarterComplete)
+            default: break
+            }
         }
     }
     
@@ -552,9 +531,7 @@ struct BrushingActivityView: View {
     }
     
     private func formatTime(_ timeInterval: TimeInterval) -> String {
-        let minutes = Int(timeInterval) / 60
-        let seconds = Int(timeInterval) % 60
-        return String(format: "%d:%02d", minutes, seconds)
+        BrushingCalculations.formatTime(timeInterval)
     }
     
     private func loadRandomPhoto() async {
@@ -783,25 +760,8 @@ struct FlipGridOverlayView: View {
     
     // Calculate grid dimensions based on total tiles and aspect ratio
     private var gridDimensions: (columns: Int, rows: Int) {
-        // Calculate aspect ratio of the view
         let aspectRatio = size.width / size.height
-        
-        // Find grid dimensions that:
-        // 1. Have approximately totalTiles tiles
-        // 2. Make tiles as square as possible given the aspect ratio
-        // 
-        // If aspectRatio = width/height, and we want square tiles:
-        // columns/rows ≈ aspectRatio
-        // columns * rows ≈ totalTiles
-        // 
-        // So: rows = sqrt(totalTiles / aspectRatio)
-        //     columns = totalTiles / rows
-        
-        let idealRows = sqrt(Double(totalTiles) / aspectRatio)
-        let rows = max(1, Int(round(idealRows)))
-        let columns = max(1, Int(round(Double(totalTiles) / Double(rows))))
-        
-        return (columns, rows)
+        return GridCalculations.gridDimensions(totalTiles: totalTiles, aspectRatio: aspectRatio)
     }
     
     @State private var tiles: [FlipTile] = []

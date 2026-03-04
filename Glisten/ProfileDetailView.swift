@@ -117,11 +117,7 @@ struct ProfileDetailView: View {
     // MARK: - Subviews
     
     private var isBirthday: Bool {
-        let calendar = Calendar.current
-        let today = Date()
-        let todayComponents = calendar.dateComponents([.month, .day], from: today)
-        let birthdayComponents = calendar.dateComponents([.month, .day], from: profile.birthday)
-        return todayComponents.month == birthdayComponents.month && todayComponents.day == birthdayComponents.day
+        BirthdayCheck.isBirthday(profile.birthday)
     }
     
     private var profileAvatarSection: some View {
