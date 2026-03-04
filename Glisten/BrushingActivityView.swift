@@ -217,12 +217,7 @@ struct BrushingActivityView: View {
                                 }
                             }
                             .frame(width: containerSize, height: containerSize)
-                            .background(
-                                RoundedRectangle(cornerRadius: 24)
-                                    .fill(Color(uiColor: .systemBackground))
-                                    .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
-                                    .opacity(0.85)
-                            )
+                            .glassEffect(.regular, in: .rect(cornerRadius: 24))
                             .frame(maxWidth: .infinity)
                         }
                         
@@ -234,12 +229,7 @@ struct BrushingActivityView: View {
                             brushingTimerView(elapsed: elapsed)
                                 .padding(.vertical, 24)
                                 .padding(.horizontal, 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 24)
-                                        .fill(Color(uiColor: .systemBackground))
-                                        .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: -10)
-                                        .opacity(0.85)
-                                )
+                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
                                 .padding(.horizontal, 24)
                                 .padding(.bottom, 32)
                             

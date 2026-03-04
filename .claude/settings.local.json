@@ -3,7 +3,8 @@
     "allow": [
       "Bash(xcodebuild test:*)",
       "Bash(grep:*)",
-      "Bash(wc:*)"
+      "Bash(wc:*)",
+      "Bash(xcodebuild:*)"
     ]
   }
 }
