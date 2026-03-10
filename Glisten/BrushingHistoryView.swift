@@ -8,22 +8,21 @@
 import SwiftUI
 
 struct BrushingHistoryView: View {
-    let profile: Profile
-    @State private var selectedPhotoIdentifier: String?
-    @State private var showingFullscreenPhoto = false
-    @State private var photoService = PhotoService()
-    @State private var shouldLoadThumbnails = false
-    
-    // All brushing events in reverse chronological order
-    private var allBrushingEvents: [BrushingEvent] {
-        EventGrouping.sortedDescending(profile.brushingEvents)
+    struct ViewState: Equatable, Sendable {
+        var totalCount: Int = 0
+        var profileTintColorRawValue: String = ProfileColor.blue.rawValue
+        var hasEvents: Bool = false
+        var shouldLoadThumbnails: Bool = false
+        var selectedPhotoIdentifier: String?
+        var showingFullscreenPhoto: Bool = false
     }
 
-    // Group events by month/year
-    private var groupedEvents: [(String, [BrushingEvent])] {
-        EventGrouping.groupedByMonth(profile.brushingEvents)
+    @State var viewModel: BrushingHistoryViewModel
+
+    private var tintColor: Color {
+        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
     }
-    
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 24, pinnedViews: []) {
@@ -31,10 +30,10 @@ struct BrushingHistoryView: View {
                 VStack(spacing: 16) {
                     // Total count
                     VStack(spacing: 4) {
-                        Text("\(profile.brushingEvents.count)")
+                        Text("\(viewModel.state.totalCount)")
                             .font(.system(size: 60, weight: .bold))
-                            .foregroundColor(profile.tintColor.color)
-                        
+                            .foregroundColor(tintColor)
+
                         Text("Total")
                             .font(.headline)
                             .foregroundColor(.secondary)
@@ -48,14 +47,14 @@ struct BrushingHistoryView: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.top, 16)
-                
+
                 // Events by month
-                if allBrushingEvents.isEmpty {
+                if !viewModel.state.hasEvents {
                     VStack(spacing: 12) {
                         Image(systemName: "list.bullet.clipboard")
                             .font(.system(size: 50))
                             .foregroundColor(.secondary)
-                        
+
                         Text("No brushing events yet")
                             .font(.body)
                             .foregroundColor(.secondary)
@@ -63,30 +62,29 @@ struct BrushingHistoryView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
                 } else {
-                    ForEach(groupedEvents, id: \.0) { monthYear, events in
+                    ForEach(viewModel.groupedEvents, id: \.0) { monthYear, events in
                         VStack(alignment: .leading, spacing: 12) {
                             // Month/Year header
                             Text(monthYear)
                                 .font(.title3)
                                 .fontWeight(.semibold)
                                 .padding(.horizontal, 16)
-                            
+
                             // Events for this month
                             LazyVStack(spacing: 0) {
                                 ForEach(events) { event in
                                     BrushingEventRow(
                                         event: event,
-                                        photoService: photoService,
+                                        photoService: viewModel.photoServiceForRows,
                                         onPhotoTapped: { identifier in
-                                            selectedPhotoIdentifier = identifier
-                                            showingFullscreenPhoto = true
+                                            viewModel.photoTapped(identifier: identifier)
                                         },
-                                        shouldLoadThumbnail: shouldLoadThumbnails
+                                        shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
                                     )
-                                    
+
                                     if event.id != events.last?.id {
                                         Divider()
-                                            .padding(.leading, 92) // 16 (row padding) + 60 (thumbnail) + 16 (spacing)
+                                            .padding(.leading, 92)
                                     }
                                 }
                             }
@@ -100,19 +98,18 @@ struct BrushingHistoryView: View {
         }
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.large)
-        .tint(profile.tintColor.color)
+        .tint(tintColor)
         .onAppear {
             // Defer thumbnail loading until after navigation animation completes
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                shouldLoadThumbnails = true
+                viewModel.viewAppeared()
             }
         }
         .fullScreenCover(item: Binding(
-            get: { showingFullscreenPhoto && selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: selectedPhotoIdentifier!) : nil },
+            get: { viewModel.state.showingFullscreenPhoto && viewModel.state.selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: viewModel.state.selectedPhotoIdentifier!) : nil },
             set: { newValue in
-                showingFullscreenPhoto = (newValue != nil)
                 if newValue == nil {
-                    selectedPhotoIdentifier = nil
+                    viewModel.fullscreenPhotoDismissed()
                 }
             }
         )) { wrapper in
@@ -122,21 +119,19 @@ struct BrushingHistoryView: View {
 }
 
 #Preview {
+    let profile = Profile(
+        name: "Emma",
+        avatarImageData: nil,
+        brushingEvents: [
+            BrushingEvent(timestamp: Date()),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-86400)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 7)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 30)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 60))
+        ]
+    )
     NavigationStack {
-        BrushingHistoryView(
-            profile: Profile(
-                name: "Emma",
-                avatarImageData: nil,
-                brushingEvents: [
-                    BrushingEvent(timestamp: Date()),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-86400)),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 7)),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 30)),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 60))
-                ]
-            )
-        )
+        BrushingHistoryView(viewModel: BrushingHistoryViewModel(profile: profile, photoService: PhotoService()))
     }
 }
-

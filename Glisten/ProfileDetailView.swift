@@ -225,7 +225,7 @@ struct ProfileDetailView: View {
             Spacer()
             
             if hasMoreBrushingEvents {
-                NavigationLink(destination: BrushingHistoryView(profile: profile)) {
+                NavigationLink(destination: BrushingHistoryView(viewModel: BrushingHistoryViewModel(profile: profile, photoService: photoService))) {
                     Text("View All")
                         .font(.body)
                         .foregroundColor(profile.tintColor.color)
