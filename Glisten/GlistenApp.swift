@@ -13,7 +13,7 @@ struct GlistenApp: App {
     
     var body: some Scene {
         WindowGroup {
-            ProfileListView()
+            ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager()))
         }
     }
 }

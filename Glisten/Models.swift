@@ -42,7 +42,7 @@ enum ImageRevealStyle: String, Codable, CaseIterable {
 }
 
 /// Represents a single teeth brushing event
-struct BrushingEvent: Codable, Equatable, Identifiable {
+struct BrushingEvent: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let timestamp: Date
     let photoLocalIdentifier: String?
@@ -55,7 +55,7 @@ struct BrushingEvent: Codable, Equatable, Identifiable {
 }
 
 /// Represents a profile for a child
-struct Profile: Codable, Identifiable {
+struct Profile: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     var name: String
     var birthday: Date

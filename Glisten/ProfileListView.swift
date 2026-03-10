@@ -8,71 +8,67 @@
 import SwiftUI
 
 struct ProfileListView: View {
-    @State private var profileManager = ProfileManager()
-    @State private var showingCreateProfile = false
-    @State private var selectedProfile: Profile?
-    @State private var shouldNavigateToDetail = false
-    
+    struct ViewState: Equatable, Sendable {
+        var selectedProfile: Profile?
+        var shouldNavigateToDetail: Bool = false
+        var showingCreateProfile: Bool = false
+    }
+
+    @State var viewModel: ProfileListViewModel
+
     var body: some View {
         NavigationStack {
             ZStack {
-                if profileManager.profiles.isEmpty {
+                if viewModel.profiles.isEmpty {
                     emptyStateView
                 } else {
                     profileListView
                 }
-                
+
                 NavigationLink(
                     destination: Group {
-                        if let selected = selectedProfile {
-                            ProfileDetailView(viewModel: ProfileDetailViewModel(
-                                profileManager: profileManager,
-                                profileId: selected.id,
-                                photoService: PhotoService(),
-                                onProfileDeleted: {
-                                    shouldNavigateToDetail = false
-                                }
-                            ))
+                        if let selected = viewModel.state.selectedProfile {
+                            ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: selected.id))
                         }
                     },
-                    isActive: $shouldNavigateToDetail
+                    isActive: $viewModel.state.shouldNavigateToDetail
                 ) {
                     EmptyView()
                 }
                 .hidden()
             }
             .navigationTitle("Brushers")
-            .sheet(isPresented: $showingCreateProfile) {
-                ProfileCreationView(viewModel: ProfileCreationViewModel(
-                    profileManager: profileManager,
-                    dismiss: { showingCreateProfile = false },
-                    onProfileCreated: { profile in
-                        selectedProfile = profile
-                        shouldNavigateToDetail = true
-                    }
-                ))
+            .sheet(isPresented: $viewModel.state.showingCreateProfile) {
+                if let creationVM = viewModel.profileCreationViewModel {
+                    ProfileCreationView(viewModel: creationVM)
+                }
+            }
+            .onChange(of: viewModel.state.shouldNavigateToDetail) { _, newValue in
+                if !newValue {
+                    viewModel.refreshProfiles()
+                }
             }
         }
     }
-    
+
     private var emptyStateView: some View {
         VStack(spacing: 24) {
             Image(systemName: "person.circle")
                 .font(.system(size: 80))
                 .foregroundColor(.blue)
-            
+
             Text("No Profiles Yet")
                 .font(.title2)
                 .fontWeight(.semibold)
-            
+
             Text("Create your first profile to start tracking brushing habits")
                 .font(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            
+
             Button(action: {
-                showingCreateProfile = true
+                viewModel.addProfileButtonTapped()
             }) {
                 Label("Create First Profile", systemImage: "plus.circle.fill")
                     .font(.headline)
@@ -84,22 +80,21 @@ struct ProfileListView: View {
             }
         }
     }
-    
+
     private var profileListView: some View {
         List {
-            ForEach(profileManager.profiles) { profile in
+            ForEach(viewModel.profiles) { profile in
                 ProfileRowView(profile: profile)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        selectedProfile = profile
-                        shouldNavigateToDetail = true
+                        viewModel.profileSelected(profile)
                     }
             }
         }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
-                    showingCreateProfile = true
+                    viewModel.addProfileButtonTapped()
                 }) {
                     Image(systemName: "plus")
                 }
@@ -110,7 +105,7 @@ struct ProfileListView: View {
 
 struct ProfileRowView: View {
     let profile: Profile
-    
+
     var body: some View {
         HStack(spacing: 16) {
             ZStack {
@@ -127,24 +122,23 @@ struct ProfileRowView: View {
                         .frame(width: 60, height: 60)
                         .foregroundColor(profile.tintColor.color)
                 }
-                
-                // Color ring indicator
+
                 Circle()
                     .stroke(profile.tintColor.color, lineWidth: 3)
                     .frame(width: 66, height: 66)
             }
-            
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(profile.name)
                     .font(.headline)
-                
+
                 Text("has brushed \(profile.brushingEvents.count) times")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
-            
+
             Spacer()
-            
+
             Image(systemName: "chevron.right")
                 .foregroundColor(.secondary)
                 .font(.caption)
@@ -154,6 +148,5 @@ struct ProfileRowView: View {
 }
 
 #Preview {
-    ProfileListView()
+    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager()))
 }
-
