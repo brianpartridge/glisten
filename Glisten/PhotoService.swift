@@ -81,41 +81,40 @@ class PhotoService: ObservableObject {
     
     // MARK: - Random Photo
     
-    func getRandomPhoto(from albumIdentifier: String, excluding usedIdentifiers: Set<String> = []) -> PHAsset? {
+    func getRandomPhoto(from albumIdentifier: String, recentlyUsedIdentifiers: [String] = []) -> PHAsset? {
         guard let collection = PHAssetCollection.fetchAssetCollections(
             withLocalIdentifiers: [albumIdentifier],
             options: nil
         ).firstObject else {
             return nil
         }
-        
+
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
-        
+
         let assets = PHAsset.fetchAssets(in: collection, options: fetchOptions)
-        
+
         guard assets.count > 0 else { return nil }
-        
+
         // Build dictionary of assets keyed by localIdentifier for O(1) lookup
         var assetsByIdentifier: [String: PHAsset] = [:]
         assets.enumerateObjects { asset, _, _ in
             assetsByIdentifier[asset.localIdentifier] = asset
         }
-        
-        // Use Set operations to find unused identifiers
+
+        // Sliding window: exclude the most recent half of the album to avoid repeats
+        let windowSize = assets.count / 2
+        let excludedIdentifiers = Set(recentlyUsedIdentifiers.suffix(windowSize))
+
         let allIdentifiers = Set(assetsByIdentifier.keys)
-        let unusedIdentifiers = allIdentifiers.subtracting(usedIdentifiers)
-        
-        // If we have unused photos, pick from those
-        // Otherwise, we've seen all photos, so pick from all photos (reset the cycle)
-        let availableIdentifiers = unusedIdentifiers.isEmpty ? allIdentifiers : unusedIdentifiers
-        
+        let availableIdentifiers = allIdentifiers.subtracting(excludedIdentifiers)
+
         // Pick a random identifier and look up the asset
         guard let randomIdentifier = availableIdentifiers.randomElement(),
               let randomAsset = assetsByIdentifier[randomIdentifier] else {
             return nil
         }
-        
+
         return randomAsset
     }
     

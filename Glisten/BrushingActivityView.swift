@@ -533,11 +533,13 @@ struct BrushingActivityView: View {
         // Request authorization if needed
         _ = await photoService.requestAuthorization()
         
-        // Collect all previously used photo identifiers from brushing history as a Set for O(1) lookup
-        let usedPhotoIdentifiers = Set(profile.brushingEvents.compactMap { $0.photoLocalIdentifier })
-        
-        // Get random photo from album, excluding previously used ones
-        guard let asset = photoService.getRandomPhoto(from: albumId, excluding: usedPhotoIdentifiers) else { return }
+        // Collect previously used photo identifiers ordered by oldest first
+        let recentPhotoIdentifiers = profile.brushingEvents
+            .sorted(by: { $0.timestamp < $1.timestamp })
+            .compactMap { $0.photoLocalIdentifier }
+
+        // Get random photo from album, avoiding recently used ones
+        guard let asset = photoService.getRandomPhoto(from: albumId, recentlyUsedIdentifiers: recentPhotoIdentifiers) else { return }
         
         selectedPhotoAsset = asset
         
