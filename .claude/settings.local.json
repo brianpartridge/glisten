@@ -4,7 +4,8 @@
       "Bash(xcodebuild test:*)",
       "Bash(grep:*)",
       "Bash(wc:*)",
-      "Bash(xcodebuild:*)"
+      "Bash(xcodebuild:*)",
+      "Bash(xcrun simctl:*)"
     ]
   }
 }

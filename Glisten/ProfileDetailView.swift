@@ -19,6 +19,7 @@ struct ProfileDetailView: View {
     @State private var shouldLoadThumbnails = false
     @State private var showConfetti = false
     @State private var hasShownBirthdayConfetti = false
+    @State private var isMuted: Bool = false
     
     var onProfileDeleted: (() -> Void)?
 
@@ -51,6 +52,7 @@ struct ProfileDetailView: View {
                 VStack(spacing: 32) {
                     profileAvatarSection
                     startBrushingButton
+                    messagePanel
                     recentActivitySection
                     Spacer()
                 }
@@ -95,6 +97,10 @@ struct ProfileDetailView: View {
         }
         .onAppear {
             updateRecentEvents()
+            Mute.shared.notify = { muted in
+                isMuted = muted
+            }
+            Mute.shared.check()
             // Defer thumbnail loading until after navigation animation completes
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 shouldLoadThumbnails = true
@@ -120,6 +126,28 @@ struct ProfileDetailView: View {
         BirthdayCheck.isBirthday(profile.birthday)
     }
     
+    @ViewBuilder
+    private var messagePanel: some View {
+        if isBirthday {
+            Label("Happy Birthday, \(profile.name)!", systemImage: "birthday.cake")
+                .font(.headline)
+                .foregroundStyle(.green)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 32)
+        }
+        if isMuted {
+            Label("Your device is muted", systemImage: "speaker.slash.fill")
+                .font(.headline)
+                .foregroundStyle(.yellow)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 32)
+        }
+    }
+
     private var profileAvatarSection: some View {
         VStack(spacing: 16) {
             ZStack {
@@ -146,11 +174,6 @@ struct ProfileDetailView: View {
             Text(profile.name)
                 .font(.title)
                 .fontWeight(.bold)
-            
-            if isBirthday {
-                Text("🎂 Happy Birthday! 🎉")
-                    .font(.headline)
-            }
         }
         .padding(.top, 24)
     }
