@@ -8,44 +8,35 @@
 import SwiftUI
 
 struct ProfileDetailView: View {
-    var profileManager: ProfileManager
-    @State private var profile: Profile
-    @State private var showingEditProfile = false
-    @State private var navigateToBrushingActivity = false
-    @State private var selectedPhotoIdentifier: String?
-    @State private var showingFullscreenPhoto = false
-    @State private var photoService = PhotoService()
-    @State private var recentBrushingEvents: [BrushingEvent] = []
-    @State private var shouldLoadThumbnails = false
-    @State private var showConfetti = false
-    @State private var hasShownBirthdayConfetti = false
-    @State private var isMuted: Bool = false
-    
-    var onProfileDeleted: (() -> Void)?
-
-    private enum Constants {
-        static let recentBrushingEventsLimit: Int = 3
+    struct ViewState: Equatable, Sendable {
+        var profileName: String = ""
+        var profileTintColorRawValue: String = ProfileColor.blue.rawValue
+        var avatarImageData: Data?
+        var brushingEventCount: Int = 0
+        var isBirthday: Bool = false
+        var isMuted: Bool = false
+        var showConfetti: Bool = false
+        var hasShownBirthdayConfetti: Bool = false
+        var shouldLoadThumbnails: Bool = false
+        var navigateToBrushingActivity: Bool = false
+        var showingEditProfile: Bool = false
+        var selectedPhotoIdentifier: String?
+        var showingFullscreenPhoto: Bool = false
+        var profileWasDeleted: Bool = false
+        var hasMoreBrushingEvents: Bool = false
     }
 
-    private var hasMoreBrushingEvents: Bool {
-        profile.brushingEvents.count > Constants.recentBrushingEventsLimit
-    }
-    
-    // Updates the cached recent events when profile changes
-    private func updateRecentEvents() {
-        recentBrushingEvents = Array(
-            profile.brushingEvents
-                .sorted(by: { $0.timestamp > $1.timestamp })
-                .prefix(Constants.recentBrushingEventsLimit)
-        )
+    @State var viewModel: ProfileDetailViewModel
+
+    private var tintColor: Color {
+        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
     }
 
-    init(profileManager: ProfileManager, profile: Profile, onProfileDeleted: (() -> Void)? = nil) {
-        self.profileManager = profileManager
-        _profile = State(initialValue: profile)
-        self.onProfileDeleted = onProfileDeleted
+    private var avatarImage: UIImage? {
+        guard let data = viewModel.state.avatarImageData else { return nil }
+        return UIImage(data: data)
     }
-    
+
     var body: some View {
         ZStack {
             ScrollView {
@@ -57,80 +48,54 @@ struct ProfileDetailView: View {
                     Spacer()
                 }
             }
-            
-            if showConfetti {
+
+            if viewModel.state.showConfetti {
                 BirthdayConfettiView()
                     .allowsHitTesting(false)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .tint(profile.tintColor.color)
+        .tint(tintColor)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Edit") {
-                    showingEditProfile = true
+                    viewModel.editButtonTapped()
                 }
             }
         }
-        .sheet(isPresented: $showingEditProfile) {
-            ProfileCreationView(viewModel: ProfileCreationViewModel(
-                profileManager: profileManager,
-                existingProfile: profile,
-                dismiss: { showingEditProfile = false },
-                onProfileCreated: { updatedProfile in
-                    profile = updatedProfile
-                },
-                onProfileDeleted: {
-                    onProfileDeleted?()
-                }
-            ))
+        .sheet(isPresented: $viewModel.state.showingEditProfile) {
+            if let editVM = viewModel.editProfileViewModel {
+                ProfileCreationView(viewModel: editVM)
+            }
         }
         .fullScreenCover(item: Binding(
-            get: { showingFullscreenPhoto && selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: selectedPhotoIdentifier!) : nil },
+            get: { viewModel.state.showingFullscreenPhoto && viewModel.state.selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: viewModel.state.selectedPhotoIdentifier!) : nil },
             set: { newValue in
-                showingFullscreenPhoto = (newValue != nil)
                 if newValue == nil {
-                    selectedPhotoIdentifier = nil
+                    viewModel.fullscreenPhotoDismissed()
                 }
             }
         )) { wrapper in
             FullscreenPhotoView(photoIdentifier: wrapper.id)
         }
         .onAppear {
-            updateRecentEvents()
-            Mute.shared.notify = { muted in
-                isMuted = muted
-            }
-            Mute.shared.check()
-            // Defer thumbnail loading until after navigation animation completes
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                shouldLoadThumbnails = true
-            }
+            viewModel.viewAppeared()
         }
         .task {
-            // Trigger confetti on birthday (only once per view instance)
-            guard isBirthday && !hasShownBirthdayConfetti else { return }
-            hasShownBirthdayConfetti = true
-            showConfetti = true
-            // Hide confetti after animation completes (~5 seconds)
+            guard viewModel.state.isBirthday && !viewModel.state.hasShownBirthdayConfetti else { return }
+            viewModel.birthdayConfettiShown()
+            viewModel.state.showConfetti = true
             try? await Task.sleep(nanoseconds: 5_000_000_000)
-            showConfetti = false
-        }
-        .onChange(of: profile.brushingEvents) { oldValue, newValue in
-            updateRecentEvents()
+            viewModel.confettiFinished()
         }
     }
-    
+
     // MARK: - Subviews
-    
-    private var isBirthday: Bool {
-        BirthdayCheck.isBirthday(profile.birthday)
-    }
-    
+
     @ViewBuilder
     private var messagePanel: some View {
-        if isBirthday {
-            Label("Happy Birthday, \(profile.name)!", systemImage: "birthday.cake")
+        if viewModel.state.isBirthday {
+            Label("Happy Birthday, \(viewModel.state.profileName)!", systemImage: "birthday.cake")
                 .font(.headline)
                 .foregroundStyle(.green)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,7 +103,7 @@ struct ProfileDetailView: View {
                 .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 32)
         }
-        if isMuted {
+        if viewModel.state.isMuted {
             Label("Your device is muted", systemImage: "speaker.slash.fill")
                 .font(.headline)
                 .foregroundStyle(.yellow)
@@ -152,7 +117,7 @@ struct ProfileDetailView: View {
     private var profileAvatarSection: some View {
         VStack(spacing: 16) {
             ZStack {
-                if let avatarImage = profile.avatarImage {
+                if let avatarImage {
                     Image(uiImage: avatarImage)
                         .resizable()
                         .scaledToFill()
@@ -163,37 +128,38 @@ struct ProfileDetailView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 120, height: 120)
-                        .foregroundColor(profile.tintColor.color)
+                        .foregroundColor(tintColor)
                 }
-                
-                // Color ring indicator
+
                 Circle()
-                    .stroke(profile.tintColor.color, lineWidth: 4)
+                    .stroke(tintColor, lineWidth: 4)
                     .frame(width: 128, height: 128)
             }
-            
-            Text(profile.name)
+
+            Text(viewModel.state.profileName)
                 .font(.title)
                 .fontWeight(.bold)
         }
         .padding(.top, 24)
     }
-    
+
     private var startBrushingButton: some View {
         VStack {
-            NavigationLink(destination: BrushingActivityView(
-                profileManager: profileManager,
-                profile: profile,
-                onBrushingCompleted: {
-                    refreshProfile()
+            if let profile = viewModel.currentProfile() {
+                NavigationLink(destination: BrushingActivityView(
+                    profileManager: viewModel.profileManager,
+                    profile: profile,
+                    onBrushingCompleted: {
+                        viewModel.brushingCompleted()
+                    }
+                ), isActive: $viewModel.state.navigateToBrushingActivity) {
+                    EmptyView()
                 }
-            ), isActive: $navigateToBrushingActivity) {
-                EmptyView()
+                .hidden()
             }
-            .hidden()
-            
+
             Button(action: {
-                navigateToBrushingActivity = true
+                viewModel.state.navigateToBrushingActivity = true
             }) {
                 Text("Start Brushing")
                     .font(.title2)
@@ -201,57 +167,54 @@ struct ProfileDetailView: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
-                    .background(profile.tintColor.color)
+                    .background(tintColor)
                     .cornerRadius(16)
             }
             .padding(.horizontal, 32)
         }
     }
-    
+
     private var recentActivitySection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if !recentBrushingEvents.isEmpty {
+            if !viewModel.recentBrushingEvents.isEmpty {
                 recentActivityHeader
                 recentEventsList
             }
         }
     }
-    
+
     private var recentActivityHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Recent Activity")
                 .font(.title2)
                 .fontWeight(.semibold)
-            
+
             Spacer()
-            
-            if hasMoreBrushingEvents {
-                NavigationLink(destination: BrushingHistoryView(viewModel: BrushingHistoryViewModel(profile: profile, photoService: photoService))) {
+
+            if viewModel.hasMoreBrushingEvents {
+                NavigationLink(destination: BrushingHistoryView(viewModel: viewModel.makeBrushingHistoryViewModel())) {
                     Text("View All")
                         .font(.body)
-                        .foregroundColor(profile.tintColor.color)
+                        .foregroundColor(tintColor)
                 }
             }
         }
         .padding(.horizontal, 32)
     }
-    
+
     private var recentEventsList: some View {
         LazyVStack(spacing: 0) {
-            ForEach(recentBrushingEvents) { event in
+            ForEach(viewModel.recentBrushingEvents) { event in
                 BrushingEventRow(
                     event: event,
-                    photoService: photoService,
+                    photoService: viewModel.photoService,
                     onPhotoTapped: { identifier in
-                        print("🎯 Setting photo identifier: \(identifier)")
-                        selectedPhotoIdentifier = identifier
-                        print("🎯 Showing fullscreen photo")
-                        showingFullscreenPhoto = true
+                        viewModel.photoTapped(identifier: identifier)
                     },
-                    shouldLoadThumbnail: shouldLoadThumbnails
+                    shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
                 )
-                
-                if event.id != recentBrushingEvents.last?.id {
+
+                if event.id != viewModel.recentBrushingEvents.last?.id {
                     Divider()
                         .padding(.leading, 92)
                 }
@@ -260,13 +223,6 @@ struct ProfileDetailView: View {
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .padding(.horizontal, 16)
-    }
-    
-    private func refreshProfile() {
-        // Refresh the profile from the manager to get updated brushing events
-        if let updatedProfile = profileManager.getProfile(by: profile.id) {
-            profile = updatedProfile
-        }
     }
 }
 
@@ -283,10 +239,9 @@ struct BrushingEventRow: View {
     let photoService: PhotoService
     let onPhotoTapped: ((String) -> Void)?
     let shouldLoadThumbnail: Bool
-    
+
     @State private var thumbnailImage: UIImage?
-    
-    // Shared DateFormatter to avoid expensive recreation on every render
+
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -294,14 +249,13 @@ struct BrushingEventRow: View {
         formatter.doesRelativeDateFormatting = true
         return formatter
     }()
-    
+
     private var formattedDate: String {
         Self.dateFormatter.string(from: event.timestamp)
     }
-    
+
     var body: some View {
         HStack(spacing: 16) {
-            // Photo thumbnail or checkmark
             if let identifier = event.photoLocalIdentifier {
                 Group {
                     if let thumbnail = thumbnailImage {
@@ -324,18 +278,18 @@ struct BrushingEventRow: View {
                     .foregroundColor(.green)
                     .frame(width: 60, height: 60)
             }
-            
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("Brushed")
                     .font(.headline)
-                
+
                 Text(formattedDate)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
-            
+
             Spacer()
-            
+
             if event.photoLocalIdentifier != nil {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.caption)
@@ -347,18 +301,16 @@ struct BrushingEventRow: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if let identifier = event.photoLocalIdentifier {
-                print("🖼️ Row tapped with identifier: \(identifier)")
                 onPhotoTapped?(identifier)
             }
         }
         .task(id: shouldLoadThumbnail) {
-            // Load thumbnails when shouldLoadThumbnail becomes true
             if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)
             }
         }
     }
-    
+
     private func loadThumbnail(identifier: String) async {
         _ = await photoService.requestAuthorization()
         thumbnailImage = await photoService.loadThumbnail(for: identifier)
@@ -379,9 +331,9 @@ struct BirthdayConfettiPiece: Identifiable {
 
 struct BirthdayConfettiView: View {
     @State private var pieces: [BirthdayConfettiPiece] = []
-    
+
     private let emojis = ["🎉", "🎂", "🎈", "🎁", "✨", "⭐️", "🥳", "🎊"]
-    
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -401,9 +353,8 @@ struct BirthdayConfettiView: View {
         }
         .ignoresSafeArea()
     }
-    
+
     private func generateConfetti(in size: CGSize) {
-        // Create pieces starting from the top, spread across the width
         pieces = (0..<50).map { i in
             BirthdayConfettiPiece(
                 id: i,
@@ -415,15 +366,14 @@ struct BirthdayConfettiView: View {
                 opacity: 1.0
             )
         }
-        
-        // Animate each piece falling down
+
         for (index, _) in pieces.enumerated() {
             let randomDelay = Double.random(in: 0...1.0)
             let randomDuration = Double.random(in: 2.0...4.0)
             let endY = size.height + 100
             let drift = CGFloat.random(in: -50...50)
             let randomRotation = Double.random(in: -360...360)
-            
+
             DispatchQueue.main.asyncAfter(deadline: .now() + randomDelay) {
                 withAnimation(.easeIn(duration: randomDuration)) {
                     pieces[index].y = endY
@@ -431,8 +381,7 @@ struct BirthdayConfettiView: View {
                     pieces[index].rotation = randomRotation
                 }
             }
-            
-            // Fade out near the end
+
             DispatchQueue.main.asyncAfter(deadline: .now() + randomDelay + randomDuration * 0.7) {
                 withAnimation(.easeOut(duration: randomDuration * 0.3)) {
                     pieces[index].opacity = 0.0
@@ -443,19 +392,21 @@ struct BirthdayConfettiView: View {
 }
 
 #Preview {
+    @Previewable @State var manager = ProfileManager()
+    let profile = Profile(
+        name: "Emma",
+        avatarImageData: nil,
+        brushingEvents: [
+            BrushingEvent(timestamp: Date()),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-7200))
+        ]
+    )
     NavigationStack {
-        ProfileDetailView(
-            profileManager: ProfileManager(),
-            profile: Profile(
-                name: "Emma",
-                avatarImageData: nil,
-                brushingEvents: [
-                    BrushingEvent(timestamp: Date()),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
-                    BrushingEvent(timestamp: Date().addingTimeInterval(-7200))
-                ]
-            )
-        )
+        ProfileDetailView(viewModel: ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: PhotoService()
+        ))
     }
 }
-
