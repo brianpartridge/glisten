@@ -147,11 +147,15 @@ struct ProfileDetailView: View {
         VStack {
             if let profile = viewModel.currentProfile() {
                 NavigationLink(destination: BrushingActivityView(
-                    profileManager: viewModel.profileManager,
-                    profile: profile,
-                    onBrushingCompleted: {
-                        viewModel.brushingCompleted()
-                    }
+                    viewModel: BrushingActivityViewModel(
+                        profileManager: viewModel.profileManager,
+                        profile: profile,
+                        photoService: viewModel.photoService,
+                        dismiss: { viewModel.state.navigateToBrushingActivity = false },
+                        onBrushingCompleted: {
+                            viewModel.brushingCompleted()
+                        }
+                    )
                 ), isActive: $viewModel.state.navigateToBrushingActivity) {
                     EmptyView()
                 }
