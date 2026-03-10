@@ -42,13 +42,14 @@ struct ProfileListView: View {
             }
             .navigationTitle("Brushers")
             .sheet(isPresented: $showingCreateProfile) {
-                ProfileCreationView(
+                ProfileCreationView(viewModel: ProfileCreationViewModel(
                     profileManager: profileManager,
+                    dismiss: { showingCreateProfile = false },
                     onProfileCreated: { profile in
                         selectedProfile = profile
                         shouldNavigateToDetail = true
                     }
-                )
+                ))
             }
         }
     }

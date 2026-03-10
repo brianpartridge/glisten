@@ -9,76 +9,39 @@ import SwiftUI
 import PhotosUI
 
 struct ProfileCreationView: View {
-    @Environment(\.dismiss) private var dismiss
-    var profileManager: ProfileManager
-    
-    // Optional profile for edit mode
-    let existingProfile: Profile?
-    
-    @State private var name: String = ""
-    @State private var birthday: Date = Date()
-    @State private var selectedImage: UIImage?
-    @State private var showingImagePicker = false
-    @State private var showingDeleteConfirmation = false
-    @State private var selectedAlbumIdentifier: String?
-    @State private var selectedAlbumTitle: String?
-    @State private var showingAlbumPicker = false
-    @State private var imageRevealStyle: ImageRevealStyle = .bubbles
-    @State private var tintColor: ProfileColor = .blue
-    
-    var onProfileCreated: ((Profile) -> Void)?
-    var onProfileDeleted: (() -> Void)?
-    
-    // Computed property to determine if we're editing
-    private var isEditMode: Bool {
-        existingProfile != nil
+    struct ViewState: Equatable, Sendable {
+        var name: String = ""
+        var birthday: Date = Date()
+        var avatarImageData: Data?
+        var selectedAlbumIdentifier: String?
+        var selectedAlbumTitle: String?
+        var imageRevealStyle: ImageRevealStyle = .bubbles
+        var tintColor: ProfileColor = .blue
+        var isEditMode: Bool = false
+        var showingImagePicker: Bool = false
+        var showingAlbumPicker: Bool = false
+        var showingDeleteConfirmation: Bool = false
     }
-    
-    // Computed property for save button enabled state
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImage != nil
-    }
-    
-    init(profileManager: ProfileManager, existingProfile: Profile? = nil, onProfileCreated: ((Profile) -> Void)? = nil, onProfileDeleted: (() -> Void)? = nil) {
-        self.profileManager = profileManager
-        self.existingProfile = existingProfile
-        self.onProfileCreated = onProfileCreated
-        self.onProfileDeleted = onProfileDeleted
-        
-        // Initialize state with existing profile data if editing
-        if let profile = existingProfile {
-            _name = State(initialValue: profile.name)
-            _birthday = State(initialValue: profile.birthday)
-            _selectedImage = State(initialValue: profile.avatarImage)
-            _selectedAlbumIdentifier = State(initialValue: profile.selectedAlbumIdentifier)
-            _imageRevealStyle = State(initialValue: profile.imageRevealStyle)
-            _tintColor = State(initialValue: profile.tintColor)
-            
-            // Load album title if we have an identifier
-            if let albumId = profile.selectedAlbumIdentifier {
-                let photoService = PhotoService()
-                _selectedAlbumTitle = State(initialValue: photoService.getAlbumTitle(for: albumId))
-            }
-        }
-    }
-    
+
+    @State var viewModel: ProfileCreationViewModel
+
     var body: some View {
         NavigationStack {
             Form {
                 Section(header: Text("Profile Information")) {
-                    TextField("Name", text: $name)
-                    
+                    TextField("Name", text: $viewModel.state.name)
+
                     DatePicker(
                         "Birthday",
-                        selection: $birthday,
+                        selection: $viewModel.state.birthday,
                         displayedComponents: .date
                     )
                 }
-                
+
                 Section(header: Text("Avatar")) {
                     VStack(spacing: 16) {
-                        if let selectedImage = selectedImage {
-                            Image(uiImage: selectedImage)
+                        if let avatarImage = viewModel.avatarImage {
+                            Image(uiImage: avatarImage)
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 120, height: 120)
@@ -90,12 +53,12 @@ struct ProfileCreationView: View {
                                 .frame(width: 120, height: 120)
                                 .foregroundColor(.blue)
                         }
-                        
+
                         Button(action: {
-                            showingImagePicker = true
+                            viewModel.state.showingImagePicker = true
                         }) {
                             Label(
-                                selectedImage == nil ? "Select Avatar" : "Change Avatar",
+                                viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar",
                                 systemImage: "photo"
                             )
                         }
@@ -103,10 +66,10 @@ struct ProfileCreationView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
                 }
-                
+
                 Section(header: Text("Photo Album")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let albumTitle = selectedAlbumTitle {
+                        if let albumTitle = viewModel.state.selectedAlbumTitle {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Selected Album")
@@ -124,53 +87,53 @@ struct ProfileCreationView: View {
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        
+
                         Button(action: {
-                            showingAlbumPicker = true
+                            viewModel.state.showingAlbumPicker = true
                         }) {
                             Label(
-                                selectedAlbumTitle == nil ? "Select Album" : "Change Album",
+                                viewModel.state.selectedAlbumTitle == nil ? "Select Album" : "Change Album",
                                 systemImage: "photo.on.rectangle.angled"
                             )
                         }
                     }
                     .padding(.vertical, 4)
                 }
-                
-                Section(header: Text("Image Reveal Style"), footer: Text(imageRevealStyle.description)) {
-                    Picker("Reveal Style", selection: $imageRevealStyle) {
+
+                Section(header: Text("Image Reveal Style"), footer: Text(viewModel.state.imageRevealStyle.description)) {
+                    Picker("Reveal Style", selection: $viewModel.state.imageRevealStyle) {
                         ForEach(ImageRevealStyle.allCases, id: \.self) { style in
                             Text(style.rawValue).tag(style)
                         }
                     }
                     .pickerStyle(.menu)
                 }
-                
+
                 Section(header: Text("Profile Color"), footer: Text("Choose a color theme for this profile")) {
                     LazyVGrid(columns: [
                         GridItem(.adaptive(minimum: 60))
                     ], spacing: 16) {
                         ForEach(ProfileColor.allCases) { color in
                             Button(action: {
-                                tintColor = color
+                                viewModel.state.tintColor = color
                             }) {
                                 VStack(spacing: 8) {
                                     ZStack {
                                         Circle()
                                             .fill(color.displayColor)
                                             .frame(width: 50, height: 50)
-                                        
-                                        if tintColor == color {
+
+                                        if viewModel.state.tintColor == color {
                                             Circle()
                                                 .stroke(Color.primary, lineWidth: 3)
                                                 .frame(width: 56, height: 56)
-                                            
+
                                             Image(systemName: "checkmark")
                                                 .font(.system(size: 20, weight: .bold))
                                                 .foregroundColor(.white)
                                         }
                                     }
-                                    
+
                                     Text(color.rawValue)
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
@@ -181,11 +144,11 @@ struct ProfileCreationView: View {
                     }
                     .padding(.vertical, 8)
                 }
-                
-                if isEditMode {
+
+                if viewModel.state.isEditMode {
                     Section {
                         Button(role: .destructive, action: {
-                            showingDeleteConfirmation = true
+                            viewModel.deleteButtonTapped()
                         }) {
                             HStack {
                                 Spacer()
@@ -196,84 +159,42 @@ struct ProfileCreationView: View {
                     }
                 }
             }
-            .navigationTitle(isEditMode ? "Edit Profile" : "New Profile")
+            .navigationTitle(viewModel.state.isEditMode ? "Edit Profile" : "New Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") {
-                        dismiss()
+                        viewModel.cancelButtonTapped()
                     }
                 }
-                
+
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Save") {
-                        saveProfile()
+                        viewModel.saveButtonTapped()
                     }
-                    .disabled(!canSave)
+                    .disabled(!viewModel.canSave)
                 }
             }
-            .sheet(isPresented: $showingImagePicker) {
-                ImagePicker(selectedImage: $selectedImage)
+            .sheet(isPresented: $viewModel.state.showingImagePicker) {
+                ImagePicker(selectedImage: Binding(
+                    get: { viewModel.avatarImage },
+                    set: { viewModel.imageSelected($0) }
+                ))
             }
-            .sheet(isPresented: $showingAlbumPicker) {
+            .sheet(isPresented: $viewModel.state.showingAlbumPicker) {
                 AlbumPickerView { identifier, title in
-                    selectedAlbumIdentifier = identifier
-                    selectedAlbumTitle = title
+                    viewModel.albumSelected(identifier: identifier, title: title)
                 }
             }
-            .alert("Delete Profile", isPresented: $showingDeleteConfirmation) {
+            .alert("Delete Profile", isPresented: $viewModel.state.showingDeleteConfirmation) {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive) {
-                    deleteProfile()
+                    viewModel.deleteConfirmed()
                 }
             } message: {
                 Text("Are you sure you want to delete this profile? This action cannot be undone.")
             }
         }
-    }
-    
-    private func saveProfile() {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let imageData = selectedImage?.jpegData(compressionQuality: 0.8)
-        
-        if let existing = existingProfile {
-            // Update existing profile
-            let updatedProfile = Profile(
-                id: existing.id,
-                name: trimmedName,
-                birthday: birthday,
-                avatarImageData: imageData,
-                selectedAlbumIdentifier: selectedAlbumIdentifier,
-                imageRevealStyle: imageRevealStyle,
-                tintColor: tintColor,
-                brushingEvents: existing.brushingEvents
-            )
-            profileManager.updateProfile(updatedProfile)
-            onProfileCreated?(updatedProfile)
-        } else {
-            // Create new profile
-            let profile = Profile(
-                name: trimmedName,
-                birthday: birthday,
-                avatarImageData: imageData,
-                selectedAlbumIdentifier: selectedAlbumIdentifier,
-                imageRevealStyle: imageRevealStyle,
-                tintColor: tintColor,
-                brushingEvents: []
-            )
-            profileManager.addProfile(profile)
-            onProfileCreated?(profile)
-        }
-        
-        dismiss()
-    }
-    
-    private func deleteProfile() {
-        guard let profile = existingProfile else { return }
-        
-        profileManager.deleteProfile(profile)
-        dismiss()
-        onProfileDeleted?()
     }
 }
 
@@ -282,7 +203,7 @@ struct ProfileCreationView: View {
 struct ImagePicker: UIViewControllerRepresentable {
     @Binding var selectedImage: UIImage?
     @Environment(\.dismiss) private var dismiss
-    
+
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.delegate = context.coordinator
@@ -290,30 +211,30 @@ struct ImagePicker: UIViewControllerRepresentable {
         picker.allowsEditing = true
         return picker
     }
-    
+
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-    
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
-    
+
     class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let parent: ImagePicker
-        
+
         init(_ parent: ImagePicker) {
             self.parent = parent
         }
-        
+
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             if let image = info[.editedImage] as? UIImage {
                 parent.selectedImage = image
             } else if let image = info[.originalImage] as? UIImage {
                 parent.selectedImage = image
             }
-            
+
             parent.dismiss()
         }
-        
+
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
         }
@@ -321,6 +242,8 @@ struct ImagePicker: UIViewControllerRepresentable {
 }
 
 #Preview {
-    ProfileCreationView(profileManager: ProfileManager())
+    ProfileCreationView(viewModel: ProfileCreationViewModel(
+        profileManager: ProfileManager(),
+        dismiss: {}
+    ))
 }
-

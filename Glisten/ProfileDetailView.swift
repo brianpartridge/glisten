@@ -73,16 +73,17 @@ struct ProfileDetailView: View {
             }
         }
         .sheet(isPresented: $showingEditProfile) {
-            ProfileCreationView(
+            ProfileCreationView(viewModel: ProfileCreationViewModel(
                 profileManager: profileManager,
                 existingProfile: profile,
+                dismiss: { showingEditProfile = false },
                 onProfileCreated: { updatedProfile in
                     profile = updatedProfile
                 },
                 onProfileDeleted: {
                     onProfileDeleted?()
                 }
-            )
+            ))
         }
         .fullScreenCover(item: Binding(
             get: { showingFullscreenPhoto && selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: selectedPhotoIdentifier!) : nil },
