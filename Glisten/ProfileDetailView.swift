@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ProfileDetailView: View {
-    @ObservedObject var profileManager: ProfileManager
+    var profileManager: ProfileManager
     @State private var profile: Profile
     @State private var showingEditProfile = false
     @State private var navigateToBrushingActivity = false

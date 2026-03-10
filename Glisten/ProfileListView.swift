@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ProfileListView: View {
-    @StateObject private var profileManager = ProfileManager()
+    @State private var profileManager = ProfileManager()
     @State private var showingCreateProfile = false
     @State private var selectedProfile: Profile?
     @State private var shouldNavigateToDetail = false

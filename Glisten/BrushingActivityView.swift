@@ -19,7 +19,7 @@ enum BrushingState: Equatable {
 
 struct BrushingActivityView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var profileManager: ProfileManager
+    var profileManager: ProfileManager
     let profile: Profile
     
     @State private var state: BrushingState = .none

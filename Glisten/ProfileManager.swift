@@ -6,12 +6,11 @@
 //
 
 import Foundation
-import Combine
 
 /// Manages profile data persistence and provides observable updates
-@MainActor
-class ProfileManager: ObservableObject {
-    @Published var profiles: [Profile] = []
+@MainActor @Observable
+final class ProfileManager {
+    var profiles: [Profile] = []
 
     private let storageKey = "brushing.profiles"
     private let userDefaults: UserDefaults

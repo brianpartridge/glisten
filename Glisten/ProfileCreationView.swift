@@ -10,7 +10,7 @@ import PhotosUI
 
 struct ProfileCreationView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var profileManager: ProfileManager
+    var profileManager: ProfileManager
     
     // Optional profile for edit mode
     let existingProfile: Profile?
