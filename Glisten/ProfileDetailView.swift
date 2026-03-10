@@ -14,7 +14,7 @@ struct ProfileDetailView: View {
     @State private var navigateToBrushingActivity = false
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
-    @StateObject private var photoService = PhotoService()
+    @State private var photoService = PhotoService()
     @State private var recentBrushingEvents: [BrushingEvent] = []
     @State private var shouldLoadThumbnails = false
     @State private var showConfetti = false

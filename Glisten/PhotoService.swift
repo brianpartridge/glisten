@@ -7,11 +7,10 @@
 
 import Photos
 import UIKit
-import Combine
 
-@MainActor
-class PhotoService: ObservableObject {
-    @Published var authorizationStatus: PHAuthorizationStatus = .notDetermined
+@MainActor @Observable
+final class PhotoService {
+    var authorizationStatus: PHAuthorizationStatus = .notDetermined
     
     init() {
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)

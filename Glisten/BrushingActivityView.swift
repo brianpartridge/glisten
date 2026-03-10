@@ -28,7 +28,7 @@ struct BrushingActivityView: View {
     @State private var emojiCenter: CGPoint = .zero
     @State private var backgroundImage: UIImage?
     @State private var selectedPhotoAsset: PHAsset?
-    @StateObject private var photoService = PhotoService()
+    @State private var photoService = PhotoService()
     @State private var soundManager = SoundManager()
     
     // Track which milestones have been reached to avoid duplicate sounds

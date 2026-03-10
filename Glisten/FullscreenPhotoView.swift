@@ -10,7 +10,7 @@ import Photos
 
 struct FullscreenPhotoView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var photoService = PhotoService()
+    @State private var photoService = PhotoService()
     
     let photoIdentifier: String
     @State private var image: UIImage?

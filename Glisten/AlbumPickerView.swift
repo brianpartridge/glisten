@@ -10,7 +10,7 @@ import Photos
 
 struct AlbumPickerView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var photoService = PhotoService()
+    @State private var photoService = PhotoService()
     
     @State private var albums: [PHAssetCollection] = []
     @State private var isAuthorized = false

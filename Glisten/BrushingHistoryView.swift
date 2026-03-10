@@ -11,7 +11,7 @@ struct BrushingHistoryView: View {
     let profile: Profile
     @State private var selectedPhotoIdentifier: String?
     @State private var showingFullscreenPhoto = false
-    @StateObject private var photoService = PhotoService()
+    @State private var photoService = PhotoService()
     @State private var shouldLoadThumbnails = false
     
     // All brushing events in reverse chronological order
