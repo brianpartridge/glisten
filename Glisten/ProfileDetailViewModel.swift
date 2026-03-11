@@ -93,9 +93,9 @@ final class ProfileDetailViewModel {
         profileManager.getProfile(by: profileId)
     }
 
-    func makeBrushingHistoryViewModel() -> BrushingHistoryViewModel {
+    func makeBrushingHistoryViewModel() -> BrushingHistoryViewModel? {
         guard let profile = profileManager.getProfile(by: profileId) else {
-            fatalError("Profile not found")
+            return nil
         }
         return BrushingHistoryViewModel(profile: profile, photoService: photoService)
     }
