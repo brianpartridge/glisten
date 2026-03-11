@@ -69,5 +69,20 @@ final class ProfileManager {
     func getProfile(by id: UUID) -> Profile? {
         profiles.first { $0.id == id }
     }
+
+    // MARK: - Import / Export
+
+    func exportData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .prettyPrinted
+        return try encoder.encode(profiles)
+    }
+
+    func importProfiles(from data: Data) throws {
+        let decoder = JSONDecoder()
+        let imported = try decoder.decode([Profile].self, from: data)
+        profiles = imported
+        saveProfiles()
+    }
 }
 

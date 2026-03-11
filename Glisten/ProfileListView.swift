@@ -12,6 +12,7 @@ struct ProfileListView: View {
         var selectedProfile: Profile?
         var shouldNavigateToDetail: Bool = false
         var showingCreateProfile: Bool = false
+        var showingTransfer: Bool = false
     }
 
     @State var viewModel: ProfileListViewModel
@@ -37,10 +38,18 @@ struct ProfileListView: View {
                 }
                 .hidden()
             }
+            .onTapGesture(count: 3) {
+                viewModel.transferButtonTapped()
+            }
             .navigationTitle("Brushers")
             .sheet(isPresented: $viewModel.state.showingCreateProfile) {
                 if let creationVM = viewModel.profileCreationViewModel {
                     ProfileCreationView(viewModel: creationVM)
+                }
+            }
+            .sheet(isPresented: $viewModel.state.showingTransfer) {
+                if let transferVM = viewModel.profileTransferViewModel {
+                    ProfileTransferView(viewModel: transferVM)
                 }
             }
             .onChange(of: viewModel.state.shouldNavigateToDetail) { _, newValue in

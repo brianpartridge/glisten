@@ -9,6 +9,7 @@ import Foundation
 final class ProfileListViewModel {
     var state = ProfileListView.ViewState()
     var profileCreationViewModel: ProfileCreationViewModel?
+    var profileTransferViewModel: ProfileTransferViewModel?
     var profiles: [Profile] = []
 
     let profileManager: ProfileManager
@@ -49,11 +50,27 @@ final class ProfileListViewModel {
         )
     }
 
+    func transferButtonTapped() {
+        profileTransferViewModel = ProfileTransferViewModel(
+            profileManager: profileManager,
+            dismiss: { [weak self] in
+                self?.dismissTransferSheet()
+            }
+        )
+        state.showingTransfer = true
+    }
+
     func refreshProfiles() {
         profiles = profileManager.profiles
     }
 
     // MARK: - Private
+
+    private func dismissTransferSheet() {
+        state.showingTransfer = false
+        profileTransferViewModel = nil
+        refreshProfiles()
+    }
 
     private func dismissCreationSheet() {
         state.showingCreateProfile = false
