@@ -9,23 +9,35 @@ import Foundation
 final class ProfileTransferViewModel {
     var state = ProfileTransferView.ViewState()
     var exportDocument: GlistenBackupDocument?
+    var exportFilename: String = "GlistenProfiles.json"
     var pendingImportData: Data?
 
     private let profileManager: ProfileManager
     private let dismiss: () -> Void
+    private let currentDate: () -> Date
 
-    init(profileManager: ProfileManager, dismiss: @escaping () -> Void) {
+    init(profileManager: ProfileManager, dismiss: @escaping () -> Void, currentDate: @escaping () -> Date = { Date() }) {
         self.profileManager = profileManager
         self.dismiss = dismiss
+        self.currentDate = currentDate
         state.profileCount = profileManager.profiles.count
     }
 
     // MARK: - Actions
 
+    private static let filenameDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+
     func exportButtonTapped() {
         do {
             let data = try profileManager.exportData()
             exportDocument = GlistenBackupDocument(data: data)
+            let dateSuffix = Self.filenameDateFormatter.string(from: currentDate())
+            exportFilename = "GlistenProfiles-\(dateSuffix).json"
             state.showingFileExporter = true
         } catch {
             state.resultMessage = "Export failed: \(error.localizedDescription)"

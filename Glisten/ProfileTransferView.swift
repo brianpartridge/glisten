@@ -99,7 +99,7 @@ struct ProfileTransferView: View {
                 isPresented: $viewModel.state.showingFileExporter,
                 document: viewModel.exportDocument,
                 contentType: .json,
-                defaultFilename: "GlistenProfiles.json"
+                defaultFilename: viewModel.exportFilename
             ) { result in
                 viewModel.fileExported(result: result)
             }
