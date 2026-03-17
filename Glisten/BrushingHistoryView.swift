@@ -11,6 +11,7 @@ struct BrushingHistoryView: View {
     struct ViewState: Equatable, Sendable {
         var totalCount: Int = 0
         var profileTintColorRawValue: String = ProfileColor.blue.rawValue
+        var longestStreak: Int = 0
         var hasEvents: Bool = false
         var shouldLoadThumbnails: Bool = false
         var selectedPhotoIdentifier: String?
@@ -27,11 +28,11 @@ struct BrushingHistoryView: View {
         ScrollView {
             LazyVStack(spacing: 24, pinnedViews: []) {
                 // Summary Section
-                VStack(spacing: 16) {
+                HStack(spacing: 12) {
                     // Total count
                     VStack(spacing: 4) {
                         Text("\(viewModel.state.totalCount)")
-                            .font(.system(size: 60, weight: .bold))
+                            .font(.system(size: 48, weight: .bold))
                             .foregroundColor(tintColor)
 
                         Text("Total")
@@ -44,8 +45,30 @@ struct BrushingHistoryView: View {
                         RoundedRectangle(cornerRadius: 16)
                             .fill(Color(.secondarySystemBackground))
                     )
-                    .padding(.horizontal, 16)
+
+                    // Longest streak
+                    VStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "trophy.fill")
+                                .foregroundStyle(.yellow)
+                                .font(.title2)
+                            Text("\(viewModel.state.longestStreak)")
+                                .font(.system(size: 48, weight: .bold))
+                                .foregroundColor(tintColor)
+                        }
+
+                        Text("Best Streak")
+                            .font(.headline)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color(.secondarySystemBackground))
+                    )
                 }
+                .padding(.horizontal, 16)
                 .padding(.top, 16)
 
                 // Events by month

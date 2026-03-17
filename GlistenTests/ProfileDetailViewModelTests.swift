@@ -121,7 +121,6 @@ struct ProfileDetailViewModelTests {
 
         #expect(vm.state.todayBrushCount == 2)
         #expect(vm.state.currentStreak == 2)
-        #expect(vm.state.longestStreak == 2)
     }
 
     @Test func streakStateZeroWithNoEvents() {
@@ -134,7 +133,6 @@ struct ProfileDetailViewModelTests {
 
         #expect(vm.state.todayBrushCount == 0)
         #expect(vm.state.currentStreak == 0)
-        #expect(vm.state.longestStreak == 0)
     }
 
     @Test func onProfileDeletedCallbackInvoked() {

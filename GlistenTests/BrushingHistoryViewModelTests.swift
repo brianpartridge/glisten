@@ -55,6 +55,32 @@ struct BrushingHistoryViewModelTests {
         #expect(vm.state.showingFullscreenPhoto == true)
     }
 
+    @Test func longestStreakComputedFromEvents() {
+        let cal = Calendar.current
+        // 3 consecutive completed days
+        var events: [BrushingEvent] = []
+        for dayOffset in 0..<3 {
+            let day = cal.date(byAdding: .day, value: -dayOffset, to: Date())!
+            let morning = cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+            let evening = cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
+            events.append(BrushingEvent(timestamp: morning))
+            events.append(BrushingEvent(timestamp: evening))
+        }
+        let profile = Profile(name: "Test", brushingEvents: events)
+        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+
+        #expect(vm.state.longestStreak == 3)
+    }
+
+    @Test func longestStreakZeroWithNoCompleteDays() {
+        // Single brush per day doesn't count
+        let events = [BrushingEvent(timestamp: Date())]
+        let profile = Profile(name: "Test", brushingEvents: events)
+        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+
+        #expect(vm.state.longestStreak == 0)
+    }
+
     @Test func fullscreenPhotoDismissedClearsState() {
         let profile = Profile(name: "Test")
         let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())

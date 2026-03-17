@@ -18,6 +18,7 @@ final class BrushingHistoryViewModel {
         self.photoServiceForRows = photoService
         state.totalCount = profile.brushingEvents.count
         state.profileTintColorRawValue = profile.tintColor.rawValue
+        state.longestStreak = StreakCalculations.longestStreak(from: profile.brushingEvents)
         state.hasEvents = !profile.brushingEvents.isEmpty
         groupedEvents = EventGrouping.groupedByMonth(profile.brushingEvents)
     }

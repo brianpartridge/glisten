@@ -26,7 +26,6 @@ struct ProfileDetailView: View {
         var hasMoreBrushingEvents: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
-        var longestStreak: Int = 0
     }
 
     @State var viewModel: ProfileDetailViewModel
@@ -101,25 +100,17 @@ struct ProfileDetailView: View {
         if viewModel.state.brushingEventCount > 0 {
             VStack(spacing: 16) {
                 todayProgressView
-                if viewModel.state.currentStreak > 0 || viewModel.state.longestStreak > 0 {
+                if viewModel.state.currentStreak > 0 {
                     Divider()
-                    HStack(spacing: 24) {
-                        streakStat(
-                            value: viewModel.state.currentStreak,
-                            label: "Current Streak",
-                            icon: "flame.fill",
-                            color: viewModel.state.currentStreak >= 7 ? .orange : tintColor
-                        )
-
-                        Divider()
-                            .frame(height: 40)
-
-                        streakStat(
-                            value: viewModel.state.longestStreak,
-                            label: "Best Streak",
-                            icon: "trophy.fill",
-                            color: .yellow
-                        )
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .foregroundStyle(viewModel.state.currentStreak >= 7 ? .orange : tintColor)
+                        Text("\(viewModel.state.currentStreak)")
+                            .font(.title)
+                            .fontWeight(.bold)
+                        Text(viewModel.state.currentStreak == 1 ? "day streak" : "day streak")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -150,24 +141,6 @@ struct ProfileDetailView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(.green)
             }
-        }
-    }
-
-    private func streakStat(value: Int, label: String, icon: String, color: Color) -> some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-                Text("\(value)")
-                    .font(.title)
-                    .fontWeight(.bold)
-            }
-            Text(value == 1 ? "day" : "days")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
