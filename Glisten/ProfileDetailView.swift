@@ -24,6 +24,7 @@ struct ProfileDetailView: View {
         var showingFullscreenPhoto: Bool = false
         var profileWasDeleted: Bool = false
         var hasMoreBrushingEvents: Bool = false
+        var showingParentalGate: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
     }
@@ -62,13 +63,18 @@ struct ProfileDetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Edit") {
-                    viewModel.editButtonTapped()
+                    viewModel.state.showingParentalGate = true
                 }
             }
         }
         .sheet(isPresented: $viewModel.state.showingEditProfile) {
             if let editVM = viewModel.editProfileViewModel {
                 ProfileCreationView(viewModel: editVM)
+            }
+        }
+        .sheet(isPresented: $viewModel.state.showingParentalGate) {
+            ParentalGateView {
+                viewModel.editButtonTapped()
             }
         }
         .fullScreenCover(item: Binding(

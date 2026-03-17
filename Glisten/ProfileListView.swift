@@ -13,6 +13,7 @@ struct ProfileListView: View {
         var shouldNavigateToDetail: Bool = false
         var showingCreateProfile: Bool = false
         var showingTransfer: Bool = false
+        var showingParentalGate: Bool = false
     }
 
     @State var viewModel: ProfileListViewModel
@@ -52,6 +53,11 @@ struct ProfileListView: View {
                     ProfileTransferView(viewModel: transferVM)
                 }
             }
+            .sheet(isPresented: $viewModel.state.showingParentalGate) {
+                ParentalGateView {
+                    viewModel.addProfileButtonTapped()
+                }
+            }
             .onChange(of: viewModel.state.shouldNavigateToDetail) { _, newValue in
                 if !newValue {
                     viewModel.refreshProfiles()
@@ -77,7 +83,7 @@ struct ProfileListView: View {
                 .padding(.horizontal, 32)
 
             Button(action: {
-                viewModel.addProfileButtonTapped()
+                viewModel.state.showingParentalGate = true
             }) {
                 Label("Create First Profile", systemImage: "plus.circle.fill")
                     .font(.headline)
@@ -103,7 +109,7 @@ struct ProfileListView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
-                    viewModel.addProfileButtonTapped()
+                    viewModel.state.showingParentalGate = true
                 }) {
                     Image(systemName: "plus")
                 }
