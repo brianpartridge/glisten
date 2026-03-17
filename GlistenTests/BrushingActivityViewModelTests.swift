@@ -113,6 +113,71 @@ struct BrushingActivityViewModelTests {
         #expect(vm.remainingTimeFormatted(elapsed: 3) == "0:02")
     }
 
+    @Test func completionShowsStreakMessageWhenStreakExtended() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        // Yesterday had 2 brushings (complete day), today will get its 2nd from the session
+        let todayMorning = cal.date(bySettingHour: 8, minute: 0, second: 0, of: Date())!
+        let profile = Profile(name: "Test", brushingEvents: [
+            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: todayMorning),
+        ])
+        manager.addProfile(profile)
+
+        let vm = BrushingActivityViewModel(
+            profileManager: manager,
+            profile: profile,
+            photoService: PhotoService(),
+            dismiss: {}
+        )
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+        #expect(vm.state.completionStreakMessage != nil)
+        #expect(vm.state.completionStreakMessage?.contains("2") == true)
+    }
+
+    @Test func completionShowsDayCompleteWhenGoalMetNoStreak() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let cal = Calendar.current
+        // Today has 1 brushing already, this session will be the 2nd (no streak since no yesterday)
+        let todayMorning = cal.date(bySettingHour: 8, minute: 0, second: 0, of: Date())!
+        let profile = Profile(name: "Test", brushingEvents: [
+            BrushingEvent(timestamp: todayMorning),
+        ])
+        manager.addProfile(profile)
+
+        let vm = BrushingActivityViewModel(
+            profileManager: manager,
+            profile: profile,
+            photoService: PhotoService(),
+            dismiss: {}
+        )
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+        #expect(vm.state.completionStreakMessage == "Day complete!")
+    }
+
+    @Test func completionNoStreakMessageForFirstBrushOfDay() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+
+        let vm = BrushingActivityViewModel(
+            profileManager: manager,
+            profile: profile,
+            photoService: PhotoService(),
+            dismiss: {}
+        )
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+        #expect(vm.state.completionStreakMessage == nil)
+    }
+
     @Test func progressFraction() {
         let vm = makeVM()
         #expect(vm.progressFraction(elapsed: 0) == 0.0)

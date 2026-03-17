@@ -281,6 +281,17 @@ final class BrushingActivityViewModel {
         var updatedProfile = profile
         updatedProfile.brushingEvents.append(newEvent)
         profileManager.updateProfile(updatedProfile)
+
+        let streak = StreakCalculations.currentStreak(from: updatedProfile.brushingEvents)
+        let todayCount = StreakCalculations.todayBrushCount(from: updatedProfile.brushingEvents)
+        if todayCount >= StreakCalculations.dailyGoal {
+            if streak >= 2 {
+                state.completionStreakMessage = "\(streak)-day streak!"
+            } else {
+                state.completionStreakMessage = "Day complete!"
+            }
+        }
+
         onBrushingCompleted?()
     }
 }

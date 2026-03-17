@@ -31,6 +31,7 @@ struct BrushingActivityView: View {
         var lastScale: CGFloat = 1.0
         var offset: CGSize = .zero
         var lastOffset: CGSize = .zero
+        var completionStreakMessage: String?
     }
 
     @State var viewModel: BrushingActivityViewModel
@@ -162,6 +163,14 @@ struct BrushingActivityView: View {
                                         .font(.system(size: containerSize * 0.12))
                                         .fontWeight(.semibold)
                                         .multilineTextAlignment(.center)
+
+                                    if let streakMessage = viewModel.state.completionStreakMessage {
+                                        Text(streakMessage)
+                                            .font(.system(size: containerSize * 0.08))
+                                            .foregroundStyle(.orange)
+                                            .fontWeight(.semibold)
+                                            .multilineTextAlignment(.center)
+                                    }
                                 }
                             }
                             .frame(width: containerSize, height: containerSize)
