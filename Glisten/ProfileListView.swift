@@ -141,9 +141,21 @@ struct ProfileRowView: View {
                 Text(profile.name)
                     .font(.headline)
 
-                Text("has brushed \(profile.brushingEvents.count) times")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                HStack(spacing: 4) {
+                    let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+                    if streak > 1 {
+                        Image(systemName: "flame.fill")
+                            .foregroundStyle(.orange)
+                            .font(.subheadline)
+                        Text("\(streak)-day streak")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("has brushed \(profile.brushingEvents.count) times")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
 
             Spacer()
