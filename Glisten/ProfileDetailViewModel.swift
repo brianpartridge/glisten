@@ -110,6 +110,9 @@ final class ProfileDetailViewModel {
         state.brushingEventCount = profile.brushingEvents.count
         state.isBirthday = BirthdayCheck.isBirthday(profile.birthday)
         state.hasMoreBrushingEvents = profile.brushingEvents.count > Constants.recentBrushingEventsLimit
+        state.todayBrushCount = StreakCalculations.todayBrushCount(from: profile.brushingEvents)
+        state.currentStreak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        state.longestStreak = StreakCalculations.longestStreak(from: profile.brushingEvents)
         updateRecentEvents()
     }
 

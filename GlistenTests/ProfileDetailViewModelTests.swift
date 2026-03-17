@@ -101,6 +101,42 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.showingFullscreenPhoto == false)
     }
 
+    @Test func streakStateWithCompletedDays() {
+        let cal = Calendar.current
+        let today = Date()
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
+        // Two brushings per day to complete each day
+        let events = [
+            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
+        ]
+        let (manager, profile) = makeManagerWithProfile(events: events)
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: PhotoService()
+        )
+
+        #expect(vm.state.todayBrushCount == 2)
+        #expect(vm.state.currentStreak == 2)
+        #expect(vm.state.longestStreak == 2)
+    }
+
+    @Test func streakStateZeroWithNoEvents() {
+        let (manager, profile) = makeManagerWithProfile()
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: PhotoService()
+        )
+
+        #expect(vm.state.todayBrushCount == 0)
+        #expect(vm.state.currentStreak == 0)
+        #expect(vm.state.longestStreak == 0)
+    }
+
     @Test func onProfileDeletedCallbackInvoked() {
         let (manager, profile) = makeManagerWithProfile()
         var deleteCalled = false

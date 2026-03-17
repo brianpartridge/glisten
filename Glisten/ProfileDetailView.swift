@@ -24,6 +24,9 @@ struct ProfileDetailView: View {
         var showingFullscreenPhoto: Bool = false
         var profileWasDeleted: Bool = false
         var hasMoreBrushingEvents: Bool = false
+        var todayBrushCount: Int = 0
+        var currentStreak: Int = 0
+        var longestStreak: Int = 0
     }
 
     @State var viewModel: ProfileDetailViewModel
@@ -43,6 +46,7 @@ struct ProfileDetailView: View {
                 VStack(spacing: 32) {
                     profileAvatarSection
                     startBrushingButton
+                    streakPanel
                     messagePanel
                     recentActivitySection
                     Spacer()
@@ -91,6 +95,81 @@ struct ProfileDetailView: View {
     }
 
     // MARK: - Subviews
+
+    @ViewBuilder
+    private var streakPanel: some View {
+        if viewModel.state.brushingEventCount > 0 {
+            VStack(spacing: 16) {
+                todayProgressView
+                if viewModel.state.currentStreak > 0 || viewModel.state.longestStreak > 0 {
+                    Divider()
+                    HStack(spacing: 24) {
+                        streakStat(
+                            value: viewModel.state.currentStreak,
+                            label: "Current Streak",
+                            icon: "flame.fill",
+                            color: viewModel.state.currentStreak >= 7 ? .orange : tintColor
+                        )
+
+                        Divider()
+                            .frame(height: 40)
+
+                        streakStat(
+                            value: viewModel.state.longestStreak,
+                            label: "Best Streak",
+                            icon: "trophy.fill",
+                            color: .yellow
+                        )
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 32)
+        }
+    }
+
+    private var todayProgressView: some View {
+        let count = viewModel.state.todayBrushCount
+        let goal = StreakCalculations.dailyGoal
+        let isComplete = count >= goal
+        return HStack(spacing: 8) {
+            Text("Today")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            ForEach(0..<goal, id: \.self) { index in
+                Image(systemName: index < count ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(index < count ? .green : .secondary.opacity(0.4))
+            }
+            if isComplete {
+                Text("Complete!")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.green)
+            }
+        }
+    }
+
+    private func streakStat(value: Int, label: String, icon: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                Text("\(value)")
+                    .font(.title)
+                    .fontWeight(.bold)
+            }
+            Text(value == 1 ? "day" : "days")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
 
     @ViewBuilder
     private var messagePanel: some View {
