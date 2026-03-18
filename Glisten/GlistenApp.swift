@@ -10,10 +10,17 @@ import SwiftUI
 @main
 struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var profileManager = ProfileManager()
+
     var body: some Scene {
         WindowGroup {
-            ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager()))
+            ProfileListView(viewModel: ProfileListViewModel(profileManager: profileManager))
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                NotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
+            }
         }
     }
 }

@@ -292,6 +292,7 @@ final class BrushingActivityViewModel {
             }
         }
 
+        NotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
         onBrushingCompleted?()
     }
 }

@@ -87,6 +87,7 @@ final class ProfileCreationViewModel: Identifiable {
             onProfileCreated?(profile)
         }
 
+        scheduleNotificationsIfNeeded()
         dismiss()
     }
 
@@ -100,6 +101,7 @@ final class ProfileCreationViewModel: Identifiable {
 
     func deleteConfirmed() {
         guard let profile = existingProfile else { return }
+        NotificationScheduler.shared.removeNotifications(for: profile.id)
         profileManager.deleteProfile(profile)
         dismiss()
         onProfileDeleted?()
@@ -113,6 +115,19 @@ final class ProfileCreationViewModel: Identifiable {
     func albumSelected(identifier: String, title: String) {
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
+    }
+
+    // MARK: - Notifications
+
+    private func scheduleNotificationsIfNeeded() {
+        let reminder = state.brushingReminder
+        guard reminder.morningEnabled || reminder.eveningEnabled else { return }
+        Task {
+            let granted = await NotificationScheduler.shared.requestPermissionIfNeeded()
+            if granted {
+                NotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
+            }
+        }
     }
 
     // MARK: - Reminder Time Bindings
