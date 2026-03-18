@@ -21,6 +21,7 @@ struct ProfileCreationView: View {
         var showingImagePicker: Bool = false
         var showingAlbumPicker: Bool = false
         var showingDeleteConfirmation: Bool = false
+        var brushingReminder: BrushingReminder = .default
     }
 
     @State var viewModel: ProfileCreationViewModel

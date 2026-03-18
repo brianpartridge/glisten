@@ -41,6 +41,7 @@ final class ProfileCreationViewModel: Identifiable {
             state.selectedAlbumIdentifier = profile.selectedAlbumIdentifier
             state.imageRevealStyle = profile.imageRevealStyle
             state.tintColor = profile.tintColor
+            state.brushingReminder = profile.brushingReminder
             state.isEditMode = true
             avatarImage = profile.avatarImage
 
@@ -65,7 +66,8 @@ final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingEvents: existing.brushingEvents
+                brushingEvents: existing.brushingEvents,
+                brushingReminder: state.brushingReminder
             )
             profileManager.updateProfile(updatedProfile)
             onProfileCreated?(updatedProfile)
@@ -77,7 +79,8 @@ final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingEvents: []
+                brushingEvents: [],
+                brushingReminder: state.brushingReminder
             )
             profileManager.addProfile(profile)
             onProfileCreated?(profile)

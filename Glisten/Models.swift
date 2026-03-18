@@ -41,6 +41,25 @@ enum ImageRevealStyle: String, Codable, CaseIterable {
     }
 }
 
+/// Per-profile notification reminder settings
+struct BrushingReminder: Codable, Equatable, Sendable {
+    var morningEnabled: Bool
+    var morningHour: Int
+    var morningMinute: Int
+    var eveningEnabled: Bool
+    var eveningHour: Int
+    var eveningMinute: Int
+
+    static let `default` = BrushingReminder(
+        morningEnabled: false,
+        morningHour: 7,
+        morningMinute: 0,
+        eveningEnabled: false,
+        eveningHour: 19,
+        eveningMinute: 0
+    )
+}
+
 /// Represents a single teeth brushing event
 struct BrushingEvent: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
@@ -64,8 +83,9 @@ struct Profile: Codable, Identifiable, Equatable, Sendable {
     var imageRevealStyle: ImageRevealStyle
     var tintColor: ProfileColor
     var brushingEvents: [BrushingEvent]
-    
-    init(id: UUID = UUID(), name: String, birthday: Date = Date(), avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, tintColor: ProfileColor = .blue, brushingEvents: [BrushingEvent] = []) {
+    var brushingReminder: BrushingReminder
+
+    init(id: UUID = UUID(), name: String, birthday: Date = Date(), avatarImageData: Data? = nil, selectedAlbumIdentifier: String? = nil, imageRevealStyle: ImageRevealStyle = .bubbles, tintColor: ProfileColor = .blue, brushingEvents: [BrushingEvent] = [], brushingReminder: BrushingReminder = .default) {
         self.id = id
         self.name = name
         self.birthday = birthday
@@ -74,6 +94,7 @@ struct Profile: Codable, Identifiable, Equatable, Sendable {
         self.imageRevealStyle = imageRevealStyle
         self.tintColor = tintColor
         self.brushingEvents = brushingEvents
+        self.brushingReminder = brushingReminder
     }
     
     // MARK: - Backward Compatible Decoding
@@ -92,6 +113,9 @@ struct Profile: Codable, Identifiable, Equatable, Sendable {
         imageRevealStyle = try container.decode(ImageRevealStyle.self, forKey: .imageRevealStyle)
         tintColor = try container.decode(ProfileColor.self, forKey: .tintColor)
         brushingEvents = try container.decode([BrushingEvent].self, forKey: .brushingEvents)
+
+        // brushingReminder: Added in a later version, default to disabled for existing profiles
+        brushingReminder = try container.decodeIfPresent(BrushingReminder.self, forKey: .brushingReminder) ?? .default
     }
     
     // Helper to get UIImage from data
