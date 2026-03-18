@@ -146,6 +146,28 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
 
+                Section(header: Text("Reminders")) {
+                    Toggle("Morning Reminder", isOn: $viewModel.state.brushingReminder.morningEnabled)
+
+                    if viewModel.state.brushingReminder.morningEnabled {
+                        DatePicker(
+                            "Morning Time",
+                            selection: viewModel.morningTimeBinding,
+                            displayedComponents: .hourAndMinute
+                        )
+                    }
+
+                    Toggle("Evening Reminder", isOn: $viewModel.state.brushingReminder.eveningEnabled)
+
+                    if viewModel.state.brushingReminder.eveningEnabled {
+                        DatePicker(
+                            "Evening Time",
+                            selection: viewModel.eveningTimeBinding,
+                            displayedComponents: .hourAndMinute
+                        )
+                    }
+                }
+
                 if viewModel.state.isEditMode {
                     Section {
                         Button(role: .destructive, action: {

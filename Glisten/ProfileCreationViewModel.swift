@@ -4,6 +4,7 @@
 //
 
 import UIKit
+import SwiftUI
 
 @MainActor @Observable
 final class ProfileCreationViewModel: Identifiable {
@@ -112,5 +113,29 @@ final class ProfileCreationViewModel: Identifiable {
     func albumSelected(identifier: String, title: String) {
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
+    }
+
+    // MARK: - Reminder Time Bindings
+
+    var morningTimeBinding: Binding<Date> {
+        Binding(
+            get: { NotificationCalculations.timeOfDay(hour: self.state.brushingReminder.morningHour, minute: self.state.brushingReminder.morningMinute) },
+            set: { newDate in
+                let comps = NotificationCalculations.components(from: newDate)
+                self.state.brushingReminder.morningHour = comps.hour
+                self.state.brushingReminder.morningMinute = comps.minute
+            }
+        )
+    }
+
+    var eveningTimeBinding: Binding<Date> {
+        Binding(
+            get: { NotificationCalculations.timeOfDay(hour: self.state.brushingReminder.eveningHour, minute: self.state.brushingReminder.eveningMinute) },
+            set: { newDate in
+                let comps = NotificationCalculations.components(from: newDate)
+                self.state.brushingReminder.eveningHour = comps.hour
+                self.state.brushingReminder.eveningMinute = comps.minute
+            }
+        )
     }
 }
