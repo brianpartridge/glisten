@@ -1,0 +1,114 @@
+//
+//  NotificationScheduler.swift
+//  Glisten
+//
+
+import Foundation
+import UserNotifications
+
+@MainActor
+final class NotificationScheduler {
+    static let shared = NotificationScheduler()
+
+    private let center = UNUserNotificationCenter.current()
+
+    private init() {}
+
+    // MARK: - Permission
+
+    func requestPermissionIfNeeded() async -> Bool {
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        case .authorized, .provisional:
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Scheduling
+
+    /// Reschedules all notifications for all profiles.
+    /// Call after any profile save, delete, or brushing event.
+    func rescheduleAll(profiles: [Profile]) {
+        center.removeAllPendingNotificationRequests()
+
+        for profile in profiles {
+            scheduleReminders(for: profile)
+        }
+    }
+
+    /// Removes all notifications for a specific profile.
+    func removeNotifications(for profileId: UUID) {
+        let identifiers = [
+            Self.notificationIdentifier(profileId: profileId, period: "morning"),
+            Self.notificationIdentifier(profileId: profileId, period: "evening"),
+        ]
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    // MARK: - Private
+
+    private func scheduleReminders(for profile: Profile) {
+        let reminder = profile.brushingReminder
+
+        if reminder.morningEnabled {
+            scheduleRepeating(
+                profileId: profile.id,
+                profileName: profile.name,
+                period: "morning",
+                hour: reminder.morningHour,
+                minute: reminder.morningMinute,
+                events: profile.brushingEvents
+            )
+        }
+
+        if reminder.eveningEnabled {
+            scheduleRepeating(
+                profileId: profile.id,
+                profileName: profile.name,
+                period: "evening",
+                hour: reminder.eveningHour,
+                minute: reminder.eveningMinute,
+                events: profile.brushingEvents
+            )
+        }
+    }
+
+    private func scheduleRepeating(
+        profileId: UUID,
+        profileName: String,
+        period: String,
+        hour: Int,
+        minute: Int,
+        events: [BrushingEvent]
+    ) {
+        if NotificationCalculations.shouldSuppress(scheduledHour: hour, scheduledMinute: minute, events: events) {
+            return
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Time to brush!"
+        content.body = "\(profileName), it's time for your \(period) brushing."
+        content.sound = .default
+        content.userInfo = ["profileId": profileId.uuidString, "period": period]
+
+        var dateComponents = DateComponents()
+        dateComponents.hour = hour
+        dateComponents.minute = minute
+
+        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
+        let identifier = Self.notificationIdentifier(profileId: profileId, period: period)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+
+        center.add(request)
+    }
+
+    // MARK: - Identifiers
+
+    static func notificationIdentifier(profileId: UUID, period: String) -> String {
+        NotificationCalculations.notificationIdentifier(profileId: profileId, period: period)
+    }
+}
