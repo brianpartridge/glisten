@@ -61,6 +61,26 @@ struct ProfileManagerTests {
         #expect(manager.profiles.isEmpty)
     }
 
+    @Test func profileDecodesWithoutBrushingReminder() {
+        // Simulate JSON from before brushingReminder was added
+        let json = """
+        [{
+            "id": "00000000-0000-0000-0000-000000000001",
+            "name": "Legacy",
+            "birthday": 0,
+            "imageRevealStyle": "Fade",
+            "tintColor": "Blue",
+            "brushingEvents": []
+        }]
+        """
+        let defaults = makeDefaults()
+        defaults.set(json.data(using: .utf8), forKey: "brushing.profiles")
+
+        let manager = ProfileManager(userDefaults: defaults)
+        #expect(manager.profiles.count == 1)
+        #expect(manager.profiles.first?.brushingReminder == .default)
+    }
+
     @Test func crossInstancePersistence() {
         let defaults = makeDefaults()
         let manager1 = ProfileManager(userDefaults: defaults)
