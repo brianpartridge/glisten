@@ -5,6 +5,7 @@
 
 import Foundation
 import TipKit
+import UserNotifications
 
 @MainActor @Observable
 final class ProfileDetailViewModel {
@@ -63,8 +64,12 @@ final class ProfileDetailViewModel {
                 self?.refreshFromProfile()
             },
             onProfileDeleted: { [weak self] in
+                self?.state.showingEditProfile = false
+                self?.editProfileViewModel = nil
                 self?.state.profileWasDeleted = true
-                self?.onProfileDeleted?()
+                Task { @MainActor [weak self] in
+                    self?.onProfileDeleted?()
+                }
             }
         )
     }
@@ -171,4 +176,25 @@ final class ProfileDetailViewModel {
         }
         Mute.shared.check()
     }
+
+    #if targetEnvironment(simulator)
+    func scheduleTestNotification() {
+        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        Task {
+            let granted = await NotificationScheduler.shared.requestPermissionIfNeeded()
+            guard granted else { return }
+
+            let message = NotificationCalculations.randomMessage(for: "evening", profileName: profile.name)
+            let content = UNMutableNotificationContent()
+            content.title = message.title
+            content.body = message.body
+            content.sound = .default
+            content.userInfo = ["profileId": profileId.uuidString, "period": "test"]
+
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+            let request = UNNotificationRequest(identifier: "glisten.test.\(profileId.uuidString)", content: content, trigger: trigger)
+            try? await UNUserNotificationCenter.current().add(request)
+        }
+    }
+    #endif
 }

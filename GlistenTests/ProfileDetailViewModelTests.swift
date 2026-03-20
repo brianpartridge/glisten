@@ -135,7 +135,7 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.currentStreak == 0)
     }
 
-    @Test func onProfileDeletedCallbackInvoked() {
+    @Test func onProfileDeletedCallbackInvoked() async {
         let (manager, profile) = makeManagerWithProfile()
         var deleteCalled = false
         let vm = ProfileDetailViewModel(
@@ -148,6 +148,8 @@ struct ProfileDetailViewModelTests {
         vm.editButtonTapped()
         // Simulate the child VM's delete flow
         vm.editProfileViewModel?.deleteConfirmed()
+        // Yield to delay for an internal Task
+        await Task.yield()
         #expect(deleteCalled == true)
         #expect(vm.state.profileWasDeleted == true)
     }

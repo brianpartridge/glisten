@@ -19,7 +19,7 @@ struct ProfileListViewModelTests {
 
     @Test func addProfileButtonTappedCreatesChildVM() {
         let manager = ProfileManager(userDefaults: makeDefaults())
-        let vm = ProfileListViewModel(profileManager: manager)
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
 
         #expect(vm.profileCreationViewModel == nil)
         #expect(vm.state.showingCreateProfile == false)
@@ -30,20 +30,20 @@ struct ProfileListViewModelTests {
         #expect(vm.state.showingCreateProfile == true)
     }
 
-    @Test func profileSelectedUpdatesState() {
+    @Test func profileSelectedUpdatesNavigationStore() {
         let manager = ProfileManager(userDefaults: makeDefaults())
-        let vm = ProfileListViewModel(profileManager: manager)
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
         let profile = Profile(name: "Emma")
 
         vm.profileSelected(profile)
 
-        #expect(vm.state.selectedProfile?.id == profile.id)
-        #expect(vm.state.shouldNavigateToDetail == true)
+        #expect(vm.navigationStore.selectedProfileId == profile.id)
+        #expect(vm.navigationStore.shouldNavigateToDetail == true)
     }
 
     @Test func profilesRefreshAfterCreation() {
         let manager = ProfileManager(userDefaults: makeDefaults())
-        let vm = ProfileListViewModel(profileManager: manager)
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
 
         #expect(vm.profiles.isEmpty)
 
@@ -60,7 +60,7 @@ struct ProfileListViewModelTests {
         let profile = Profile(name: "ToDelete")
         manager.addProfile(profile)
 
-        let vm = ProfileListViewModel(profileManager: manager)
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
         #expect(vm.profiles.count == 1)
 
         manager.deleteProfile(profile)
@@ -74,7 +74,7 @@ struct ProfileListViewModelTests {
         let profile = Profile(name: "Emma")
         manager.addProfile(profile)
 
-        let vm = ProfileListViewModel(profileManager: manager)
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
 
         #expect(detailVM.state.profileName == "Emma")

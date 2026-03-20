@@ -66,6 +66,11 @@ struct ProfileDetailView: View {
                 streakMilestoneOverlay(message: message)
             }
         }
+        #if targetEnvironment(simulator)
+        .onTapGesture(count: 3) {
+            viewModel.scheduleTestNotification()
+        }
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .tint(tintColor)

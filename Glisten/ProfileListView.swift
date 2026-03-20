@@ -9,8 +9,6 @@ import SwiftUI
 
 struct ProfileListView: View {
     struct ViewState: Equatable, Sendable {
-        var selectedProfile: Profile?
-        var shouldNavigateToDetail: Bool = false
         var showingCreateProfile: Bool = false
         var showingTransfer: Bool = false
         var showingParentalGate: Bool = false
@@ -29,19 +27,26 @@ struct ProfileListView: View {
 
                 NavigationLink(
                     destination: Group {
-                        if let selected = viewModel.state.selectedProfile {
-                            ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: selected.id))
+                        if let profileId = viewModel.navigationStore.selectedProfileId {
+                            ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: profileId))
                         }
                     },
-                    isActive: $viewModel.state.shouldNavigateToDetail
+                    isActive: Binding(
+                        get: { viewModel.navigationStore.shouldNavigateToDetail },
+                        set: { newValue in
+                            viewModel.navigationStore.shouldNavigateToDetail = newValue
+                        }
+                    )
                 ) {
                     EmptyView()
                 }
                 .hidden()
             }
+            #if targetEnvironment(simulator)
             .onTapGesture(count: 3) {
                 viewModel.transferButtonTapped()
             }
+            #endif
             .navigationTitle("Brushers")
             .sheet(isPresented: $viewModel.state.showingCreateProfile) {
                 if let creationVM = viewModel.profileCreationViewModel {
@@ -58,10 +63,13 @@ struct ProfileListView: View {
                     viewModel.addProfileButtonTapped()
                 }
             }
-            .onChange(of: viewModel.state.shouldNavigateToDetail) { _, newValue in
+            .onChange(of: viewModel.navigationStore.shouldNavigateToDetail) { _, newValue in
                 if !newValue {
                     viewModel.refreshProfiles()
                 }
+            }
+            .onAppear {
+                viewModel.checkOnboardingCreate()
             }
         }
     }
@@ -175,5 +183,5 @@ struct ProfileRowView: View {
 }
 
 #Preview {
-    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager()))
+    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager(), navigationStore: NavigationStore()))
 }

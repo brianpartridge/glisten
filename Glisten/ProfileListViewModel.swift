@@ -13,28 +13,13 @@ final class ProfileListViewModel {
     var profiles: [Profile] = []
 
     let profileManager: ProfileManager
-    private nonisolated(unsafe) var onboardingObserver: NSObjectProtocol?
+    let navigationStore: NavigationStore
 
-    init(profileManager: ProfileManager) {
+    init(profileManager: ProfileManager, navigationStore: NavigationStore) {
         self.profileManager = profileManager
+        self.navigationStore = navigationStore
         refreshProfiles()
         autoSelectSingleProfile()
-
-        onboardingObserver = NotificationCenter.default.addObserver(
-            forName: .onboardingCompleted,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.addProfileButtonTapped()
-            }
-        }
-    }
-
-    deinit {
-        if let observer = onboardingObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
     }
 
     // MARK: - Actions
@@ -53,8 +38,8 @@ final class ProfileListViewModel {
     }
 
     func profileSelected(_ profile: Profile) {
-        state.selectedProfile = profile
-        state.shouldNavigateToDetail = true
+        navigationStore.selectedProfileId = profile.id
+        navigationStore.shouldNavigateToDetail = true
     }
 
     func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
@@ -63,7 +48,7 @@ final class ProfileListViewModel {
             profileId: profileId,
             photoService: PhotoService(),
             onProfileDeleted: { [weak self] in
-                self?.state.shouldNavigateToDetail = false
+                self?.navigationStore.clearNavigation()
             }
         )
     }
@@ -82,11 +67,24 @@ final class ProfileListViewModel {
         profiles = profileManager.profiles
     }
 
+    func navigateToProfile(id: UUID) {
+        refreshProfiles()
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        profileSelected(profile)
+    }
+
+    func checkOnboardingCreate() {
+        if navigationStore.shouldShowOnboardingCreate {
+            navigationStore.shouldShowOnboardingCreate = false
+            addProfileButtonTapped()
+        }
+    }
+
     // MARK: - Private
 
     private func dismissTransferSheet() {
-        state.showingTransfer = false
-        profileTransferViewModel = nil
+        state.showingCreateProfile = false
+        profileCreationViewModel = nil
         refreshProfiles()
     }
 
@@ -98,14 +96,12 @@ final class ProfileListViewModel {
 
     private func autoSelectSingleProfile() {
         if profiles.count == 1, let profile = profiles.first {
-            state.selectedProfile = profile
-            state.shouldNavigateToDetail = true
+            profileSelected(profile)
         }
     }
 
     private func profileCreated(_ profile: Profile) {
         refreshProfiles()
-        state.selectedProfile = profile
-        state.shouldNavigateToDetail = true
+        profileSelected(profile)
     }
 }
