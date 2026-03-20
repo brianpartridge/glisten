@@ -16,17 +16,11 @@ enum ProfileColor: String, Codable, CaseIterable, Identifiable {
     case orange = "Orange"
     case yellow = "Yellow"
     case green = "Green"
-    case teal = "Teal"
     case indigo = "Indigo"
     case mint = "Mint"
     case cyan = "Cyan"
-    case brown = "Brown"
     
     var id: String { rawValue }
-
-    /// Colors available for selection in the profile picker.
-    /// Brown and teal are excluded but remain decodable for backward compatibility.
-    static let pickerCases: [ProfileColor] = allCases.filter { $0 != .brown && $0 != .teal }
     
     /// Returns the SwiftUI Color for this profile color
     var color: Color {
@@ -45,16 +39,12 @@ enum ProfileColor: String, Codable, CaseIterable, Identifiable {
             return Color.yellow
         case .green:
             return Color.green
-        case .teal:
-            return Color.teal
         case .indigo:
             return Color.indigo
         case .mint:
             return Color.mint
         case .cyan:
             return Color.cyan
-        case .brown:
-            return Color.brown
         }
     }
     
@@ -76,16 +66,12 @@ enum ProfileColor: String, Codable, CaseIterable, Identifiable {
             return Color(red: 1.0, green: 0.8, blue: 0.0)
         case .green:
             return Color(red: 0.2, green: 0.78, blue: 0.35)
-        case .teal:
-            return Color(red: 0.19, green: 0.69, blue: 0.67)
         case .indigo:
             return Color(red: 0.35, green: 0.34, blue: 0.84)
         case .mint:
             return Color(red: 0.0, green: 0.78, blue: 0.75)
         case .cyan:
             return Color(red: 0.2, green: 0.68, blue: 0.9)
-        case .brown:
-            return Color(red: 0.64, green: 0.52, blue: 0.4)
         }
     }
     
@@ -106,16 +92,12 @@ enum ProfileColor: String, Codable, CaseIterable, Identifiable {
             return "💛"
         case .green:
             return "💚"
-        case .teal:
-            return "🩵"
         case .indigo:
             return "💙"
         case .mint:
             return "🩵"
         case .cyan:
             return "💙"
-        case .brown:
-            return "🤎"
         }
     }
 }

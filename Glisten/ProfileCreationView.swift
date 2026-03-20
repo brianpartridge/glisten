@@ -126,7 +126,7 @@ struct ProfileCreationView: View {
                     LazyVGrid(columns: [
                         GridItem(.adaptive(minimum: 60))
                     ], spacing: 16) {
-                        ForEach(ProfileColor.pickerCases) { color in
+                        ForEach(ProfileColor.allCases) { color in
                             Button(action: {
                                 viewModel.state.tintColor = color
                             }) {
