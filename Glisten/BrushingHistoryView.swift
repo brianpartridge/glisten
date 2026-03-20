@@ -14,8 +14,7 @@ struct BrushingHistoryView: View {
         var longestStreak: Int = 0
         var hasEvents: Bool = false
         var shouldLoadThumbnails: Bool = false
-        var selectedPhotoIdentifier: String?
-        var showingFullscreenPhoto: Bool = false
+        var fullscreenPhotoIdentifier: String?
     }
 
     @State var viewModel: BrushingHistoryViewModel
@@ -129,7 +128,7 @@ struct BrushingHistoryView: View {
             }
         }
         .fullScreenCover(item: Binding(
-            get: { viewModel.state.showingFullscreenPhoto && viewModel.state.selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: viewModel.state.selectedPhotoIdentifier!) : nil },
+            get: { viewModel.state.fullscreenPhotoIdentifier.map { PhotoIdentifierWrapper(id: $0) } },
             set: { newValue in
                 if newValue == nil {
                     viewModel.fullscreenPhotoDismissed()

@@ -37,7 +37,7 @@ struct ProfileTransferViewModelTests {
         vm.exportButtonTapped()
 
         #expect(vm.exportDocument != nil)
-        #expect(vm.state.showingFileExporter == true)
+        #expect(vm.state.activeDialog == .fileExporter)
         #expect(vm.state.isError == false)
     }
 
@@ -47,7 +47,7 @@ struct ProfileTransferViewModelTests {
         vm.exportButtonTapped()
 
         #expect(vm.exportDocument != nil)
-        #expect(vm.state.showingFileExporter == true)
+        #expect(vm.state.activeDialog == .fileExporter)
         // Should be valid JSON for an empty array
         if let data = vm.exportDocument?.data {
             let decoded = try? JSONDecoder().decode([Profile].self, from: data)
@@ -63,7 +63,7 @@ struct ProfileTransferViewModelTests {
 
         vm.importButtonTapped()
 
-        #expect(vm.state.showingFileImporter == true)
+        #expect(vm.state.activeDialog == .fileImporter)
     }
 
     @Test func fileImportedWithValidJSONShowsConfirmation() throws {
@@ -78,7 +78,7 @@ struct ProfileTransferViewModelTests {
 
         vm.fileImported(result: .success(tempURL))
 
-        #expect(vm.state.showingImportConfirmation == true)
+        #expect(vm.state.activeDialog == .importConfirmation)
         #expect(vm.state.importProfileCount == 3)
         #expect(vm.pendingImportData != nil)
     }
@@ -93,7 +93,7 @@ struct ProfileTransferViewModelTests {
 
         #expect(vm.state.isError == true)
         #expect(vm.state.resultMessage != nil)
-        #expect(vm.state.showingImportConfirmation == false)
+        #expect(vm.state.activeDialog == nil)
     }
 
     @Test func fileImportedWithErrorShowsError() {

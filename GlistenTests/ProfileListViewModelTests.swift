@@ -22,12 +22,12 @@ struct ProfileListViewModelTests {
         let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
 
         #expect(vm.profileCreationViewModel == nil)
-        #expect(vm.state.showingCreateProfile == false)
+        #expect(vm.state.activeSheet == nil)
 
         vm.addProfileButtonTapped()
 
         #expect(vm.profileCreationViewModel != nil)
-        #expect(vm.state.showingCreateProfile == true)
+        #expect(vm.state.activeSheet == .createProfile)
     }
 
     @Test func profileSelectedUpdatesNavigationStore() {

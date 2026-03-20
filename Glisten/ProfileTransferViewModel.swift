@@ -38,7 +38,7 @@ final class ProfileTransferViewModel {
             exportDocument = GlistenBackupDocument(data: data)
             let dateSuffix = Self.filenameDateFormatter.string(from: currentDate())
             exportFilename = "GlistenProfiles-\(dateSuffix).json"
-            state.showingFileExporter = true
+            state.activeDialog = .fileExporter
         } catch {
             state.resultMessage = "Export failed: \(error.localizedDescription)"
             state.isError = true
@@ -46,7 +46,7 @@ final class ProfileTransferViewModel {
     }
 
     func importButtonTapped() {
-        state.showingFileImporter = true
+        state.activeDialog = .fileImporter
     }
 
     func fileImported(result: Result<URL, Error>) {
@@ -61,7 +61,7 @@ final class ProfileTransferViewModel {
                 let profiles = try JSONDecoder().decode([Profile].self, from: data)
                 pendingImportData = data
                 state.importProfileCount = profiles.count
-                state.showingImportConfirmation = true
+                state.activeDialog = .importConfirmation
             } catch {
                 state.resultMessage = "Import failed: \(error.localizedDescription)"
                 state.isError = true

@@ -33,9 +33,13 @@ struct GlistenBackupDocument: FileDocument {
 
 struct ProfileTransferView: View {
     struct ViewState: Equatable, Sendable {
-        var showingFileExporter = false
-        var showingFileImporter = false
-        var showingImportConfirmation = false
+        enum ActiveDialog: Equatable, Sendable {
+            case fileExporter
+            case fileImporter
+            case importConfirmation
+        }
+
+        var activeDialog: ActiveDialog?
         var resultMessage: String?
         var isError = false
         var profileCount = 0
@@ -96,7 +100,10 @@ struct ProfileTransferView: View {
                 }
             }
             .fileExporter(
-                isPresented: $viewModel.state.showingFileExporter,
+                isPresented: Binding(
+                    get: { viewModel.state.activeDialog == .fileExporter },
+                    set: { if !$0 { viewModel.state.activeDialog = nil } }
+                ),
                 document: viewModel.exportDocument,
                 contentType: .json,
                 defaultFilename: viewModel.exportFilename
@@ -104,14 +111,20 @@ struct ProfileTransferView: View {
                 viewModel.fileExported(result: result)
             }
             .fileImporter(
-                isPresented: $viewModel.state.showingFileImporter,
+                isPresented: Binding(
+                    get: { viewModel.state.activeDialog == .fileImporter },
+                    set: { if !$0 { viewModel.state.activeDialog = nil } }
+                ),
                 allowedContentTypes: [.json]
             ) { result in
                 viewModel.fileImported(result: result)
             }
             .alert(
                 "Replace All Profiles?",
-                isPresented: $viewModel.state.showingImportConfirmation
+                isPresented: Binding(
+                    get: { viewModel.state.activeDialog == .importConfirmation },
+                    set: { if !$0 { viewModel.state.activeDialog = nil } }
+                )
             ) {
                 Button("Cancel", role: .cancel) { }
                 Button("Replace", role: .destructive) {

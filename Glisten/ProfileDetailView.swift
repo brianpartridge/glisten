@@ -20,12 +20,17 @@ struct ProfileDetailView: View {
         var hasShownBirthdayConfetti: Bool = false
         var shouldLoadThumbnails: Bool = false
         var navigateToBrushingActivity: Bool = false
-        var showingEditProfile: Bool = false
-        var selectedPhotoIdentifier: String?
-        var showingFullscreenPhoto: Bool = false
+        enum ActiveSheet: Equatable, Sendable, Identifiable {
+            case parentalGate
+            case editProfile
+
+            var id: Self { self }
+        }
+
+        var activeSheet: ActiveSheet?
+        var fullscreenPhotoIdentifier: String?
         var profileWasDeleted: Bool = false
         var hasMoreBrushingEvents: Bool = false
-        var showingParentalGate: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
         var streakMilestoneMessage: String?
@@ -84,24 +89,29 @@ struct ProfileDetailView: View {
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
-                    viewModel.state.showingParentalGate = true
+                    viewModel.state.activeSheet = .parentalGate
                 } label: {
                     Image(systemName: "pencil")
                 }
             }
         }
-        .sheet(isPresented: $viewModel.state.showingEditProfile) {
-            if let editVM = viewModel.editProfileViewModel {
-                ProfileCreationView(viewModel: editVM)
-            }
-        }
-        .sheet(isPresented: $viewModel.state.showingParentalGate) {
-            ParentalGateView(tintColor: tintColor) {
-                viewModel.editButtonTapped()
+        .sheet(item: Binding(
+            get: { viewModel.state.activeSheet },
+            set: { viewModel.state.activeSheet = $0 }
+        )) { sheet in
+            switch sheet {
+            case .parentalGate:
+                ParentalGateView(tintColor: tintColor) {
+                    viewModel.editButtonTapped()
+                }
+            case .editProfile:
+                if let editVM = viewModel.editProfileViewModel {
+                    ProfileCreationView(viewModel: editVM)
+                }
             }
         }
         .fullScreenCover(item: Binding(
-            get: { viewModel.state.showingFullscreenPhoto && viewModel.state.selectedPhotoIdentifier != nil ? PhotoIdentifierWrapper(id: viewModel.state.selectedPhotoIdentifier!) : nil },
+            get: { viewModel.state.fullscreenPhotoIdentifier.map { PhotoIdentifierWrapper(id: $0) } },
             set: { newValue in
                 if newValue == nil {
                     viewModel.fullscreenPhotoDismissed()

@@ -25,7 +25,7 @@ final class ProfileListViewModel {
     // MARK: - Actions
 
     func addProfileButtonTapped() {
-        state.showingCreateProfile = true
+        state.activeSheet = .createProfile
         profileCreationViewModel = ProfileCreationViewModel(
             profileManager: profileManager,
             dismiss: { [weak self] in
@@ -60,7 +60,7 @@ final class ProfileListViewModel {
                 self?.dismissTransferSheet()
             }
         )
-        state.showingTransfer = true
+        state.activeSheet = .transfer
     }
 
     func refreshProfiles() {
@@ -83,13 +83,13 @@ final class ProfileListViewModel {
     // MARK: - Private
 
     private func dismissTransferSheet() {
-        state.showingCreateProfile = false
-        profileCreationViewModel = nil
+        state.activeSheet = nil
+        profileTransferViewModel = nil
         refreshProfiles()
     }
 
     private func dismissCreationSheet() {
-        state.showingCreateProfile = false
+        state.activeSheet = nil
         profileCreationViewModel = nil
         refreshProfiles()
     }

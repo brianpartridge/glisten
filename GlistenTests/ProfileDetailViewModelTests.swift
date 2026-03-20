@@ -48,7 +48,7 @@ struct ProfileDetailViewModelTests {
         #expect(vm.editProfileViewModel == nil)
         vm.editButtonTapped()
         #expect(vm.editProfileViewModel != nil)
-        #expect(vm.state.showingEditProfile == true)
+        #expect(vm.state.activeSheet == .editProfile)
     }
 
     @Test func brushingCompletedRefreshesState() {
@@ -93,12 +93,10 @@ struct ProfileDetailViewModelTests {
         )
 
         vm.photoTapped(identifier: "photo-123")
-        #expect(vm.state.selectedPhotoIdentifier == "photo-123")
-        #expect(vm.state.showingFullscreenPhoto == true)
+        #expect(vm.state.fullscreenPhotoIdentifier == "photo-123")
 
         vm.fullscreenPhotoDismissed()
-        #expect(vm.state.selectedPhotoIdentifier == nil)
-        #expect(vm.state.showingFullscreenPhoto == false)
+        #expect(vm.state.fullscreenPhotoIdentifier == nil)
     }
 
     @Test func streakStateWithCompletedDays() {

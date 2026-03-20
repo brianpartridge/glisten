@@ -52,19 +52,19 @@ final class ProfileDetailViewModel {
 
     func editButtonTapped() {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
-        state.showingEditProfile = true
+        state.activeSheet = .editProfile
         editProfileViewModel = ProfileCreationViewModel(
             profileManager: profileManager,
             existingProfile: profile,
             dismiss: { [weak self] in
-                self?.state.showingEditProfile = false
+                self?.state.activeSheet = nil
                 self?.editProfileViewModel = nil
             },
             onProfileCreated: { [weak self] updatedProfile in
                 self?.refreshFromProfile()
             },
             onProfileDeleted: { [weak self] in
-                self?.state.showingEditProfile = false
+                self?.state.activeSheet = nil
                 self?.editProfileViewModel = nil
                 self?.state.profileWasDeleted = true
                 Task { @MainActor [weak self] in
@@ -81,13 +81,11 @@ final class ProfileDetailViewModel {
     }
 
     func photoTapped(identifier: String) {
-        state.selectedPhotoIdentifier = identifier
-        state.showingFullscreenPhoto = true
+        state.fullscreenPhotoIdentifier = identifier
     }
 
     func fullscreenPhotoDismissed() {
-        state.showingFullscreenPhoto = false
-        state.selectedPhotoIdentifier = nil
+        state.fullscreenPhotoIdentifier = nil
     }
 
     func birthdayConfettiShown() {

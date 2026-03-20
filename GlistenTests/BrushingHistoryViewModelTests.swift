@@ -51,8 +51,7 @@ struct BrushingHistoryViewModelTests {
         let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
 
         vm.photoTapped(identifier: "photo-123")
-        #expect(vm.state.selectedPhotoIdentifier == "photo-123")
-        #expect(vm.state.showingFullscreenPhoto == true)
+        #expect(vm.state.fullscreenPhotoIdentifier == "photo-123")
     }
 
     @Test func longestStreakComputedFromEvents() {
@@ -87,7 +86,6 @@ struct BrushingHistoryViewModelTests {
 
         vm.photoTapped(identifier: "photo-123")
         vm.fullscreenPhotoDismissed()
-        #expect(vm.state.selectedPhotoIdentifier == nil)
-        #expect(vm.state.showingFullscreenPhoto == false)
+        #expect(vm.state.fullscreenPhotoIdentifier == nil)
     }
 }

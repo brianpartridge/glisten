@@ -10,6 +10,14 @@ import PhotosUI
 
 struct ProfileCreationView: View {
     struct ViewState: Equatable, Sendable {
+        enum ActiveSheet: Equatable, Sendable, Identifiable {
+            case imagePicker
+            case albumPicker
+            case colorPicker
+
+            var id: Self { self }
+        }
+
         var name: String = ""
         var birthdayMonth: Int = 1
         var birthdayDay: Int = 1
@@ -19,9 +27,7 @@ struct ProfileCreationView: View {
         var imageRevealStyle: ImageRevealStyle = .bubbles
         var tintColor: ProfileColor = .blue
         var isEditMode: Bool = false
-        var showingImagePicker: Bool = false
-        var showingAlbumPicker: Bool = false
-        var showingColorPicker: Bool = false
+        var activeSheet: ActiveSheet?
         var showingDeleteConfirmation: Bool = false
         var brushingReminder: BrushingReminder = .default
     }
@@ -80,7 +86,7 @@ struct ProfileCreationView: View {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 12) {
                             Button {
-                                viewModel.state.showingImagePicker = true
+                                viewModel.state.activeSheet = .imagePicker
                             } label: {
                                 HStack {
                                     Text(viewModel.avatarImage == nil ? "Select Photo" : "Change Photo")
@@ -92,7 +98,7 @@ struct ProfileCreationView: View {
                             .buttonStyle(.plain)
 
                             Button {
-                                viewModel.state.showingColorPicker = true
+                                viewModel.state.activeSheet = .colorPicker
                             } label: {
                                 HStack {
                                     Text("Change Color")
@@ -114,7 +120,7 @@ struct ProfileCreationView: View {
                             .foregroundColor(.secondary)
 
                         Button(action: {
-                            viewModel.state.showingAlbumPicker = true
+                            viewModel.state.activeSheet = .albumPicker
                         }) {
                             HStack {
                                 if let albumTitle = viewModel.state.selectedAlbumTitle {
@@ -214,20 +220,24 @@ struct ProfileCreationView: View {
                     .disabled(!viewModel.canSave)
                 }
             }
-            .sheet(isPresented: $viewModel.state.showingImagePicker) {
-                ImagePicker(selectedImage: Binding(
-                    get: { viewModel.avatarImage },
-                    set: { viewModel.imageSelected($0) }
-                ))
-            }
-            .sheet(isPresented: $viewModel.state.showingAlbumPicker) {
-                AlbumPickerView { identifier, title in
-                    viewModel.albumSelected(identifier: identifier, title: title)
-                }
-            }
-            .sheet(isPresented: $viewModel.state.showingColorPicker) {
-                NavigationStack {
-                    ColorPickerView(selectedColor: $viewModel.state.tintColor)
+            .sheet(item: Binding(
+                get: { viewModel.state.activeSheet },
+                set: { viewModel.state.activeSheet = $0 }
+            )) { sheet in
+                switch sheet {
+                case .imagePicker:
+                    ImagePicker(selectedImage: Binding(
+                        get: { viewModel.avatarImage },
+                        set: { viewModel.imageSelected($0) }
+                    ))
+                case .albumPicker:
+                    AlbumPickerView { identifier, title in
+                        viewModel.albumSelected(identifier: identifier, title: title)
+                    }
+                case .colorPicker:
+                    NavigationStack {
+                        ColorPickerView(selectedColor: $viewModel.state.tintColor)
+                    }
                 }
             }
             .alert("Delete Profile", isPresented: $viewModel.state.showingDeleteConfirmation) {

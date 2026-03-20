@@ -30,12 +30,10 @@ final class BrushingHistoryViewModel {
     }
 
     func photoTapped(identifier: String) {
-        state.selectedPhotoIdentifier = identifier
-        state.showingFullscreenPhoto = true
+        state.fullscreenPhotoIdentifier = identifier
     }
 
     func fullscreenPhotoDismissed() {
-        state.showingFullscreenPhoto = false
-        state.selectedPhotoIdentifier = nil
+        state.fullscreenPhotoIdentifier = nil
     }
 }

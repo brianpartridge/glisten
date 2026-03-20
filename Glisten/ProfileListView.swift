@@ -9,9 +9,15 @@ import SwiftUI
 
 struct ProfileListView: View {
     struct ViewState: Equatable, Sendable {
-        var showingCreateProfile: Bool = false
-        var showingTransfer: Bool = false
-        var showingParentalGate: Bool = false
+        enum ActiveSheet: Equatable, Sendable, Identifiable {
+            case parentalGate
+            case createProfile
+            case transfer
+
+            var id: Self { self }
+        }
+
+        var activeSheet: ActiveSheet?
     }
 
     @State var viewModel: ProfileListViewModel
@@ -48,19 +54,23 @@ struct ProfileListView: View {
             }
             #endif
             .navigationTitle("Brushers")
-            .sheet(isPresented: $viewModel.state.showingCreateProfile) {
-                if let creationVM = viewModel.profileCreationViewModel {
-                    ProfileCreationView(viewModel: creationVM)
-                }
-            }
-            .sheet(isPresented: $viewModel.state.showingTransfer) {
-                if let transferVM = viewModel.profileTransferViewModel {
-                    ProfileTransferView(viewModel: transferVM)
-                }
-            }
-            .sheet(isPresented: $viewModel.state.showingParentalGate) {
-                ParentalGateView {
-                    viewModel.addProfileButtonTapped()
+            .sheet(item: Binding(
+                get: { viewModel.state.activeSheet },
+                set: { viewModel.state.activeSheet = $0 }
+            )) { sheet in
+                switch sheet {
+                case .parentalGate:
+                    ParentalGateView {
+                        viewModel.addProfileButtonTapped()
+                    }
+                case .createProfile:
+                    if let creationVM = viewModel.profileCreationViewModel {
+                        ProfileCreationView(viewModel: creationVM)
+                    }
+                case .transfer:
+                    if let transferVM = viewModel.profileTransferViewModel {
+                        ProfileTransferView(viewModel: transferVM)
+                    }
                 }
             }
             .onChange(of: viewModel.navigationStore.shouldNavigateToDetail) { _, newValue in
@@ -91,7 +101,7 @@ struct ProfileListView: View {
                 .padding(.horizontal, 32)
 
             Button(action: {
-                viewModel.state.showingParentalGate = true
+                viewModel.state.activeSheet = .parentalGate
             }) {
                 Label("Create First Profile", systemImage: "plus.circle.fill")
                     .font(.headline)
@@ -117,7 +127,7 @@ struct ProfileListView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
-                    viewModel.state.showingParentalGate = true
+                    viewModel.state.activeSheet = .parentalGate
                 }) {
                     Image(systemName: "plus")
                 }
