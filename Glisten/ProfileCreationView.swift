@@ -39,19 +39,19 @@ struct ProfileCreationView: View {
                     )
                 }
 
-                Section(header: Text("Avatar"), footer: Text("Choose a photo the brusher will recognize as theirs.")) {
-                    VStack(spacing: 16) {
+                Section(header: Text("Avatar")) {
+                    HStack(spacing: 16) {
                         if let avatarImage = viewModel.avatarImage {
                             Image(uiImage: avatarImage)
                                 .resizable()
                                 .scaledToFill()
-                                .frame(width: 120, height: 120)
+                                .frame(width: 72, height: 72)
                                 .clipShape(Circle())
                         } else {
                             Image(systemName: "person.circle.fill")
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: 120, height: 120)
+                                .frame(width: 72, height: 72)
                                 .foregroundColor(.blue)
                         }
 
@@ -64,29 +64,29 @@ struct ProfileCreationView: View {
                             )
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 4)
                 }
 
-                Section(header: Text("Photo Album"), footer: Text("Tip: In the Photos app, create an album with 10\u{2013}20 of the brusher's favorite photos. Glisten picks a new one each brush!")) {
-                    VStack(alignment: .leading, spacing: 8) {
+                Section(header: Text("Photo Album")) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Choose photos that will be revealed during brushing. The brusher will uncover a new photo each session!")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+
                         if let albumTitle = viewModel.state.selectedAlbumTitle {
                             HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Selected Album")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text(albumTitle)
-                                        .font(.body)
-                                }
-                                Spacer()
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundColor(.green)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(albumTitle)
+                                        .font(.body)
+                                        .fontWeight(.medium)
+                                    Text("Album selected")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
                             }
-                        } else {
-                            Text("Select a photo album to use for brushing photos")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
                         }
 
                         Button(action: {
@@ -96,6 +96,18 @@ struct ProfileCreationView: View {
                                 viewModel.state.selectedAlbumTitle == nil ? "Select Album" : "Change Album",
                                 systemImage: "photo.on.rectangle.angled"
                             )
+                        }
+
+                        if viewModel.state.selectedAlbumIdentifier == nil {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("How to set up an album:")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                                Text("Open Photos \u{2192} Albums tab \u{2192} + \u{2192} New Album \u{2192} Add 10\u{2013}20 of the brusher's favorite photos")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.top, 4)
                         }
                     }
                     .padding(.vertical, 4)
