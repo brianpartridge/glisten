@@ -56,54 +56,46 @@ struct ProfileCreationView: View {
                 }
 
                 Section(header: Text("Avatar")) {
-                    Button(action: {
-                        viewModel.state.showingImagePicker = true
-                    }) {
-                        HStack(spacing: 16) {
-                            ZStack {
-                                if let avatarImage = viewModel.avatarImage {
-                                    Image(uiImage: avatarImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 72, height: 72)
-                                        .clipShape(Circle())
-                                } else {
-                                    Image(systemName: "person.circle.fill")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 72, height: 72)
-                                        .foregroundColor(viewModel.state.tintColor.displayColor)
-                                }
-
-                                Circle()
-                                    .stroke(viewModel.state.tintColor.displayColor, lineWidth: 3)
-                                    .frame(width: 78, height: 78)
+                    HStack(spacing: 16) {
+                        ZStack {
+                            if let avatarImage = viewModel.avatarImage {
+                                Image(uiImage: avatarImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.circle.fill")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 72, height: 72)
+                                    .foregroundColor(viewModel.state.tintColor.displayColor)
                             }
 
-                            Spacer()
-
-                            Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
-                                .foregroundStyle(.secondary)
-
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 4)
-
-                    NavigationLink {
-                        ColorPickerView(selectedColor: $viewModel.state.tintColor)
-                    } label: {
-                        HStack {
-                            Text("Color")
-                            Spacer()
                             Circle()
-                                .fill(viewModel.state.tintColor.displayColor)
-                                .frame(width: 22, height: 22)
+                                .stroke(viewModel.state.tintColor.displayColor, lineWidth: 3)
+                                .frame(width: 78, height: 78)
+                        }
+
+                        VStack(spacing: 12) {
+                            Button {
+                                viewModel.state.showingImagePicker = true
+                            } label: {
+                                Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+
+                            NavigationLink {
+                                ColorPickerView(selectedColor: $viewModel.state.tintColor)
+                            } label: {
+                                Text("Change Color")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
 
                 Section(header: Text("Photo Album")) {
