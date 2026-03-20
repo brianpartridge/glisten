@@ -23,6 +23,10 @@ enum ProfileColor: String, Codable, CaseIterable, Identifiable {
     case brown = "Brown"
     
     var id: String { rawValue }
+
+    /// Colors available for selection in the profile picker.
+    /// Brown and teal are excluded but remain decodable for backward compatibility.
+    static let pickerCases: [ProfileColor] = allCases.filter { $0 != .brown && $0 != .teal }
     
     /// Returns the SwiftUI Color for this profile color
     var color: Color {
