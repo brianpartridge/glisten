@@ -80,7 +80,7 @@ struct ProfileDetailView: View {
             }
         }
         .sheet(isPresented: $viewModel.state.showingParentalGate) {
-            ParentalGateView {
+            ParentalGateView(tintColor: tintColor) {
                 viewModel.editButtonTapped()
             }
         }

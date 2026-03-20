@@ -84,11 +84,10 @@ struct ProfileCreationView: View {
                             } label: {
                                 HStack {
                                     Text(viewModel.avatarImage == nil ? "Select Photo" : "Change Photo")
-                                        .foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
-                                        .foregroundStyle(.tertiary)
                                 }
+                                .foregroundStyle(viewModel.state.tintColor.color)
                             }
                             .buttonStyle(.plain)
 
@@ -97,11 +96,10 @@ struct ProfileCreationView: View {
                             } label: {
                                 HStack {
                                     Text("Change Color")
-                                        .foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
-                                        .foregroundStyle(.tertiary)
                                 }
+                                .foregroundStyle(viewModel.state.tintColor.color)
                             }
                             .buttonStyle(.plain)
                         }
@@ -131,10 +129,10 @@ struct ProfileCreationView: View {
                                 }
                                 Spacer()
                                 Text(viewModel.state.selectedAlbumTitle == nil ? "" : "Change")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(viewModel.state.tintColor.color)
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(viewModel.state.tintColor.color)
                             }
                         }
                         .buttonStyle(.plain)

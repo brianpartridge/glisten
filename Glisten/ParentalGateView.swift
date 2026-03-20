@@ -6,6 +6,7 @@
 import SwiftUI
 
 struct ParentalGateView: View {
+    var tintColor: Color = .blue
     let onSuccess: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -83,7 +84,7 @@ struct ParentalGateView: View {
                         .foregroundStyle(.white)
                         .frame(width: 160)
                         .padding(.vertical, 12)
-                        .background(answer.isEmpty ? Color.gray : Color.blue, in: RoundedRectangle(cornerRadius: 10))
+                        .background(answer.isEmpty ? Color.gray : tintColor, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .disabled(answer.isEmpty)
 
