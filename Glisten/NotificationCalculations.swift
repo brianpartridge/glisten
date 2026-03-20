@@ -50,4 +50,36 @@ enum NotificationCalculations {
         let comps = calendar.dateComponents([.hour, .minute], from: date)
         return (hour: comps.hour ?? 0, minute: comps.minute ?? 0)
     }
+
+    // MARK: - Notification Messages
+
+    struct NotificationMessage {
+        let title: String
+        let body: String
+    }
+
+    static let morningMessages: [NotificationMessage] = [
+        NotificationMessage(title: "Rise and shine!", body: "{name}, time to brush those teeth!"),
+        NotificationMessage(title: "Good morning!", body: "{name}, your toothbrush is waiting!"),
+        NotificationMessage(title: "Start the day sparkling!", body: "{name}, time to brush!"),
+        NotificationMessage(title: "Morning, superstar!", body: "{name}, let's brush!"),
+        NotificationMessage(title: "Wake up those teeth!", body: "{name}, time to brush!"),
+    ]
+
+    static let eveningMessages: [NotificationMessage] = [
+        NotificationMessage(title: "Almost bedtime!", body: "{name}, don't forget to brush!"),
+        NotificationMessage(title: "Brushing time!", body: "{name}, time to brush before bed! A new photo is waiting."),
+        NotificationMessage(title: "Brush, brush, brush!", body: "{name}, then off to dreamland."),
+        NotificationMessage(title: "Bedtime brushing time!", body: "{name}, what photo will you reveal?"),
+        NotificationMessage(title: "Last thing before bed!", body: "{name}, time to brush!"),
+    ]
+
+    static func randomMessage(for period: String, profileName: String) -> NotificationMessage {
+        let messages = period == "morning" ? morningMessages : eveningMessages
+        let template = messages.randomElement() ?? messages[0]
+        return NotificationMessage(
+            title: template.title,
+            body: template.body.replacingOccurrences(of: "{name}", with: profileName)
+        )
+    }
 }

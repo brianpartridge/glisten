@@ -13,10 +13,27 @@ final class ProfileListViewModel {
     var profiles: [Profile] = []
 
     let profileManager: ProfileManager
+    private nonisolated(unsafe) var onboardingObserver: NSObjectProtocol?
 
     init(profileManager: ProfileManager) {
         self.profileManager = profileManager
         refreshProfiles()
+
+        onboardingObserver = NotificationCenter.default.addObserver(
+            forName: .onboardingCompleted,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.addProfileButtonTapped()
+            }
+        }
+    }
+
+    deinit {
+        if let observer = onboardingObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: - Actions

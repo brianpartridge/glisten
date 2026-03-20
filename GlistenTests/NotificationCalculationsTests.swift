@@ -101,4 +101,18 @@ struct NotificationCalculationsTests {
         #expect(comps.hour == 7)
         #expect(comps.minute == 30)
     }
+
+    // MARK: - randomMessage
+
+    @Test func morningMessageContainsProfileName() {
+        let message = NotificationCalculations.randomMessage(for: "morning", profileName: "Emma")
+        #expect(message.body.contains("Emma"))
+        #expect(!message.title.isEmpty)
+    }
+
+    @Test func eveningMessageContainsProfileName() {
+        let message = NotificationCalculations.randomMessage(for: "evening", profileName: "Liam")
+        #expect(message.body.contains("Liam"))
+        #expect(!message.title.isEmpty)
+    }
 }

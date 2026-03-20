@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import TipKit
 
 struct ProfileDetailView: View {
     struct ViewState: Equatable, Sendable {
@@ -27,6 +28,8 @@ struct ProfileDetailView: View {
         var showingParentalGate: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
+        var streakMilestoneMessage: String?
+        var showStreakMilestone: Bool = false
     }
 
     @State var viewModel: ProfileDetailViewModel
@@ -56,6 +59,10 @@ struct ProfileDetailView: View {
             if viewModel.state.showConfetti {
                 BirthdayConfettiView()
                     .allowsHitTesting(false)
+            }
+
+            if viewModel.state.showStreakMilestone, let message = viewModel.state.streakMilestoneMessage {
+                streakMilestoneOverlay(message: message)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -97,6 +104,35 @@ struct ProfileDetailView: View {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             viewModel.confettiFinished()
         }
+        .onChange(of: viewModel.state.showStreakMilestone) { _, show in
+            if show {
+                Task {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    withAnimation {
+                        viewModel.state.showStreakMilestone = false
+                        viewModel.state.streakMilestoneMessage = nil
+                    }
+                }
+            }
+        }
+    }
+
+    private func streakMilestoneOverlay(message: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 48))
+                .foregroundStyle(.orange)
+
+            Text(message)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 32)
+        .transition(.scale.combined(with: .opacity))
+        .allowsHitTesting(false)
     }
 
     // MARK: - Subviews
@@ -202,7 +238,11 @@ struct ProfileDetailView: View {
     }
 
     private var startBrushingButton: some View {
-        VStack {
+        let startBrushingTip = StartBrushingTip()
+        let addMorePhotosTip = AddMorePhotosTip()
+        let setUpRemindersTip = SetUpRemindersTip()
+
+        return VStack(spacing: 12) {
             if let profile = viewModel.currentProfile() {
                 NavigationLink(destination: BrushingActivityView(
                     viewModel: BrushingActivityViewModel(
@@ -220,6 +260,9 @@ struct ProfileDetailView: View {
                 .hidden()
             }
 
+            TipView(startBrushingTip)
+                .padding(.horizontal, 32)
+
             Button(action: {
                 viewModel.state.navigateToBrushingActivity = true
             }) {
@@ -233,6 +276,12 @@ struct ProfileDetailView: View {
                     .cornerRadius(16)
             }
             .padding(.horizontal, 32)
+
+            TipView(addMorePhotosTip)
+                .padding(.horizontal, 32)
+
+            TipView(setUpRemindersTip)
+                .padding(.horizontal, 32)
         }
     }
 

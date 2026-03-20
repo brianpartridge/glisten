@@ -90,8 +90,9 @@ final class NotificationScheduler {
         }
 
         let content = UNMutableNotificationContent()
-        content.title = "Time to brush!"
-        content.body = "\(profileName), it's time for your \(period) brushing."
+        let message = NotificationCalculations.randomMessage(for: period, profileName: profileName)
+        content.title = message.title
+        content.body = message.body
         content.sound = .default
         content.userInfo = ["profileId": profileId.uuidString, "period": period]
 

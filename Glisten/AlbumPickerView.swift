@@ -80,16 +80,39 @@ struct AlbumPickerView: View {
             Image(systemName: "photo.stack")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
-            
+
             Text("No Albums Found")
                 .font(.title2)
                 .fontWeight(.semibold)
-            
-            Text("Create an album in Photos and add some pictures to get started.")
-                .font(.body)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("How to create an album:")
+                    .font(.headline)
+                Group {
+                    Label("Open the Photos app", systemImage: "1.circle.fill")
+                    Label("Tap the Albums tab", systemImage: "2.circle.fill")
+                    Label("Tap + then New Album", systemImage: "3.circle.fill")
+                    Label("Name it and add your child's favorite photos", systemImage: "4.circle.fill")
+                    Label("Come back here and select it", systemImage: "5.circle.fill")
+                }
+                .font(.subheadline)
                 .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            }
+            .padding(.horizontal, 32)
+
+            Button(action: {
+                if let url = URL(string: "photos-redirect://") {
+                    UIApplication.shared.open(url)
+                }
+            }) {
+                Label("Open Photos", systemImage: "arrow.up.forward.app")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(Color.blue)
+                    .cornerRadius(10)
+            }
         }
     }
     

@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import TipKit
 
 @MainActor @Observable
 final class ProfileDetailViewModel {
@@ -42,6 +43,7 @@ final class ProfileDetailViewModel {
     func viewAppeared() {
         updateRecentEvents()
         checkMuteState()
+        updateTipParameters()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.state.shouldLoadThumbnails = true
         }
@@ -69,6 +71,8 @@ final class ProfileDetailViewModel {
 
     func brushingCompleted() {
         refreshFromProfile()
+        updateTipParameters()
+        checkStreakMilestone()
     }
 
     func photoTapped(identifier: String) {
@@ -111,7 +115,11 @@ final class ProfileDetailViewModel {
         state.isBirthday = BirthdayCheck.isBirthday(profile.birthday)
         state.hasMoreBrushingEvents = profile.brushingEvents.count > Constants.recentBrushingEventsLimit
         state.todayBrushCount = StreakCalculations.todayBrushCount(from: profile.brushingEvents)
-        state.currentStreak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        state.currentStreak = streak
+        if streak == 0 {
+            saveCelebratedMilestone(0, for: profileId)
+        }
         updateRecentEvents()
     }
 
@@ -122,6 +130,39 @@ final class ProfileDetailViewModel {
                 .sorted(by: { $0.timestamp > $1.timestamp })
                 .prefix(Constants.recentBrushingEventsLimit)
         )
+    }
+
+    private func updateTipParameters() {
+        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        StartBrushingTip.brushingEventCount = profile.brushingEvents.count
+        AddMorePhotosTip.brushingEventCount = profile.brushingEvents.count
+        SetUpRemindersTip.brushingEventCount = profile.brushingEvents.count
+        SetUpRemindersTip.hasRemindersEnabled = profile.brushingReminder.morningEnabled || profile.brushingReminder.eveningEnabled
+    }
+
+    private func checkStreakMilestone() {
+        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        let lastCelebrated = lastCelebratedMilestone(for: profileId)
+        if let milestone = StreakMilestoneCalculations.milestoneToShow(currentStreak: streak, lastCelebratedMilestone: lastCelebrated) {
+            saveCelebratedMilestone(milestone.days, for: profileId)
+            state.streakMilestoneMessage = milestone.message
+            withAnimation {
+                state.showStreakMilestone = true
+                state.showConfetti = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                self?.state.showConfetti = false
+            }
+        }
+    }
+
+    private func lastCelebratedMilestone(for profileId: UUID) -> Int {
+        UserDefaults.standard.integer(forKey: "streakMilestone.\(profileId.uuidString)")
+    }
+
+    private func saveCelebratedMilestone(_ milestone: Int, for profileId: UUID) {
+        UserDefaults.standard.set(milestone, forKey: "streakMilestone.\(profileId.uuidString)")
     }
 
     private func checkMuteState() {

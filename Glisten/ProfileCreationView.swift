@@ -29,7 +29,7 @@ struct ProfileCreationView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(header: Text("Profile Information")) {
+                Section(header: Text("Profile Information"), footer: Text("We'll celebrate with confetti on their birthday!")) {
                     TextField("Name", text: $viewModel.state.name)
 
                     DatePicker(
@@ -39,7 +39,7 @@ struct ProfileCreationView: View {
                     )
                 }
 
-                Section(header: Text("Avatar")) {
+                Section(header: Text("Avatar"), footer: Text("Choose a photo your child will recognize as theirs.")) {
                     VStack(spacing: 16) {
                         if let avatarImage = viewModel.avatarImage {
                             Image(uiImage: avatarImage)
@@ -68,7 +68,7 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
 
-                Section(header: Text("Photo Album")) {
+                Section(header: Text("Photo Album"), footer: Text("Tip: In the Photos app, create an album with 10\u{2013}20 of your child's favorite photos. Glisten picks a new one each brush!")) {
                     VStack(alignment: .leading, spacing: 8) {
                         if let albumTitle = viewModel.state.selectedAlbumTitle {
                             HStack {
@@ -146,7 +146,7 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
 
-                Section(header: Text("Reminders")) {
+                Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {
                     Toggle("Morning Reminder", isOn: $viewModel.state.brushingReminder.morningEnabled)
 
                     if viewModel.state.brushingReminder.morningEnabled {
