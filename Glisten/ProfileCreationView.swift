@@ -115,28 +115,22 @@ struct ProfileCreationView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
-                        if let albumTitle = viewModel.state.selectedAlbumTitle {
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.green)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(albumTitle)
-                                        .font(.body)
-                                        .fontWeight(.medium)
-                                    Text("Album selected")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                            }
-                        }
-
                         Button(action: {
                             viewModel.state.showingAlbumPicker = true
                         }) {
                             HStack {
+                                if let albumTitle = viewModel.state.selectedAlbumTitle {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.green)
+                                    Text(albumTitle)
+                                        .font(.body)
+                                        .foregroundColor(.primary)
+                                } else {
+                                    Text("Select Album")
+                                        .foregroundColor(.primary)
+                                }
                                 Spacer()
-                                Text(viewModel.state.selectedAlbumTitle == nil ? "Select Album" : "Change Album")
+                                Text(viewModel.state.selectedAlbumTitle == nil ? "" : "Change")
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
