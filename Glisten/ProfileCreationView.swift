@@ -77,22 +77,31 @@ struct ProfileCreationView: View {
                                 .frame(width: 78, height: 78)
                         }
 
-                        VStack(spacing: 12) {
+                        VStack(alignment: .trailing, spacing: 12) {
                             Button {
                                 viewModel.state.showingImagePicker = true
                             } label: {
-                                Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
-                                    .frame(maxWidth: .infinity)
+                                HStack {
+                                    Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.plain)
 
                             NavigationLink {
                                 ColorPickerView(selectedColor: $viewModel.state.tintColor)
                             } label: {
-                                Text("Change Color")
-                                    .frame(maxWidth: .infinity)
+                                HStack {
+                                    Text("Change Color")
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
                             }
-                            .buttonStyle(.bordered)
                         }
                     }
                     .padding(.vertical, 4)
