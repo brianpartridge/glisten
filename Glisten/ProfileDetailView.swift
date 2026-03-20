@@ -33,6 +33,7 @@ struct ProfileDetailView: View {
     }
 
     @State var viewModel: ProfileDetailViewModel
+    @Environment(\.dismiss) private var dismiss
 
     private var tintColor: Color {
         (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
@@ -66,8 +67,16 @@ struct ProfileDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .tint(tintColor)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "person.2.fill")
+                }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Edit") {
                     viewModel.state.showingParentalGate = true
