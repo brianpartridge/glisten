@@ -83,8 +83,9 @@ struct ParentalGateView: View {
                         .foregroundStyle(.white)
                         .frame(width: 160)
                         .padding(.vertical, 12)
-                        .background(.blue, in: RoundedRectangle(cornerRadius: 10))
+                        .background(answer.isEmpty ? Color.gray : Color.blue, in: RoundedRectangle(cornerRadius: 10))
                 }
+                .disabled(answer.isEmpty)
 
                 Spacer()
             }
