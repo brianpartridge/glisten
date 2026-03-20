@@ -158,7 +158,8 @@ struct BrushingActivityViewModelTests {
         )
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
-        #expect(vm.state.completionStreakMessage == "Day complete!")
+        #expect(vm.state.isDayComplete == true)
+        #expect(vm.state.completionStreakMessage == nil)
     }
 
     @Test func completionNoStreakMessageForFirstBrushOfDay() {

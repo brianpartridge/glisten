@@ -131,6 +131,18 @@ final class BrushingActivityViewModel {
                 withAnimation(.easeOut(duration: 0.5)) {
                     self?.state.showCompletionOverlay = false
                 }
+                if self?.state.isDayComplete == true {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        withAnimation(.spring(duration: 0.4)) {
+                            self?.state.showDayCompleteOverlay = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            withAnimation(.easeOut(duration: 0.5)) {
+                                self?.state.showDayCompleteOverlay = false
+                            }
+                        }
+                    }
+                }
             }
             saveBrushingEvent()
         } else {
@@ -285,10 +297,9 @@ final class BrushingActivityViewModel {
         let streak = StreakCalculations.currentStreak(from: updatedProfile.brushingEvents)
         let todayCount = StreakCalculations.todayBrushCount(from: updatedProfile.brushingEvents)
         if todayCount >= StreakCalculations.dailyGoal {
+            state.isDayComplete = true
             if streak >= 2 {
                 state.completionStreakMessage = "\(streak)-day streak!"
-            } else {
-                state.completionStreakMessage = "Day complete!"
             }
         }
 

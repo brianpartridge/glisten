@@ -32,6 +32,8 @@ struct BrushingActivityView: View {
         var offset: CGSize = .zero
         var lastOffset: CGSize = .zero
         var completionStreakMessage: String?
+        var showDayCompleteOverlay: Bool = false
+        var isDayComplete: Bool = false
     }
 
     @State var viewModel: BrushingActivityViewModel
@@ -203,6 +205,12 @@ struct BrushingActivityView: View {
                 }
             }
         )
+        .overlay {
+            if viewModel.state.showDayCompleteOverlay {
+                dayCompleteOverlay
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .tint(tintColor)
         .task {
@@ -223,6 +231,32 @@ struct BrushingActivityView: View {
     }
 
     // MARK: - Views
+
+    private var dayCompleteOverlay: some View {
+        GeometryReader { geometry in
+            let containerSize = geometry.size.width * 0.5
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: containerSize * 0.4))
+                    .foregroundStyle(.green)
+
+                Text("Day complete!")
+                    .font(.system(size: containerSize * 0.12))
+                    .fontWeight(.semibold)
+
+                if let streakMessage = viewModel.state.completionStreakMessage {
+                    Text(streakMessage)
+                        .font(.system(size: containerSize * 0.08))
+                        .foregroundStyle(.orange)
+                        .fontWeight(.semibold)
+                }
+            }
+            .frame(width: containerSize, height: containerSize)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .allowsHitTesting(false)
+    }
 
     private func brushingTimerView(elapsed: TimeInterval) -> some View {
         VStack(spacing: 12) {
