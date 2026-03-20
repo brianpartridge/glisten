@@ -57,30 +57,35 @@ struct ProfileCreationView: View {
                 }
 
                 Section(header: Text("Avatar")) {
-                    HStack(spacing: 16) {
-                        if let avatarImage = viewModel.avatarImage {
-                            Image(uiImage: avatarImage)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 72, height: 72)
-                                .clipShape(Circle())
-                        } else {
-                            Image(systemName: "person.circle.fill")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 72, height: 72)
-                                .foregroundColor(.blue)
-                        }
+                    Button(action: {
+                        viewModel.state.showingImagePicker = true
+                    }) {
+                        HStack(spacing: 16) {
+                            if let avatarImage = viewModel.avatarImage {
+                                Image(uiImage: avatarImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.circle.fill")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 72, height: 72)
+                                    .foregroundColor(.blue)
+                            }
 
-                        Button(action: {
-                            viewModel.state.showingImagePicker = true
-                        }) {
-                            Label(
-                                viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar",
-                                systemImage: "photo"
-                            )
+                            Spacer()
+
+                            Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
+                                .foregroundStyle(.secondary)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
                         }
                     }
+                    .buttonStyle(.plain)
                     .padding(.vertical, 4)
                 }
 
@@ -109,11 +114,16 @@ struct ProfileCreationView: View {
                         Button(action: {
                             viewModel.state.showingAlbumPicker = true
                         }) {
-                            Label(
-                                viewModel.state.selectedAlbumTitle == nil ? "Select Album" : "Change Album",
-                                systemImage: "photo.on.rectangle.angled"
-                            )
+                            HStack {
+                                Spacer()
+                                Text(viewModel.state.selectedAlbumTitle == nil ? "Select Album" : "Change Album")
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
+                        .buttonStyle(.plain)
 
                         if viewModel.state.selectedAlbumIdentifier == nil {
                             VStack(alignment: .leading, spacing: 4) {
