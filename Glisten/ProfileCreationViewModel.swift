@@ -37,7 +37,9 @@ final class ProfileCreationViewModel: Identifiable {
 
         if let profile = existingProfile {
             state.name = profile.name
-            state.birthday = profile.birthday
+            let comps = Calendar.current.dateComponents([.month, .day], from: profile.birthday)
+            state.birthdayMonth = comps.month ?? 1
+            state.birthdayDay = comps.day ?? 1
             state.avatarImageData = profile.avatarImageData
             state.selectedAlbumIdentifier = profile.selectedAlbumIdentifier
             state.imageRevealStyle = profile.imageRevealStyle
@@ -57,12 +59,13 @@ final class ProfileCreationViewModel: Identifiable {
     func saveButtonTapped() {
         let trimmedName = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = avatarImage?.jpegData(compressionQuality: 0.8)
+        let birthday = birthdayDate()
 
         if let existing = existingProfile {
             let updatedProfile = Profile(
                 id: existing.id,
                 name: trimmedName,
-                birthday: state.birthday,
+                birthday: birthday,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
@@ -75,7 +78,7 @@ final class ProfileCreationViewModel: Identifiable {
         } else {
             let profile = Profile(
                 name: trimmedName,
-                birthday: state.birthday,
+                birthday: birthday,
                 avatarImageData: imageData,
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
@@ -115,6 +118,18 @@ final class ProfileCreationViewModel: Identifiable {
     func albumSelected(identifier: String, title: String) {
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
+    }
+
+    // MARK: - Birthday
+
+    private func birthdayDate() -> Date {
+        // Store as a Date with a fixed year for backward compatibility.
+        // BirthdayCheck only compares month and day.
+        var comps = DateComponents()
+        comps.year = 2000
+        comps.month = state.birthdayMonth
+        comps.day = state.birthdayDay
+        return Calendar.current.date(from: comps) ?? Date()
     }
 
     // MARK: - Notifications

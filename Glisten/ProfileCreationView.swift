@@ -11,7 +11,8 @@ import PhotosUI
 struct ProfileCreationView: View {
     struct ViewState: Equatable, Sendable {
         var name: String = ""
-        var birthday: Date = Date()
+        var birthdayMonth: Int = 1
+        var birthdayDay: Int = 1
         var avatarImageData: Data?
         var selectedAlbumIdentifier: String?
         var selectedAlbumTitle: String?
@@ -32,11 +33,25 @@ struct ProfileCreationView: View {
                 Section(header: Text("Profile Information")) {
                     TextField("Name", text: $viewModel.state.name)
 
-                    DatePicker(
-                        "Birthday",
-                        selection: $viewModel.state.birthday,
-                        displayedComponents: .date
-                    )
+                    HStack {
+                        Text("Birthday")
+                        Spacer()
+                        Picker("Month", selection: $viewModel.state.birthdayMonth) {
+                            ForEach(1...12, id: \.self) { month in
+                                Text(Calendar.current.monthSymbols[month - 1]).tag(month)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+
+                        Picker("Day", selection: $viewModel.state.birthdayDay) {
+                            ForEach(1...31, id: \.self) { day in
+                                Text("\(day)").tag(day)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
 
                     Picker(selection: $viewModel.state.tintColor) {
                         ForEach(ProfileColor.allCases) { color in
