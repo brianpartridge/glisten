@@ -53,12 +53,8 @@ struct ProfileCreationView: View {
                         .labelsHidden()
                     }
 
-                    Picker(selection: $viewModel.state.tintColor) {
-                        ForEach(ProfileColor.allCases) { color in
-                            Label(color.rawValue, systemImage: "circle.fill")
-                                .foregroundStyle(color.displayColor)
-                                .tag(color)
-                        }
+                    NavigationLink {
+                        ColorPickerView(selectedColor: $viewModel.state.tintColor)
                     } label: {
                         HStack {
                             Text("Color")
@@ -68,7 +64,6 @@ struct ProfileCreationView: View {
                                 .frame(width: 22, height: 22)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
 
                 Section(header: Text("Avatar")) {
@@ -236,6 +231,44 @@ struct ProfileCreationView: View {
                 Text("Are you sure you want to delete this profile? This action cannot be undone.")
             }
         }
+    }
+}
+
+// MARK: - Color Picker
+
+struct ColorPickerView: View {
+    @Binding var selectedColor: ProfileColor
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            ForEach(ProfileColor.allCases) { color in
+                Button {
+                    selectedColor = color
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(color.displayColor)
+                            .frame(width: 30, height: 30)
+
+                        Text(color.rawValue)
+                            .foregroundStyle(.primary)
+
+                        Spacer()
+
+                        if color == selectedColor {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.blue)
+                                .fontWeight(.semibold)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .navigationTitle("Profile Color")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
