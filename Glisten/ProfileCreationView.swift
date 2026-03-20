@@ -201,6 +201,7 @@ struct ProfileCreationView: View {
             }
             .navigationTitle(viewModel.state.isEditMode ? "Edit Profile" : "New Profile")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(viewModel.state.tintColor.color)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") {
