@@ -78,8 +78,10 @@ struct ProfileDetailView: View {
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button("Edit") {
+                Button {
                     viewModel.state.showingParentalGate = true
+                } label: {
+                    Image(systemName: "pencil")
                 }
             }
         }
