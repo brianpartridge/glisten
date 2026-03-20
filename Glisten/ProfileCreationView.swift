@@ -39,7 +39,7 @@ struct ProfileCreationView: View {
                     )
                 }
 
-                Section(header: Text("Avatar"), footer: Text("Choose a photo your child will recognize as theirs.")) {
+                Section(header: Text("Avatar"), footer: Text("Choose a photo the brusher will recognize as theirs.")) {
                     VStack(spacing: 16) {
                         if let avatarImage = viewModel.avatarImage {
                             Image(uiImage: avatarImage)
@@ -68,7 +68,7 @@ struct ProfileCreationView: View {
                     .padding(.vertical, 8)
                 }
 
-                Section(header: Text("Photo Album"), footer: Text("Tip: In the Photos app, create an album with 10\u{2013}20 of your child's favorite photos. Glisten picks a new one each brush!")) {
+                Section(header: Text("Photo Album"), footer: Text("Tip: In the Photos app, create an album with 10\u{2013}20 of the brusher's favorite photos. Glisten picks a new one each brush!")) {
                     VStack(alignment: .leading, spacing: 8) {
                         if let albumTitle = viewModel.state.selectedAlbumTitle {
                             HStack {

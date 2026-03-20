@@ -14,7 +14,7 @@ struct WelcomeView: View {
             symbolName: "sparkles",
             symbolColor: .blue,
             headline: "Make Brushing Fun",
-            body: "Your child reveals a favorite photo with every brush."
+            body: "The brusher reveals a favorite photo with every brush."
         ),
         WelcomePage(
             symbolName: "timer",
@@ -32,7 +32,7 @@ struct WelcomeView: View {
             symbolName: "person.crop.circle.badge.plus",
             symbolColor: .green,
             headline: "Create Your First Profile",
-            body: "Set up a profile for each child. You control the settings \u{2014} they get the fun."
+            body: "Set up a profile for each brusher. You control the settings \u{2014} they get the fun."
         ),
     ]
 

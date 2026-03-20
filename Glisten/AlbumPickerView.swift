@@ -92,7 +92,7 @@ struct AlbumPickerView: View {
                     Label("Open the Photos app", systemImage: "1.circle.fill")
                     Label("Tap the Albums tab", systemImage: "2.circle.fill")
                     Label("Tap + then New Album", systemImage: "3.circle.fill")
-                    Label("Name it and add your child's favorite photos", systemImage: "4.circle.fill")
+                    Label("Name it and add the brusher's favorite photos", systemImage: "4.circle.fill")
                     Label("Come back here and select it", systemImage: "5.circle.fill")
                 }
                 .font(.subheadline)
