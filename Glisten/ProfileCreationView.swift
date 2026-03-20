@@ -29,7 +29,7 @@ struct ProfileCreationView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(header: Text("Profile Information"), footer: Text("We'll celebrate with confetti on their birthday!")) {
+                Section(header: Text("Profile Information")) {
                     TextField("Name", text: $viewModel.state.name)
 
                     DatePicker(
@@ -37,6 +37,23 @@ struct ProfileCreationView: View {
                         selection: $viewModel.state.birthday,
                         displayedComponents: .date
                     )
+
+                    Picker(selection: $viewModel.state.tintColor) {
+                        ForEach(ProfileColor.allCases) { color in
+                            Label(color.rawValue, systemImage: "circle.fill")
+                                .foregroundStyle(color.displayColor)
+                                .tag(color)
+                        }
+                    } label: {
+                        HStack {
+                            Text("Color")
+                            Spacer()
+                            Circle()
+                                .fill(viewModel.state.tintColor.displayColor)
+                                .frame(width: 22, height: 22)
+                        }
+                    }
+                    .pickerStyle(.menu)
                 }
 
                 Section(header: Text("Avatar")) {
@@ -120,42 +137,6 @@ struct ProfileCreationView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                }
-
-                Section(header: Text("Profile Color"), footer: Text("Choose a color theme for this profile")) {
-                    LazyVGrid(columns: [
-                        GridItem(.adaptive(minimum: 60))
-                    ], spacing: 16) {
-                        ForEach(ProfileColor.allCases) { color in
-                            Button(action: {
-                                viewModel.state.tintColor = color
-                            }) {
-                                VStack(spacing: 8) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(color.displayColor)
-                                            .frame(width: 50, height: 50)
-
-                                        if viewModel.state.tintColor == color {
-                                            Circle()
-                                                .stroke(Color.primary, lineWidth: 3)
-                                                .frame(width: 56, height: 56)
-
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 20, weight: .bold))
-                                                .foregroundColor(.white)
-                                        }
-                                    }
-
-                                    Text(color.rawValue)
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 8)
                 }
 
                 Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {
