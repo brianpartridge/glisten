@@ -241,31 +241,41 @@ struct ColorPickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
-            ForEach(ProfileColor.allCases) { color in
-                Button {
-                    selectedColor = color
-                    dismiss()
-                } label: {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(color.displayColor)
-                            .frame(width: 30, height: 30)
+        ScrollView {
+            LazyVGrid(columns: [
+                GridItem(.adaptive(minimum: 60))
+            ], spacing: 16) {
+                ForEach(ProfileColor.allCases) { color in
+                    Button {
+                        selectedColor = color
+                        dismiss()
+                    } label: {
+                        VStack(spacing: 8) {
+                            ZStack {
+                                Circle()
+                                    .fill(color.displayColor)
+                                    .frame(width: 50, height: 50)
 
-                        Text(color.rawValue)
-                            .foregroundStyle(.primary)
+                                if selectedColor == color {
+                                    Circle()
+                                        .stroke(Color.primary, lineWidth: 3)
+                                        .frame(width: 56, height: 56)
 
-                        Spacer()
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 20, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                            }
 
-                        if color == selectedColor {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.blue)
-                                .fontWeight(.semibold)
+                            Text(color.rawValue)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
                         }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(16)
         }
         .navigationTitle("Profile Color")
         .navigationBarTitleDisplayMode(.inline)
