@@ -12,6 +12,7 @@ struct ParentalGateView: View {
     @State private var challenge = ParentalGateCalculations.generateChallenge()
     @State private var answer = ""
     @State private var showError = false
+    @State private var shakeOffset: CGFloat = 0
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
@@ -35,6 +36,7 @@ struct ParentalGateView: View {
 
                 Text(challenge.question)
                     .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .offset(x: shakeOffset)
 
                 VStack(spacing: 8) {
                     TextField("Answer", text: $answer)
@@ -59,6 +61,21 @@ struct ParentalGateView: View {
                         showError = true
                         answer = ""
                         challenge = ParentalGateCalculations.generateChallenge()
+                        withAnimation(.default) {
+                            shakeOffset = 12
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            withAnimation(.default) { shakeOffset = -10 }
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                            withAnimation(.default) { shakeOffset = 8 }
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                            withAnimation(.default) { shakeOffset = -6 }
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+                            withAnimation(.default) { shakeOffset = 0 }
+                        }
                     }
                 } label: {
                     Text("Submit")
