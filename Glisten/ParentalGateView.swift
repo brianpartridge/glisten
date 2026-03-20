@@ -45,11 +45,10 @@ struct ParentalGateView: View {
                         .frame(width: 160)
                         .focused($isInputFocused)
 
-                    if showError {
-                        Text("Try again!")
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                    }
+                    Text("Try again!")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .opacity(showError ? 1 : 0)
                 }
 
                 Button {
