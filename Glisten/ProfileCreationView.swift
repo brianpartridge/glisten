@@ -53,17 +53,6 @@ struct ProfileCreationView: View {
                         .labelsHidden()
                     }
 
-                    NavigationLink {
-                        ColorPickerView(selectedColor: $viewModel.state.tintColor)
-                    } label: {
-                        HStack {
-                            Text("Color")
-                            Spacer()
-                            Circle()
-                                .fill(viewModel.state.tintColor.displayColor)
-                                .frame(width: 22, height: 22)
-                        }
-                    }
                 }
 
                 Section(header: Text("Avatar")) {
@@ -71,18 +60,24 @@ struct ProfileCreationView: View {
                         viewModel.state.showingImagePicker = true
                     }) {
                         HStack(spacing: 16) {
-                            if let avatarImage = viewModel.avatarImage {
-                                Image(uiImage: avatarImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 72, height: 72)
-                                    .clipShape(Circle())
-                            } else {
-                                Image(systemName: "person.circle.fill")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 72, height: 72)
-                                    .foregroundColor(.blue)
+                            ZStack {
+                                if let avatarImage = viewModel.avatarImage {
+                                    Image(uiImage: avatarImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 72, height: 72)
+                                        .clipShape(Circle())
+                                } else {
+                                    Image(systemName: "person.circle.fill")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 72, height: 72)
+                                        .foregroundColor(viewModel.state.tintColor.displayColor)
+                                }
+
+                                Circle()
+                                    .stroke(viewModel.state.tintColor.displayColor, lineWidth: 3)
+                                    .frame(width: 78, height: 78)
                             }
 
                             Spacer()
@@ -97,6 +92,18 @@ struct ProfileCreationView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.vertical, 4)
+
+                    NavigationLink {
+                        ColorPickerView(selectedColor: $viewModel.state.tintColor)
+                    } label: {
+                        HStack {
+                            Text("Color")
+                            Spacer()
+                            Circle()
+                                .fill(viewModel.state.tintColor.displayColor)
+                                .frame(width: 22, height: 22)
+                        }
+                    }
                 }
 
                 Section(header: Text("Photo Album")) {
