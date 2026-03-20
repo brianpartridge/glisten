@@ -18,6 +18,7 @@ final class ProfileListViewModel {
     init(profileManager: ProfileManager) {
         self.profileManager = profileManager
         refreshProfiles()
+        autoSelectSingleProfile()
 
         onboardingObserver = NotificationCenter.default.addObserver(
             forName: .onboardingCompleted,
@@ -93,6 +94,13 @@ final class ProfileListViewModel {
         state.showingCreateProfile = false
         profileCreationViewModel = nil
         refreshProfiles()
+    }
+
+    private func autoSelectSingleProfile() {
+        if profiles.count == 1, let profile = profiles.first {
+            state.selectedProfile = profile
+            state.shouldNavigateToDetail = true
+        }
     }
 
     private func profileCreated(_ profile: Profile) {
