@@ -21,6 +21,7 @@ struct ProfileCreationView: View {
         var isEditMode: Bool = false
         var showingImagePicker: Bool = false
         var showingAlbumPicker: Bool = false
+        var showingColorPicker: Bool = false
         var showingDeleteConfirmation: Bool = false
         var brushingReminder: BrushingReminder = .default
     }
@@ -76,13 +77,13 @@ struct ProfileCreationView: View {
                                 .stroke(viewModel.state.tintColor.displayColor, lineWidth: 3)
                                 .frame(width: 78, height: 78)
                         }
-
+                        Spacer()
                         VStack(alignment: .trailing, spacing: 12) {
                             Button {
                                 viewModel.state.showingImagePicker = true
                             } label: {
                                 HStack {
-                                    Text(viewModel.avatarImage == nil ? "Select Avatar" : "Change Avatar")
+                                    Text(viewModel.avatarImage == nil ? "Select Photo" : "Change Photo")
                                         .foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
@@ -91,8 +92,8 @@ struct ProfileCreationView: View {
                             }
                             .buttonStyle(.plain)
 
-                            NavigationLink {
-                                ColorPickerView(selectedColor: $viewModel.state.tintColor)
+                            Button {
+                                viewModel.state.showingColorPicker = true
                             } label: {
                                 HStack {
                                     Text("Change Color")
@@ -102,6 +103,7 @@ struct ProfileCreationView: View {
                                         .foregroundStyle(.tertiary)
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.vertical, 4)
@@ -230,6 +232,11 @@ struct ProfileCreationView: View {
                     viewModel.albumSelected(identifier: identifier, title: title)
                 }
             }
+            .sheet(isPresented: $viewModel.state.showingColorPicker) {
+                NavigationStack {
+                    ColorPickerView(selectedColor: $viewModel.state.tintColor)
+                }
+            }
             .alert("Delete Profile", isPresented: $viewModel.state.showingDeleteConfirmation) {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive) {
@@ -287,6 +294,11 @@ struct ColorPickerView: View {
         }
         .navigationTitle("Profile Color")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
     }
 }
 
