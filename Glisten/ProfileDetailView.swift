@@ -30,7 +30,6 @@ struct ProfileDetailView: View {
         var activeSheet: ActiveSheet?
         var fullscreenPhotoIdentifier: String?
         var profileWasDeleted: Bool = false
-        var hasMoreBrushingEvents: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
         var streakMilestoneMessage: String?
@@ -64,16 +63,11 @@ struct ProfileDetailView: View {
                     .listRowSeparator(.hidden)
                 }
 
-                // Start Brushing
-                Section {
-                    startBrushingButton
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
+                // Today
+                todaySection
 
-                // Recent Activity
-                recentActivitySection
+                // Previous
+                previousSection
             }
             .listStyle(.insetGrouped)
 
@@ -238,12 +232,30 @@ struct ProfileDetailView: View {
         .padding(.top, 24)
     }
 
-    private var startBrushingButton: some View {
-        let startBrushingTip = StartBrushingTip()
-        let addMorePhotosTip = AddMorePhotosTip()
-        let setUpRemindersTip = SetUpRemindersTip()
+    private var todaySection: some View {
+        Section(header: Text("Today")) {
+            startBrushingRow
 
-        return VStack(spacing: 12) {
+            ForEach(viewModel.todayBrushingEvents) { event in
+                BrushingEventRow(
+                    event: event,
+                    photoService: viewModel.photoService,
+                    onPhotoTapped: nil,
+                    shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails,
+                    timeOnly: true
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let identifier = event.photoLocalIdentifier {
+                        viewModel.photoTapped(identifier: identifier)
+                    }
+                }
+            }
+        }
+    }
+
+    private var startBrushingRow: some View {
+        VStack(spacing: 8) {
             if let profile = viewModel.currentProfile() {
                 NavigationLink(destination: BrushingActivityView(
                     viewModel: BrushingActivityViewModel(
@@ -261,33 +273,33 @@ struct ProfileDetailView: View {
                 .hidden()
             }
 
-            TipView(startBrushingTip)
-
             Button(action: {
                 viewModel.state.navigateToBrushingActivity = true
             }) {
                 Text("Start Brushing")
-                    .font(.title2)
-                    .fontWeight(.bold)
+                    .font(.headline)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
+                    .padding(.vertical, 14)
                     .background(tintColor)
-                    .cornerRadius(16)
+                    .cornerRadius(12)
             }
 
+            let startBrushingTip = StartBrushingTip()
+            let addMorePhotosTip = AddMorePhotosTip()
+            let setUpRemindersTip = SetUpRemindersTip()
+            TipView(startBrushingTip)
             TipView(addMorePhotosTip)
-
             TipView(setUpRemindersTip)
         }
-        .padding(.horizontal, 16)
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 
     @ViewBuilder
-    private var recentActivitySection: some View {
-        if !viewModel.recentBrushingEvents.isEmpty {
-            Section(header: Text("Recent Activity")) {
-                ForEach(viewModel.recentBrushingEvents) { event in
+    private var previousSection: some View {
+        if !viewModel.previousBrushingEvents.isEmpty {
+            Section(header: Text("Previous")) {
+                ForEach(viewModel.previousBrushingEvents) { event in
                     BrushingEventRow(
                         event: event,
                         photoService: viewModel.photoService,
@@ -302,7 +314,7 @@ struct ProfileDetailView: View {
                     }
                 }
 
-                if viewModel.hasMoreBrushingEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
+                if viewModel.hasMorePreviousEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
                     NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
                         Text("View All Activity")
                     }
@@ -325,6 +337,7 @@ struct BrushingEventRow: View {
     let photoService: PhotoService
     let onPhotoTapped: ((String) -> Void)?
     let shouldLoadThumbnail: Bool
+    var timeOnly: Bool = false
 
     @State private var thumbnailImage: UIImage?
 
@@ -336,8 +349,18 @@ struct BrushingEventRow: View {
         return formatter
     }()
 
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
     private var formattedDate: String {
-        Self.dateFormatter.string(from: event.timestamp)
+        if timeOnly {
+            return Self.timeFormatter.string(from: event.timestamp)
+        }
+        return Self.dateFormatter.string(from: event.timestamp)
     }
 
     var body: some View {

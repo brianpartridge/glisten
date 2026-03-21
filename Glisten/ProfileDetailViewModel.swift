@@ -15,15 +15,18 @@ final class ProfileDetailViewModel {
 
     var state = ProfileDetailView.ViewState()
     var editProfileViewModel: ProfileCreationViewModel?
-    var recentBrushingEvents: [BrushingEvent] = []
+    var todayBrushingEvents: [BrushingEvent] = []
+    var previousBrushingEvents: [BrushingEvent] = []
 
     let profileManager: ProfileManager
     let photoService: PhotoService
     private let profileId: UUID
     private let onProfileDeleted: (() -> Void)?
 
-    var hasMoreBrushingEvents: Bool {
-        state.brushingEventCount > Constants.recentBrushingEventsLimit
+    var hasMorePreviousEvents: Bool {
+        guard let profile = profileManager.getProfile(by: profileId) else { return false }
+        let nonTodayCount = profile.brushingEvents.filter { !Calendar.current.isDateInToday($0.timestamp) }.count
+        return nonTodayCount > Constants.recentBrushingEventsLimit
     }
 
     init(
@@ -123,7 +126,6 @@ final class ProfileDetailViewModel {
         state.avatarImageData = profile.avatarImageData
         state.brushingEventCount = profile.brushingEvents.count
         state.isBirthday = BirthdayCheck.isBirthday(profile.birthday)
-        state.hasMoreBrushingEvents = profile.brushingEvents.count > Constants.recentBrushingEventsLimit
         state.todayBrushCount = StreakCalculations.todayBrushCount(from: profile.brushingEvents)
         let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
         state.currentStreak = streak
@@ -135,9 +137,10 @@ final class ProfileDetailViewModel {
 
     private func updateRecentEvents() {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
-        recentBrushingEvents = Array(
-            profile.brushingEvents
-                .sorted(by: { $0.timestamp > $1.timestamp })
+        let sorted = profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp })
+        todayBrushingEvents = sorted.filter { Calendar.current.isDateInToday($0.timestamp) }
+        previousBrushingEvents = Array(
+            sorted.filter { !Calendar.current.isDateInToday($0.timestamp) }
                 .prefix(Constants.recentBrushingEventsLimit)
         )
     }

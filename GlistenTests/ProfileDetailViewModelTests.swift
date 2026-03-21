@@ -66,12 +66,14 @@ struct ProfileDetailViewModelTests {
 
         vm.brushingCompleted()
         #expect(vm.state.brushingEventCount == 1)
-        #expect(vm.recentBrushingEvents.count == 1)
+        #expect(vm.todayBrushingEvents.count == 1)
     }
 
-    @Test func recentEventsLimitedToThree() {
+    @Test func previousEventsLimitedToThree() {
+        // 5 events from yesterday (not today) to test previous events limit
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
         let events = (0..<5).map { i in
-            BrushingEvent(timestamp: Date().addingTimeInterval(Double(-i) * 3600))
+            BrushingEvent(timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
         }
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -80,8 +82,26 @@ struct ProfileDetailViewModelTests {
             photoService: PhotoService()
         )
 
-        #expect(vm.recentBrushingEvents.count == 3)
-        #expect(vm.hasMoreBrushingEvents == true)
+        #expect(vm.previousBrushingEvents.count == 3)
+        #expect(vm.hasMorePreviousEvents == true)
+    }
+
+    @Test func todayEventsAreSeparateFromPrevious() {
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let events = [
+            BrushingEvent(timestamp: Date().addingTimeInterval(-60)),
+            BrushingEvent(timestamp: Date().addingTimeInterval(-120)),
+            BrushingEvent(timestamp: yesterday),
+        ]
+        let (manager, profile) = makeManagerWithProfile(events: events)
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: PhotoService()
+        )
+
+        #expect(vm.todayBrushingEvents.count == 2)
+        #expect(vm.previousBrushingEvents.count == 1)
     }
 
     @Test func photoTappedAndDismissed() {
