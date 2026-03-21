@@ -42,7 +42,7 @@ struct BrushingHistoryView: View {
         List {
             if !viewModel.state.isEditing {
                 Section {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 0) {
                         VStack(spacing: 4) {
                             Text("\(viewModel.state.totalCount)")
                                 .font(.system(size: 48, weight: .bold))
@@ -52,6 +52,8 @@ struct BrushingHistoryView: View {
                                 .foregroundColor(.secondary)
                         }
                         .frame(maxWidth: .infinity)
+
+                        Divider()
 
                         VStack(spacing: 4) {
                             HStack(spacing: 4) {
