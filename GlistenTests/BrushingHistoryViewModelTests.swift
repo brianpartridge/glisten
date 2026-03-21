@@ -10,6 +10,15 @@ import Foundation
 @MainActor
 struct BrushingHistoryViewModelTests {
 
+    private func makeManager(with profile: Profile) -> (ProfileManager, UUID) {
+        let suiteName = "BrushingHistoryViewModelTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let manager = ProfileManager(userDefaults: defaults)
+        manager.addProfile(profile)
+        return (manager, profile.id)
+    }
+
     @Test func initialStateReflectsProfile() {
         let profile = Profile(
             name: "Emma",
@@ -19,7 +28,8 @@ struct BrushingHistoryViewModelTests {
                 BrushingEvent(timestamp: Date().addingTimeInterval(-3600))
             ]
         )
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         #expect(vm.state.totalCount == 2)
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
@@ -30,7 +40,8 @@ struct BrushingHistoryViewModelTests {
 
     @Test func emptyProfileHasNoEvents() {
         let profile = Profile(name: "Empty")
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         #expect(vm.state.totalCount == 0)
         #expect(vm.state.hasEvents == false)
@@ -39,16 +50,18 @@ struct BrushingHistoryViewModelTests {
 
     @Test func viewAppearedSetsShouldLoadThumbnails() {
         let profile = Profile(name: "Test")
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         #expect(vm.state.shouldLoadThumbnails == false)
         vm.viewAppeared()
         #expect(vm.state.shouldLoadThumbnails == true)
     }
 
-    @Test func photoTappedSetsIdentifierAndShowsFullscreen() {
+    @Test func photoTappedSetsIdentifier() {
         let profile = Profile(name: "Test")
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         vm.photoTapped(identifier: "photo-123")
         #expect(vm.state.fullscreenPhotoIdentifier == "photo-123")
@@ -56,7 +69,6 @@ struct BrushingHistoryViewModelTests {
 
     @Test func longestStreakComputedFromEvents() {
         let cal = Calendar.current
-        // 3 consecutive completed days
         var events: [BrushingEvent] = []
         for dayOffset in 0..<3 {
             let day = cal.date(byAdding: .day, value: -dayOffset, to: Date())!
@@ -66,26 +78,111 @@ struct BrushingHistoryViewModelTests {
             events.append(BrushingEvent(timestamp: evening))
         }
         let profile = Profile(name: "Test", brushingEvents: events)
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         #expect(vm.state.longestStreak == 3)
     }
 
     @Test func longestStreakZeroWithNoCompleteDays() {
-        // Single brush per day doesn't count
         let events = [BrushingEvent(timestamp: Date())]
         let profile = Profile(name: "Test", brushingEvents: events)
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         #expect(vm.state.longestStreak == 0)
     }
 
     @Test func fullscreenPhotoDismissedClearsState() {
         let profile = Profile(name: "Test")
-        let vm = BrushingHistoryViewModel(profile: profile, photoService: PhotoService())
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
 
         vm.photoTapped(identifier: "photo-123")
         vm.fullscreenPhotoDismissed()
         #expect(vm.state.fullscreenPhotoIdentifier == nil)
+    }
+
+    // MARK: - Edit Mode
+
+    @Test func editButtonTappedShowsParentalGate() {
+        let profile = Profile(name: "Test")
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        vm.editButtonTapped()
+        #expect(vm.state.activeSheet == .parentalGate)
+    }
+
+    @Test func parentalGateSucceededEnablesEditing() {
+        let profile = Profile(name: "Test")
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        vm.parentalGateSucceeded()
+        #expect(vm.state.isEditing == true)
+    }
+
+    @Test func doneEditingDisablesEditing() {
+        let profile = Profile(name: "Test")
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        vm.parentalGateSucceeded()
+        vm.doneEditingTapped()
+        #expect(vm.state.isEditing == false)
+    }
+
+    @Test func deleteEventRemovesFromProfile() {
+        let event = BrushingEvent(timestamp: Date())
+        let profile = Profile(name: "Test", brushingEvents: [event])
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        #expect(vm.state.totalCount == 1)
+        vm.deleteEvent(event)
+        #expect(vm.state.totalCount == 0)
+        #expect(manager.getProfile(by: profileId)?.brushingEvents.isEmpty == true)
+    }
+
+    @Test func saveEventAddsNewEvent() {
+        let profile = Profile(name: "Test")
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        let newEvent = BrushingEvent(timestamp: Date())
+        vm.saveEvent(newEvent, replacing: nil)
+        #expect(vm.state.totalCount == 1)
+        #expect(manager.getProfile(by: profileId)?.brushingEvents.count == 1)
+    }
+
+    @Test func saveEventReplacesExistingEvent() {
+        let originalEvent = BrushingEvent(timestamp: Date().addingTimeInterval(-3600))
+        let profile = Profile(name: "Test", brushingEvents: [originalEvent])
+        let (manager, profileId) = makeManager(with: profile)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+
+        let updatedTimestamp = Date()
+        let updatedEvent = BrushingEvent(id: originalEvent.id, timestamp: updatedTimestamp)
+        vm.saveEvent(updatedEvent, replacing: originalEvent.id)
+        #expect(vm.state.totalCount == 1)
+        let savedEvent = manager.getProfile(by: profileId)?.brushingEvents.first
+        #expect(savedEvent?.timestamp == updatedTimestamp)
+    }
+
+    @Test func deleteEventCallsOnEventsChanged() {
+        let event = BrushingEvent(timestamp: Date())
+        let profile = Profile(name: "Test", brushingEvents: [event])
+        let (manager, profileId) = makeManager(with: profile)
+        var callbackCalled = false
+        let vm = BrushingHistoryViewModel(
+            profileManager: manager,
+            profileId: profileId,
+            photoService: PhotoService(),
+            onEventsChanged: { callbackCalled = true }
+        )
+
+        vm.deleteEvent(event)
+        #expect(callbackCalled == true)
     }
 }

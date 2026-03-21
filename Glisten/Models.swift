@@ -63,9 +63,9 @@ struct BrushingReminder: Codable, Equatable, Sendable {
 /// Represents a single teeth brushing event
 struct BrushingEvent: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
-    let timestamp: Date
-    let photoLocalIdentifier: String?
-    
+    var timestamp: Date
+    var photoLocalIdentifier: String?
+
     init(id: UUID = UUID(), timestamp: Date = Date(), photoLocalIdentifier: String? = nil) {
         self.id = id
         self.timestamp = timestamp

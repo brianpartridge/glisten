@@ -345,11 +345,15 @@ struct ProfileDetailView: View {
                 BrushingEventRow(
                     event: event,
                     photoService: viewModel.photoService,
-                    onPhotoTapped: { identifier in
-                        viewModel.photoTapped(identifier: identifier)
-                    },
+                    onPhotoTapped: nil,
                     shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
                 )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let identifier = event.photoLocalIdentifier {
+                        viewModel.photoTapped(identifier: identifier)
+                    }
+                }
 
                 if event.id != viewModel.recentBrushingEvents.last?.id {
                     Divider()
@@ -435,12 +439,6 @@ struct BrushingEventRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if let identifier = event.photoLocalIdentifier {
-                onPhotoTapped?(identifier)
-            }
-        }
         .task(id: shouldLoadThumbnail) {
             if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)

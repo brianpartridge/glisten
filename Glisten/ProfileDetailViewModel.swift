@@ -101,10 +101,17 @@ final class ProfileDetailViewModel {
     }
 
     func makeBrushingHistoryViewModel() -> BrushingHistoryViewModel? {
-        guard let profile = profileManager.getProfile(by: profileId) else {
+        guard profileManager.getProfile(by: profileId) != nil else {
             return nil
         }
-        return BrushingHistoryViewModel(profile: profile, photoService: photoService)
+        return BrushingHistoryViewModel(
+            profileManager: profileManager,
+            profileId: profileId,
+            photoService: photoService,
+            onEventsChanged: { [weak self] in
+                self?.refreshFromProfile()
+            }
+        )
     }
 
     // MARK: - Private
