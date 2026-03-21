@@ -256,23 +256,6 @@ struct ProfileDetailView: View {
 
     private var startBrushingRow: some View {
         VStack(spacing: 8) {
-            if let profile = viewModel.currentProfile() {
-                NavigationLink(destination: BrushingActivityView(
-                    viewModel: BrushingActivityViewModel(
-                        profileManager: viewModel.profileManager,
-                        profile: profile,
-                        photoService: viewModel.photoService,
-                        dismiss: { viewModel.state.navigateToBrushingActivity = false },
-                        onBrushingCompleted: {
-                            viewModel.brushingCompleted()
-                        }
-                    )
-                ), isActive: $viewModel.state.navigateToBrushingActivity) {
-                    EmptyView()
-                }
-                .hidden()
-            }
-
             Button(action: {
                 viewModel.state.navigateToBrushingActivity = true
             }) {
@@ -293,6 +276,25 @@ struct ProfileDetailView: View {
             TipView(setUpRemindersTip)
         }
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .listRowSeparator(.hidden)
+        .background {
+            if let profile = viewModel.currentProfile() {
+                NavigationLink(destination: BrushingActivityView(
+                    viewModel: BrushingActivityViewModel(
+                        profileManager: viewModel.profileManager,
+                        profile: profile,
+                        photoService: viewModel.photoService,
+                        dismiss: { viewModel.state.navigateToBrushingActivity = false },
+                        onBrushingCompleted: {
+                            viewModel.brushingCompleted()
+                        }
+                    )
+                ), isActive: $viewModel.state.navigateToBrushingActivity) {
+                    EmptyView()
+                }
+                .hidden()
+            }
+        }
     }
 
     @ViewBuilder
