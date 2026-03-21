@@ -119,6 +119,11 @@ struct ProfileListView: View {
             ForEach(viewModel.profiles) { profile in
                 ProfileRowView(profile: profile)
                     .contentShape(Rectangle())
+                    #if targetEnvironment(simulator)
+                    .onTapGesture(count: 3) {
+                        viewModel.duplicateProfile(profile)
+                    }
+                    #endif
                     .onTapGesture {
                         viewModel.profileSelected(profile)
                     }

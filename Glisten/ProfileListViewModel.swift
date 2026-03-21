@@ -73,6 +73,23 @@ final class ProfileListViewModel {
         profileSelected(profile)
     }
 
+    #if targetEnvironment(simulator)
+    func duplicateProfile(_ profile: Profile) {
+        let copy = Profile(
+            name: "\(profile.name) COPY",
+            birthday: profile.birthday,
+            avatarImageData: profile.avatarImageData,
+            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+            imageRevealStyle: profile.imageRevealStyle,
+            tintColor: profile.tintColor,
+            brushingEvents: profile.brushingEvents,
+            brushingReminder: profile.brushingReminder
+        )
+        profileManager.addProfile(copy)
+        refreshProfiles()
+    }
+    #endif
+
     func checkOnboardingCreate() {
         if navigationStore.shouldShowOnboardingCreate {
             navigationStore.shouldShowOnboardingCreate = false
