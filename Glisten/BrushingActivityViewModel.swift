@@ -133,12 +133,35 @@ final class BrushingActivityViewModel {
                 }
                 if self?.state.isDayComplete == true {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        withAnimation(.spring(duration: 0.4)) {
+                        withAnimation(.easeInOut(duration: 0.5)) {
                             self?.state.showDayCompleteOverlay = true
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
                             withAnimation(.easeOut(duration: 0.5)) {
                                 self?.state.showDayCompleteOverlay = false
+                            }
+                            if self?.state.completionStreakMessage != nil {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                    withAnimation(.easeInOut(duration: 0.5)) {
+                                        self?.state.showStreakOverlay = true
+                                    }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                                        withAnimation(.easeOut(duration: 0.5)) {
+                                            self?.state.showStreakOverlay = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if self?.state.completionStreakMessage != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        withAnimation(.easeInOut(duration: 0.5)) {
+                            self?.state.showStreakOverlay = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            withAnimation(.easeOut(duration: 0.5)) {
+                                self?.state.showStreakOverlay = false
                             }
                         }
                     }

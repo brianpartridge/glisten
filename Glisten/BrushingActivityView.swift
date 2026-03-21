@@ -33,6 +33,7 @@ struct BrushingActivityView: View {
         var lastOffset: CGSize = .zero
         var completionStreakMessage: String?
         var showDayCompleteOverlay: Bool = false
+        var showStreakOverlay: Bool = false
         var isDayComplete: Bool = false
     }
 
@@ -165,14 +166,6 @@ struct BrushingActivityView: View {
                                         .font(.system(size: containerSize * 0.12))
                                         .fontWeight(.semibold)
                                         .multilineTextAlignment(.center)
-
-                                    if let streakMessage = viewModel.state.completionStreakMessage {
-                                        Text(streakMessage)
-                                            .font(.system(size: containerSize * 0.08))
-                                            .foregroundStyle(.orange)
-                                            .fontWeight(.semibold)
-                                            .multilineTextAlignment(.center)
-                                    }
                                 }
                             }
                             .frame(width: containerSize, height: containerSize)
@@ -208,7 +201,13 @@ struct BrushingActivityView: View {
         .overlay {
             if viewModel.state.showDayCompleteOverlay {
                 dayCompleteOverlay
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.opacity)
+            }
+        }
+        .overlay {
+            if viewModel.state.showStreakOverlay, let streakMessage = viewModel.state.completionStreakMessage {
+                streakOverlay(message: streakMessage)
+                    .transition(.opacity)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -232,6 +231,26 @@ struct BrushingActivityView: View {
 
     // MARK: - Views
 
+    private func streakOverlay(message: String) -> some View {
+        GeometryReader { geometry in
+            let containerSize = geometry.size.width * 0.5
+            VStack(spacing: 12) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: containerSize * 0.4))
+                    .foregroundStyle(.orange)
+
+                Text(message)
+                    .font(.system(size: containerSize * 0.1))
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(width: containerSize, height: containerSize)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .allowsHitTesting(false)
+    }
+
     private var dayCompleteOverlay: some View {
         GeometryReader { geometry in
             let containerSize = geometry.size.width * 0.5
@@ -243,13 +262,6 @@ struct BrushingActivityView: View {
                 Text("Day complete!")
                     .font(.system(size: containerSize * 0.12))
                     .fontWeight(.semibold)
-
-                if let streakMessage = viewModel.state.completionStreakMessage {
-                    Text(streakMessage)
-                        .font(.system(size: containerSize * 0.08))
-                        .foregroundStyle(.orange)
-                        .fontWeight(.semibold)
-                }
             }
             .frame(width: containerSize, height: containerSize)
             .glassEffect(.regular, in: .rect(cornerRadius: 24))
