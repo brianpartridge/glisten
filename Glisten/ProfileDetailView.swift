@@ -54,9 +54,8 @@ struct ProfileDetailView: View {
             ScrollView {
                 VStack(spacing: 32) {
                     profileAvatarSection
-                    startBrushingButton
-                    streakPanel
                     messagePanel
+                    startBrushingButton
                     recentActivitySection
                     Spacer()
                 }
@@ -164,74 +163,34 @@ struct ProfileDetailView: View {
     // MARK: - Subviews
 
     @ViewBuilder
-    private var streakPanel: some View {
-        if viewModel.state.brushingEventCount > 0 {
-            VStack(spacing: 16) {
-                todayProgressView
-                if viewModel.state.currentStreak > 0 {
-                    Divider()
-                    HStack(spacing: 4) {
-                        Image(systemName: "flame.fill")
-                            .foregroundStyle(viewModel.state.currentStreak >= 7 ? .orange : tintColor)
-                        Text("\(viewModel.state.currentStreak)")
-                            .font(.title)
-                            .fontWeight(.bold)
-                        Text(viewModel.state.currentStreak == 1 ? "day streak" : "day streak")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 32)
-        }
-    }
-
-    private var todayProgressView: some View {
-        let count = viewModel.state.todayBrushCount
-        let goal = StreakCalculations.dailyGoal
-        let isComplete = count >= goal
-        return HStack(spacing: 8) {
-            Text("Today")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer()
-            ForEach(0..<goal, id: \.self) { index in
-                Image(systemName: index < count ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(index < count ? .green : .secondary.opacity(0.4))
-            }
-            if isComplete {
-                Text("Complete!")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.green)
-            }
-        }
-    }
-
-    @ViewBuilder
     private var messagePanel: some View {
-        if viewModel.state.isBirthday {
-            Label("Happy Birthday, \(viewModel.state.profileName)!", systemImage: "birthday.cake")
-                .font(.headline)
-                .foregroundStyle(.green)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 32)
+        VStack(spacing: 12) {
+            if viewModel.state.currentStreak > 0 {
+                Label("\(viewModel.state.currentStreak)-day streak", systemImage: "flame.fill")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+            }
+            if viewModel.state.isBirthday {
+                Label("Happy Birthday, \(viewModel.state.profileName)!", systemImage: "birthday.cake")
+                    .font(.headline)
+                    .foregroundStyle(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+            }
+            if viewModel.state.isMuted {
+                Label("Your device is muted", systemImage: "speaker.slash.fill")
+                    .font(.headline)
+                    .foregroundStyle(.yellow)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+            }
         }
-        if viewModel.state.isMuted {
-            Label("Your device is muted", systemImage: "speaker.slash.fill")
-                .font(.headline)
-                .foregroundStyle(.yellow)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 32)
-        }
+        .padding(.horizontal, 32)
     }
 
     private var profileAvatarSection: some View {
@@ -314,56 +273,50 @@ struct ProfileDetailView: View {
     private var recentActivitySection: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !viewModel.recentBrushingEvents.isEmpty {
-                recentActivityHeader
-                recentEventsList
-            }
-        }
-    }
+                Text("Recent Activity")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 32)
 
-    private var recentActivityHeader: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Recent Activity")
-                .font(.title2)
-                .fontWeight(.semibold)
+                LazyVStack(spacing: 0) {
+                    ForEach(viewModel.recentBrushingEvents) { event in
+                        BrushingEventRow(
+                            event: event,
+                            photoService: viewModel.photoService,
+                            onPhotoTapped: nil,
+                            shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if let identifier = event.photoLocalIdentifier {
+                                viewModel.photoTapped(identifier: identifier)
+                            }
+                        }
 
-            Spacer()
+                        Divider()
+                            .padding(.leading, 92)
+                    }
 
-            if viewModel.hasMoreBrushingEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
-                NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
-                    Text("View All")
-                        .font(.body)
-                        .foregroundColor(tintColor)
-                }
-            }
-        }
-        .padding(.horizontal, 32)
-    }
-
-    private var recentEventsList: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(viewModel.recentBrushingEvents) { event in
-                BrushingEventRow(
-                    event: event,
-                    photoService: viewModel.photoService,
-                    onPhotoTapped: nil,
-                    shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if let identifier = event.photoLocalIdentifier {
-                        viewModel.photoTapped(identifier: identifier)
+                    if viewModel.hasMoreBrushingEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
+                        NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
+                            HStack {
+                                Text("View All Activity")
+                                    .font(.body)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                        }
                     }
                 }
-
-                if event.id != viewModel.recentBrushingEvents.last?.id {
-                    Divider()
-                        .padding(.leading, 92)
-                }
+                .background(Color(.systemBackground))
+                .cornerRadius(12)
+                .padding(.horizontal, 16)
             }
         }
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .padding(.horizontal, 16)
     }
 }
 
