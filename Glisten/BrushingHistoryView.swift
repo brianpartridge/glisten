@@ -39,124 +39,91 @@ struct BrushingHistoryView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 24, pinnedViews: []) {
-                // Summary Section
-                if !viewModel.state.isEditing {
-                HStack(spacing: 12) {
-                    // Total count
-                    VStack(spacing: 4) {
-                        Text("\(viewModel.state.totalCount)")
-                            .font(.system(size: 48, weight: .bold))
-                            .foregroundColor(tintColor)
-
-                        Text("Total")
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color(.secondarySystemBackground))
-                    )
-
-                    // Longest streak
-                    VStack(spacing: 4) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "trophy.fill")
-                                .foregroundStyle(.yellow)
-                                .font(.title2)
-                            Text("\(viewModel.state.longestStreak)")
+        List {
+            if !viewModel.state.isEditing {
+                Section {
+                    HStack(spacing: 12) {
+                        VStack(spacing: 4) {
+                            Text("\(viewModel.state.totalCount)")
                                 .font(.system(size: 48, weight: .bold))
                                 .foregroundColor(tintColor)
+                            Text("Total")
+                                .font(.headline)
+                                .foregroundColor(.secondary)
                         }
+                        .frame(maxWidth: .infinity)
 
-                        Text("Best Streak")
-                            .font(.headline)
-                            .foregroundColor(.secondary)
+                        VStack(spacing: 4) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "trophy.fill")
+                                    .foregroundStyle(.yellow)
+                                    .font(.title2)
+                                Text("\(viewModel.state.longestStreak)")
+                                    .font(.system(size: 48, weight: .bold))
+                                    .foregroundColor(tintColor)
+                            }
+                            Text("Best Streak")
+                                .font(.headline)
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color(.secondarySystemBackground))
-                    )
+                    .padding(.vertical, 8)
+                    .listRowSeparator(.hidden)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                }
+            }
 
-                // Events by month
-                if !viewModel.state.hasEvents {
+            if !viewModel.state.hasEvents {
+                Section {
                     VStack(spacing: 12) {
                         Image(systemName: "list.bullet.clipboard")
                             .font(.system(size: 50))
                             .foregroundColor(.secondary)
-
                         Text("No brushing events yet")
                             .font(.body)
                             .foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
-                } else {
-                    ForEach(viewModel.groupedEvents, id: \.0) { monthYear, events in
-                        VStack(alignment: .leading, spacing: 12) {
-                            // Month/Year header
-                            Text(monthYear)
-                                .font(.title3)
-                                .fontWeight(.semibold)
-                                .padding(.horizontal, 16)
-
-                            // Events for this month
-                            LazyVStack(spacing: 0) {
-                                ForEach(events) { event in
-                                    BrushingEventRow(
-                                        event: event,
-                                        photoService: viewModel.photoServiceForRows,
-                                        onPhotoTapped: viewModel.state.isEditing
-                                            ? nil
-                                            : { identifier in
-                                                viewModel.photoTapped(identifier: identifier)
-                                            },
-                                        shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
-                                    )
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if viewModel.state.isEditing {
-                                            viewModel.eventTapped(event)
-                                        } else if let identifier = event.photoLocalIdentifier {
-                                            viewModel.photoTapped(identifier: identifier)
-                                        }
-                                    }
-                                    .overlay(alignment: .trailing) {
-                                        if viewModel.state.isEditing {
-                                            Button(role: .destructive) {
-                                                viewModel.deleteEvent(event)
-                                            } label: {
-                                                Image(systemName: "minus.circle.fill")
-                                                    .font(.title2)
-                                                    .foregroundStyle(.red)
-                                            }
-                                            .padding(.trailing, 16)
-                                        }
-                                    }
-
-                                    if event.id != events.last?.id {
-                                        Divider()
-                                            .padding(.leading, 92)
-                                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            } else {
+                ForEach(viewModel.groupedEvents, id: \.0) { monthYear, events in
+                    Section(header: Text(monthYear)) {
+                        ForEach(events) { event in
+                            BrushingEventRow(
+                                event: event,
+                                photoService: viewModel.photoServiceForRows,
+                                onPhotoTapped: nil,
+                                shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if viewModel.state.isEditing {
+                                    viewModel.eventTapped(event)
+                                } else if let identifier = event.photoLocalIdentifier {
+                                    viewModel.photoTapped(identifier: identifier)
                                 }
                             }
-                            .background(Color(.systemBackground))
-                            .cornerRadius(12)
-                            .padding(.horizontal, 16)
+                            .overlay(alignment: .trailing) {
+                                if viewModel.state.isEditing {
+                                    Button(role: .destructive) {
+                                        viewModel.deleteEvent(event)
+                                    } label: {
+                                        Image(systemName: "minus.circle.fill")
+                                            .font(.title2)
+                                            .foregroundStyle(.red)
+                                    }
+                                    .padding(.trailing, 16)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.large)
         .navigationBarBackButtonHidden(viewModel.state.isEditing)
