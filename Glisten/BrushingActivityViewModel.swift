@@ -123,54 +123,20 @@ final class BrushingActivityViewModel {
     func handleBrushingStateChange(oldValue: BrushingState, newValue: BrushingState) {
         if case .completed = newValue {
             UIApplication.shared.isIdleTimerDisabled = false
-            state.showCompletionOverlay = true
+            state.completionOverlay = .greatJob
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 self?.state.showConfetti = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
                 withAnimation(.easeOut(duration: 0.5)) {
-                    self?.state.showCompletionOverlay = false
+                    self?.state.completionOverlay = nil
                 }
-                if self?.state.isDayComplete == true {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        withAnimation(.easeInOut(duration: 0.5)) {
-                            self?.state.showDayCompleteOverlay = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                            withAnimation(.easeOut(duration: 0.5)) {
-                                self?.state.showDayCompleteOverlay = false
-                            }
-                            if self?.state.completionStreakMessage != nil {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                    withAnimation(.easeInOut(duration: 0.5)) {
-                                        self?.state.showStreakOverlay = true
-                                    }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                                        withAnimation(.easeOut(duration: 0.5)) {
-                                            self?.state.showStreakOverlay = false
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else if self?.state.completionStreakMessage != nil {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        withAnimation(.easeInOut(duration: 0.5)) {
-                            self?.state.showStreakOverlay = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                            withAnimation(.easeOut(duration: 0.5)) {
-                                self?.state.showStreakOverlay = false
-                            }
-                        }
-                    }
-                }
+                self?.scheduleCompletionOverlays()
             }
             saveBrushingEvent()
         } else {
             state.showingFullImage = false
-            state.showCompletionOverlay = true
+            state.completionOverlay = nil
             state.scale = 1.0
             state.offset = .zero
             state.lastScale = 1.0
@@ -300,6 +266,32 @@ final class BrushingActivityViewModel {
             case 50: soundManager.playSound(.halfComplete)
             case 75: soundManager.playSound(.threeQuarterComplete)
             default: break
+            }
+        }
+    }
+
+    private func scheduleCompletionOverlays() {
+        var overlays: [BrushingActivityView.ViewState.CompletionOverlay] = []
+        if state.isDayComplete {
+            overlays.append(.dayComplete)
+        }
+        if let streakMessage = state.completionStreakMessage {
+            overlays.append(.streak(streakMessage))
+        }
+        showOverlaySequence(overlays, index: 0)
+    }
+
+    private func showOverlaySequence(_ overlays: [BrushingActivityView.ViewState.CompletionOverlay], index: Int) {
+        guard index < overlays.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            withAnimation(.easeInOut(duration: 0.5)) {
+                self?.state.completionOverlay = overlays[index]
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                withAnimation(.easeOut(duration: 0.5)) {
+                    self?.state.completionOverlay = nil
+                }
+                self?.showOverlaySequence(overlays, index: index + 1)
             }
         }
     }

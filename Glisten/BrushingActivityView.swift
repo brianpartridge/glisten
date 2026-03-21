@@ -25,16 +25,21 @@ struct BrushingActivityView: View {
         var isPaused: Bool = false
         var showConfetti: Bool = false
         var showingFullImage: Bool = false
-        var showCompletionOverlay: Bool = true
         var emojiCenter: CGPoint = .zero
         var scale: CGFloat = 1.0
         var lastScale: CGFloat = 1.0
         var offset: CGSize = .zero
         var lastOffset: CGSize = .zero
-        var completionStreakMessage: String?
-        var showDayCompleteOverlay: Bool = false
-        var showStreakOverlay: Bool = false
         var isDayComplete: Bool = false
+        var completionStreakMessage: String?
+
+        enum CompletionOverlay: Equatable, Sendable {
+            case greatJob
+            case dayComplete
+            case streak(String)
+        }
+
+        var completionOverlay: CompletionOverlay?
     }
 
     @State var viewModel: BrushingActivityViewModel
@@ -118,98 +123,86 @@ struct BrushingActivityView: View {
                 }
             }
 
-            if !(viewModel.state.brushingState == .completed && (viewModel.state.showingFullImage || !viewModel.state.showCompletionOverlay)) {
-                GeometryReader { geometry in
-                    let containerSize = geometry.size.width * 0.5
+            GeometryReader { geometry in
+                let containerSize = geometry.size.width * 0.5
 
-                    VStack(spacing: 0) {
-                        Spacer()
+                VStack(spacing: 0) {
+                    Spacer()
 
-                        if case .brushing = viewModel.state.brushingState {
-                            EmptyView()
-                        } else {
-                            VStack(spacing: 12) {
-                                switch viewModel.state.brushingState {
-                                case .none:
-                                    EmptyView()
+                    if case .countdown(let remaining) = viewModel.state.brushingState {
+                        centerCard(containerSize: containerSize) {
+                            Text("\(remaining)")
+                                .font(.system(size: containerSize * 0.5, weight: .bold))
+                                .foregroundColor(tintColor)
+                                .transition(.scale.combined(with: .opacity))
 
-                                case .countdown(let remaining):
-                                    Text("\(remaining)")
-                                        .font(.system(size: containerSize * 0.5, weight: .bold))
-                                        .foregroundColor(tintColor)
-                                        .transition(.scale.combined(with: .opacity))
-
-                                    Text("Get ready...")
-                                        .font(.system(size: containerSize * 0.12))
-                                        .fontWeight(.semibold)
-                                        .multilineTextAlignment(.center)
-
-                                case .brushing(_):
-                                    EmptyView()
-
-                                case .completed:
-                                    Text("🎉")
-                                        .font(.system(size: containerSize * 0.5))
-                                        .transition(.scale.combined(with: .opacity))
-                                        .background(
-                                            GeometryReader { geometry in
-                                                Color.clear.onAppear {
-                                                    viewModel.state.emojiCenter = CGPoint(
-                                                        x: geometry.frame(in: .global).midX,
-                                                        y: geometry.frame(in: .global).midY
-                                                    )
-                                                }
+                            Text("Get ready...")
+                                .font(.system(size: containerSize * 0.12))
+                                .fontWeight(.semibold)
+                                .multilineTextAlignment(.center)
+                        }
+                    } else if let overlay = viewModel.state.completionOverlay,
+                              !viewModel.state.showingFullImage {
+                        centerCard(containerSize: containerSize) {
+                            switch overlay {
+                            case .greatJob:
+                                Image(systemName: "party.popper.fill")
+                                    .font(.system(size: containerSize * 0.4))
+                                    .foregroundStyle(tintColor)
+                                    .background(
+                                        GeometryReader { geo in
+                                            Color.clear.onAppear {
+                                                viewModel.state.emojiCenter = CGPoint(
+                                                    x: geo.frame(in: .global).midX,
+                                                    y: geo.frame(in: .global).midY
+                                                )
                                             }
-                                        )
+                                        }
+                                    )
+                                Text("Great job!")
+                                    .font(.system(size: containerSize * 0.12))
+                                    .fontWeight(.semibold)
 
-                                    Text("Great job!")
-                                        .font(.system(size: containerSize * 0.12))
-                                        .fontWeight(.semibold)
-                                        .multilineTextAlignment(.center)
-                                }
+                            case .dayComplete:
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: containerSize * 0.4))
+                                    .foregroundStyle(.green)
+                                Text("Day complete!")
+                                    .font(.system(size: containerSize * 0.12))
+                                    .fontWeight(.semibold)
+
+                            case .streak(let message):
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: containerSize * 0.4))
+                                    .foregroundStyle(.orange)
+                                Text(message)
+                                    .font(.system(size: containerSize * 0.1))
+                                    .fontWeight(.semibold)
+                                    .multilineTextAlignment(.center)
                             }
-                            .frame(width: containerSize, height: containerSize)
+                        }
+                    }
+
+                    Spacer()
+
+                    if case .brushing(let elapsed) = viewModel.state.brushingState {
+                        brushingTimerView(elapsed: elapsed)
+                            .padding(.vertical, 24)
+                            .padding(.horizontal, 32)
                             .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                            .frame(maxWidth: .infinity)
-                        }
-
-                        Spacer()
-
-                        switch viewModel.state.brushingState {
-                        case .brushing(let elapsed):
-                            brushingTimerView(elapsed: elapsed)
-                                .padding(.vertical, 24)
-                                .padding(.horizontal, 32)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                                .padding(.horizontal, 24)
-                                .padding(.bottom, 32)
-
-                        default:
-                            EmptyView()
-                        }
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 32)
                     }
                 }
             }
         }
         .overlay(
             Group {
-                if viewModel.state.showConfetti && viewModel.state.showCompletionOverlay && !viewModel.state.showingFullImage {
+                if viewModel.state.showConfetti && viewModel.state.completionOverlay == .greatJob && !viewModel.state.showingFullImage {
                     ConfettiView(centerPoint: viewModel.state.emojiCenter)
                 }
             }
         )
-        .overlay {
-            if viewModel.state.showDayCompleteOverlay {
-                dayCompleteOverlay
-                    .transition(.opacity)
-            }
-        }
-        .overlay {
-            if viewModel.state.showStreakOverlay, let streakMessage = viewModel.state.completionStreakMessage {
-                streakOverlay(message: streakMessage)
-                    .transition(.opacity)
-            }
-        }
         .navigationBarTitleDisplayMode(.inline)
         .tint(tintColor)
         .task {
@@ -231,43 +224,13 @@ struct BrushingActivityView: View {
 
     // MARK: - Views
 
-    private func streakOverlay(message: String) -> some View {
-        GeometryReader { geometry in
-            let containerSize = geometry.size.width * 0.5
-            VStack(spacing: 12) {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: containerSize * 0.4))
-                    .foregroundStyle(.orange)
-
-                Text(message)
-                    .font(.system(size: containerSize * 0.1))
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(width: containerSize, height: containerSize)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func centerCard<Content: View>(containerSize: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 12) {
+            content()
         }
-        .allowsHitTesting(false)
-    }
-
-    private var dayCompleteOverlay: some View {
-        GeometryReader { geometry in
-            let containerSize = geometry.size.width * 0.5
-            VStack(spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: containerSize * 0.4))
-                    .foregroundStyle(.green)
-
-                Text("Day complete!")
-                    .font(.system(size: containerSize * 0.12))
-                    .fontWeight(.semibold)
-            }
-            .frame(width: containerSize, height: containerSize)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .allowsHitTesting(false)
+        .frame(width: containerSize, height: containerSize)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .frame(maxWidth: .infinity)
     }
 
     private func brushingTimerView(elapsed: TimeInterval) -> some View {
