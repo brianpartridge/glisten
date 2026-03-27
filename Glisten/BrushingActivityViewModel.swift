@@ -64,8 +64,10 @@ final class BrushingActivityViewModel {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            if case .brushing = self.state.brushingState, !self.state.isPaused {
-                self.togglePause()
+            MainActor.assumeIsolated {
+                if case .brushing = self.state.brushingState, !self.state.isPaused {
+                    self.togglePause()
+                }
             }
         }
     }
@@ -175,14 +177,16 @@ final class BrushingActivityViewModel {
         var remaining = countdownDuration
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            withAnimation {
-                remaining -= 1
-                if remaining > 0 {
-                    self.state.brushingState = .countdown(remaining: remaining)
-                    self.soundManager.playSound(.countdownTick)
-                } else {
-                    self.stopTimer()
-                    self.startBrushing()
+            MainActor.assumeIsolated {
+                withAnimation {
+                    remaining -= 1
+                    if remaining > 0 {
+                        self.state.brushingState = .countdown(remaining: remaining)
+                        self.soundManager.playSound(.countdownTick)
+                    } else {
+                        self.stopTimer()
+                        self.startBrushing()
+                    }
                 }
             }
         }
@@ -199,20 +203,22 @@ final class BrushingActivityViewModel {
 
         let startTime = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self, !self.state.isPaused else { return }
-
-            let elapsed = self.pausedElapsedTime + Date().timeIntervalSince(startTime)
-
-            if elapsed >= self.brushingDuration {
-                withAnimation {
-                    self.stopTimer()
-                    self.state.brushingState = .completed
+            MainActor.assumeIsolated {
+                guard let self, !self.state.isPaused else { return }
+                
+                let elapsed = self.pausedElapsedTime + Date().timeIntervalSince(startTime)
+                
+                if elapsed >= self.brushingDuration {
+                    withAnimation {
+                        self.stopTimer()
+                        self.state.brushingState = .completed
+                    }
+                    self.soundManager.stopBackgroundMusic()
+                    self.soundManager.playSound(.completed)
+                } else {
+                    self.state.brushingState = .brushing(elapsed: elapsed)
+                    self.checkMilestones(elapsed: elapsed)
                 }
-                self.soundManager.stopBackgroundMusic()
-                self.soundManager.playSound(.completed)
-            } else {
-                self.state.brushingState = .brushing(elapsed: elapsed)
-                self.checkMilestones(elapsed: elapsed)
             }
         }
     }
@@ -239,20 +245,22 @@ final class BrushingActivityViewModel {
 
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self, !self.state.isPaused else { return }
-
-            let elapsed = accumulatedTime + Date().timeIntervalSince(resumeStartTime)
-
-            if elapsed >= self.brushingDuration {
-                withAnimation {
-                    self.stopTimer()
-                    self.state.brushingState = .completed
+            MainActor.assumeIsolated {
+                guard let self, !self.state.isPaused else { return }
+                
+                let elapsed = accumulatedTime + Date().timeIntervalSince(resumeStartTime)
+                
+                if elapsed >= self.brushingDuration {
+                    withAnimation {
+                        self.stopTimer()
+                        self.state.brushingState = .completed
+                    }
+                    self.soundManager.stopBackgroundMusic()
+                    self.soundManager.playSound(.completed)
+                } else {
+                    self.state.brushingState = .brushing(elapsed: elapsed)
+                    self.checkMilestones(elapsed: elapsed)
                 }
-                self.soundManager.stopBackgroundMusic()
-                self.soundManager.playSound(.completed)
-            } else {
-                self.state.brushingState = .brushing(elapsed: elapsed)
-                self.checkMilestones(elapsed: elapsed)
             }
         }
     }
