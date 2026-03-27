@@ -38,7 +38,22 @@ struct ProfileListViewModelTests {
         vm.profileSelected(profile)
 
         #expect(vm.navigationStore.selectedProfileId == profile.id)
-        #expect(vm.navigationStore.shouldNavigateToDetail == true)
+    }
+
+    @Test func navigateToProfileReplacesSelectedProfile() {
+        let manager = ProfileManager(userDefaults: makeDefaults())
+        let firstProfile = Profile(name: "Emma")
+        let secondProfile = Profile(name: "Liam")
+        manager.addProfile(firstProfile)
+        manager.addProfile(secondProfile)
+
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore())
+
+        vm.navigateToProfile(id: firstProfile.id)
+        #expect(vm.navigationStore.selectedProfileId == firstProfile.id)
+
+        vm.navigateToProfile(id: secondProfile.id)
+        #expect(vm.navigationStore.selectedProfileId == secondProfile.id)
     }
 
     @Test func profilesRefreshAfterCreation() {

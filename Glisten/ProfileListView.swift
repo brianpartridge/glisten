@@ -22,31 +22,25 @@ struct ProfileListView: View {
 
     @State var viewModel: ProfileListViewModel
 
+    private var navigationPath: Binding<[UUID]> {
+        Binding(
+            get: {
+                viewModel.navigationStore.selectedProfileId.map { [$0] } ?? []
+            },
+            set: { newPath in
+                viewModel.navigationStore.selectedProfileId = newPath.last
+            }
+        )
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: navigationPath) {
             ZStack {
                 if viewModel.profiles.isEmpty {
                     emptyStateView
                 } else {
                     profileListView
                 }
-
-                NavigationLink(
-                    destination: Group {
-                        if let profileId = viewModel.navigationStore.selectedProfileId {
-                            ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: profileId))
-                        }
-                    },
-                    isActive: Binding(
-                        get: { viewModel.navigationStore.shouldNavigateToDetail },
-                        set: { newValue in
-                            viewModel.navigationStore.shouldNavigateToDetail = newValue
-                        }
-                    )
-                ) {
-                    EmptyView()
-                }
-                .hidden()
             }
             #if targetEnvironment(simulator)
             .onTapGesture(count: 3) {
@@ -73,8 +67,12 @@ struct ProfileListView: View {
                     }
                 }
             }
-            .onChange(of: viewModel.navigationStore.shouldNavigateToDetail) { _, newValue in
-                if !newValue {
+            .navigationDestination(for: UUID.self) { profileId in
+                ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: profileId))
+                    .id(profileId)
+            }
+            .onChange(of: viewModel.navigationStore.selectedProfileId) { _, newValue in
+                if newValue == nil {
                     viewModel.refreshProfiles()
                 }
             }

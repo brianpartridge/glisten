@@ -38,8 +38,7 @@ final class ProfileListViewModel {
     }
 
     func profileSelected(_ profile: Profile) {
-        navigationStore.selectedProfileId = profile.id
-        navigationStore.shouldNavigateToDetail = true
+        navigationStore.navigateToProfile(id: profile.id)
     }
 
     func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
