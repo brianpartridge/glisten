@@ -94,7 +94,7 @@ final class NotificationScheduler {
         content.title = message.title
         content.body = message.body
         content.sound = .default
-        content.userInfo = ["profileId": profileId.uuidString, "period": period]
+        content.userInfo = Self.notificationUserInfo(profileId: profileId, period: period)
 
         var dateComponents = DateComponents()
         dateComponents.hour = hour
@@ -111,5 +111,12 @@ final class NotificationScheduler {
 
     static func notificationIdentifier(profileId: UUID, period: String) -> String {
         NotificationCalculations.notificationIdentifier(profileId: profileId, period: period)
+    }
+
+    static func notificationUserInfo(profileId: UUID, period: String) -> [AnyHashable: Any] {
+        [
+            "url": DeepLink.profileDetail(identifier: profileId.uuidString).urlString,
+            "period": period
+        ]
     }
 }

@@ -197,7 +197,7 @@ final class ProfileDetailViewModel {
             content.title = message.title
             content.body = message.body
             content.sound = .default
-            content.userInfo = ["profileId": profileId.uuidString, "period": "test"]
+            content.userInfo = NotificationScheduler.notificationUserInfo(profileId: profileId, period: "test")
 
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
             let request = UNNotificationRequest(identifier: "glisten.test.\(profileId.uuidString)", content: content, trigger: trigger)
