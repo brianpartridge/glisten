@@ -15,6 +15,7 @@ struct GlistenApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var profileManager = ProfileManager()
     @State private var navigationStore = NavigationStore()
+    @State private var appRouter = AppRouter()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     init() {
@@ -39,7 +40,11 @@ struct GlistenApp: App {
                 }
             }
             .onAppear {
-                appDelegate.navigationStore = navigationStore
+                appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
+                appDelegate.appRouter = appRouter
+            }
+            .onOpenURL { url in
+                appRouter.handleIncomingURL(url)
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -59,7 +64,14 @@ struct GlistenApp: App {
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     static var orientationLock = UIInterfaceOrientationMask.portrait
-    var navigationStore: NavigationStore?
+    private var pendingNotificationUserInfo: [AnyHashable: Any]?
+    var appRouter: AppRouter? {
+        didSet {
+            guard let appRouter, let pendingNotificationUserInfo else { return }
+            appRouter.handleNotificationUserInfo(pendingNotificationUserInfo)
+            self.pendingNotificationUserInfo = nil
+        }
+    }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
@@ -74,10 +86,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let userInfo = response.notification.request.content.userInfo
-        if let profileIdString = userInfo["profileId"] as? String,
-           let profileId = UUID(uuidString: profileIdString) {
-            Task { @MainActor in
-                self.navigationStore?.navigateToProfile(id: profileId)
+        Task { @MainActor in
+            if let appRouter = self.appRouter {
+                appRouter.handleNotificationUserInfo(userInfo)
+            } else {
+                self.pendingNotificationUserInfo = userInfo
             }
         }
         completionHandler()

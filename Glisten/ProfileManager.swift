@@ -70,6 +70,20 @@ final class ProfileManager {
         profiles.first { $0.id == id }
     }
 
+    func resolve(_ deepLink: DeepLink) -> UUID? {
+        switch deepLink {
+        case .profileDetail(let identifier):
+            if let profileId = UUID(uuidString: identifier),
+               let profile = getProfile(by: profileId) {
+                return profile.id
+            }
+
+            return profiles.first {
+                $0.name.caseInsensitiveCompare(identifier) == .orderedSame
+            }?.id
+        }
+    }
+
     // MARK: - Import / Export
 
     func exportData() throws -> Data {
@@ -85,4 +99,3 @@ final class ProfileManager {
         saveProfiles()
     }
 }
-

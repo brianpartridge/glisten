@@ -42,6 +42,50 @@ struct ProfileManagerTests {
         #expect(manager.getProfile(by: UUID()) == nil)
     }
 
+    @Test func resolveProfileDetailByUUID() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+
+        let found = manager.resolve(.profileDetail(identifier: profile.id.uuidString))
+
+        #expect(found == profile.id)
+    }
+
+    @Test func resolveProfileDetailByCaseInsensitiveName() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+
+        let found = manager.resolve(.profileDetail(identifier: "emma"))
+
+        #expect(found == profile.id)
+    }
+
+    @Test func resolveProfileDetailByNameUsesFirstStoredMatch() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+        let firstProfile = Profile(name: "Emma")
+        let secondProfile = Profile(name: "emma")
+        manager.addProfile(firstProfile)
+        manager.addProfile(secondProfile)
+
+        let found = manager.resolve(.profileDetail(identifier: "EMMA"))
+
+        #expect(found == firstProfile.id)
+    }
+
+    @Test func resolveProfileDetailReturnsNilWhenUnknown() {
+        let defaults = makeDefaults()
+        let manager = ProfileManager(userDefaults: defaults)
+
+        let found = manager.resolve(.profileDetail(identifier: "unknown"))
+
+        #expect(found == nil)
+    }
+
     @Test func updateProfile() {
         let defaults = makeDefaults()
         let manager = ProfileManager(userDefaults: defaults)
