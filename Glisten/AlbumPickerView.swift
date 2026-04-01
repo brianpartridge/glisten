@@ -10,7 +10,7 @@ import Photos
 
 struct AlbumPickerView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var photoService = PhotoService()
+    @State private var photoService: PhotoService = RealPhotoService()
     
     @State private var albums: [PHAssetCollection] = []
     @State private var isAuthorized = false
@@ -199,7 +199,7 @@ struct AlbumRow: View {
         
         guard let firstAsset = assets.firstObject else { return }
         
-        let photoService = PhotoService()
+        let photoService: PhotoService = RealPhotoService()
         thumbnailImage = await photoService.loadImage(
             for: firstAsset,
             targetSize: CGSize(width: 120, height: 120)

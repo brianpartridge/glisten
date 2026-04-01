@@ -261,7 +261,7 @@ struct BrushingEventEditorView: View {
         BrushingHistoryView(viewModel: BrushingHistoryViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: RealPhotoService()
         ))
     }
 }

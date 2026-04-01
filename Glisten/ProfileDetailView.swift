@@ -511,7 +511,8 @@ struct BirthdayConfettiView: View {
         ProfileDetailView(viewModel: ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: RealPhotoService()
         ))
     }
 }
+

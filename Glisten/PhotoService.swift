@@ -8,8 +8,25 @@
 import Photos
 import UIKit
 
-@MainActor @Observable
-final class PhotoService {
+@MainActor
+protocol PhotoService {
+    func requestAuthorization() async -> Bool
+    func fetchUserAlbums() -> [PHAssetCollection]
+    func getAlbumTitle(for identifier: String) -> String?
+    func getRandomPhoto(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> PHAsset?
+    func loadImage(for asset: PHAsset, targetSize: CGSize, contentMode: PHImageContentMode?) async -> UIImage?
+    func loadImage(for localIdentifier: String, targetSize: CGSize, contentMode: PHImageContentMode) async -> UIImage?
+    func loadThumbnail(for localIdentifier: String) async -> UIImage?
+}
+
+extension PhotoService {
+    func loadImage(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
+        await loadImage(for: asset, targetSize: targetSize, contentMode: nil)
+    }
+}
+
+@Observable
+final class RealPhotoService: PhotoService {
     var authorizationStatus: PHAuthorizationStatus = .notDetermined
     
     init() {
@@ -80,7 +97,7 @@ final class PhotoService {
     
     // MARK: - Random Photo
     
-    func getRandomPhoto(from albumIdentifier: String, recentlyUsedIdentifiers: [String] = []) -> PHAsset? {
+    func getRandomPhoto(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> PHAsset? {
         guard let collection = PHAssetCollection.fetchAssetCollections(
             withLocalIdentifiers: [albumIdentifier],
             options: nil
@@ -101,20 +118,28 @@ final class PhotoService {
             assetsByIdentifier[asset.localIdentifier] = asset
         }
 
-        // Sliding window: exclude the most recent half of the album to avoid repeats
-        let windowSize = assets.count / 2
-        let excludedIdentifiers = Set(recentlyUsedIdentifiers.suffix(windowSize))
-
         let allIdentifiers = Set(assetsByIdentifier.keys)
-        let availableIdentifiers = allIdentifiers.subtracting(excludedIdentifiers)
+        let seenIdentifiers = Set(viewedIdentifiers)
 
-        // Pick a random identifier and look up the asset
-        guard let randomIdentifier = availableIdentifiers.randomElement(),
-              let randomAsset = assetsByIdentifier[randomIdentifier] else {
-            return nil
+        // 1) Prefer assets that have never been used before
+        let neverUsedIdentifiers = allIdentifiers.subtracting(seenIdentifiers)
+        if let randomNeverUsed = neverUsedIdentifiers.randomElement(),
+           let neverUsedAsset = assetsByIdentifier[randomNeverUsed] {
+            return neverUsedAsset
         }
 
-        return randomAsset
+        // 2) Fallback: avoid the most recently used half of the identifiers to reduce repeats
+        let windowSize = max(1, assets.count / 2)
+        let excludedIdentifiers = Set(recentlyUsedIdentifiers.suffix(windowSize))
+        let availableIdentifiers = allIdentifiers.subtracting(excludedIdentifiers)
+
+        if let randomIdentifier = availableIdentifiers.randomElement(),
+           let randomAsset = assetsByIdentifier[randomIdentifier] {
+            return randomAsset
+        }
+
+        // If all else fails (e.g., every asset is in the excluded window), return any random asset
+        return assetsByIdentifier.randomElement()?.value
     }
     
     // MARK: - Image Loading
@@ -122,7 +147,7 @@ final class PhotoService {
     func loadImage(
         for asset: PHAsset,
         targetSize: CGSize,
-        contentMode: PHImageContentMode = .aspectFill
+        contentMode: PHImageContentMode?
     ) async -> UIImage? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
@@ -133,7 +158,7 @@ final class PhotoService {
             PHImageManager.default().requestImage(
                 for: asset,
                 targetSize: targetSize,
-                contentMode: contentMode,
+                contentMode: contentMode ?? .aspectFill,
                 options: options
             ) { image, _ in
                 continuation.resume(returning: image)
@@ -172,5 +197,40 @@ final class PhotoService {
             contentMode: .aspectFill
         )
     }
+}
+
+struct FakePhotoService: PhotoService {
+    // Configuration
+    var albums: [String: [String]] = [:] // albumId -> asset identifiers
+    var authorizationGranted: Bool = true
+    // Tracking of image loads (not essential for selection tests)
+    var images: [String: UIImage] = [:]
+
+    @MainActor func requestAuthorization() async -> Bool { authorizationGranted }
+    @MainActor func fetchUserAlbums() -> [PHAssetCollection] { [] }
+    @MainActor func getAlbumTitle(for identifier: String) -> String? { identifier }
+
+    @MainActor func getRandomPhoto(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> PHAsset? {
+        // Simulate selection using identifiers only; return a PHAsset placeholder via localIdentifier mapping is not possible without Photos.
+        // Instead, return nil here; tests will target selection logic via a helper below.
+        return nil
+    }
+
+    // Convenience for tests: pure selection with identifiers
+    func selectIdentifier(from albumIdentifier: String, viewed: [String], recent: [String]) -> String? {
+        guard let all = albums[albumIdentifier], !all.isEmpty else { return nil }
+        let allSet = Set(all)
+        let seen = Set(viewed)
+        let neverUsed = allSet.subtracting(seen)
+        if let pick = neverUsed.first { return pick }
+        let windowSize = max(1, all.count / 2)
+        let excluded = Set(recent.suffix(windowSize))
+        let available = allSet.subtracting(excluded)
+        return available.first ?? all.first
+    }
+
+    @MainActor func loadImage(for asset: PHAsset, targetSize: CGSize, contentMode: PHImageContentMode?) async -> UIImage? { nil }
+    @MainActor func loadImage(for localIdentifier: String, targetSize: CGSize, contentMode: PHImageContentMode) async -> UIImage? { images[localIdentifier] }
+    @MainActor func loadThumbnail(for localIdentifier: String) async -> UIImage? { images[localIdentifier] }
 }
 

@@ -629,7 +629,7 @@ struct FlipTileView: View {
         BrushingActivityView(viewModel: BrushingActivityViewModel(
             profileManager: ProfileManager(),
             profile: Profile(name: "Emma", avatarImageData: nil, brushingEvents: []),
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {}
         ))
     }

@@ -27,7 +27,7 @@ struct BrushingActivityViewModelTests {
         return BrushingActivityViewModel(
             profileManager: mgr,
             profile: profile,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {}
         )
     }
@@ -80,7 +80,7 @@ struct BrushingActivityViewModelTests {
         let vm = BrushingActivityViewModel(
             profileManager: manager,
             profile: profile,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {},
             onBrushingCompleted: { completedCalled = true }
         )
@@ -130,7 +130,7 @@ struct BrushingActivityViewModelTests {
         let vm = BrushingActivityViewModel(
             profileManager: manager,
             profile: profile,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {}
         )
 
@@ -153,7 +153,7 @@ struct BrushingActivityViewModelTests {
         let vm = BrushingActivityViewModel(
             profileManager: manager,
             profile: profile,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {}
         )
 
@@ -171,7 +171,7 @@ struct BrushingActivityViewModelTests {
         let vm = BrushingActivityViewModel(
             profileManager: manager,
             profile: profile,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             dismiss: {}
         )
 
@@ -186,3 +186,4 @@ struct BrushingActivityViewModelTests {
         #expect(vm.progressFraction(elapsed: vm.brushingDuration * 2) == 1.0) // Clamped
     }
 }
+

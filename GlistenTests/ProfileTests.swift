@@ -7,6 +7,7 @@ import Testing
 import Foundation
 @testable import Glisten
 
+@MainActor
 struct ProfileTests {
 
     @Test func roundtrip() throws {

@@ -49,7 +49,7 @@ final class ProfileCreationViewModel: Identifiable {
             avatarImage = profile.avatarImage
 
             if let albumId = profile.selectedAlbumIdentifier {
-                state.selectedAlbumTitle = PhotoService().getAlbumTitle(for: albumId)
+                state.selectedAlbumTitle = RealPhotoService().getAlbumTitle(for: albumId)
             }
         }
     }

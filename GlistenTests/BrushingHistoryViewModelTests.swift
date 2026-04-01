@@ -29,7 +29,7 @@ struct BrushingHistoryViewModelTests {
             ]
         )
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.totalCount == 2)
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
@@ -41,7 +41,7 @@ struct BrushingHistoryViewModelTests {
     @Test func emptyProfileHasNoEvents() {
         let profile = Profile(name: "Empty")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.totalCount == 0)
         #expect(vm.state.hasEvents == false)
@@ -51,7 +51,7 @@ struct BrushingHistoryViewModelTests {
     @Test func viewAppearedSetsShouldLoadThumbnails() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.shouldLoadThumbnails == false)
         vm.viewAppeared()
@@ -61,7 +61,7 @@ struct BrushingHistoryViewModelTests {
     @Test func photoTappedSetsIdentifier() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         vm.photoTapped(identifier: "photo-123")
         #expect(vm.state.fullscreenPhotoIdentifier == "photo-123")
@@ -79,7 +79,7 @@ struct BrushingHistoryViewModelTests {
         }
         let profile = Profile(name: "Test", brushingEvents: events)
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.longestStreak == 3)
     }
@@ -88,7 +88,7 @@ struct BrushingHistoryViewModelTests {
         let events = [BrushingEvent(timestamp: Date())]
         let profile = Profile(name: "Test", brushingEvents: events)
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.longestStreak == 0)
     }
@@ -96,7 +96,7 @@ struct BrushingHistoryViewModelTests {
     @Test func fullscreenPhotoDismissedClearsState() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         vm.photoTapped(identifier: "photo-123")
         vm.fullscreenPhotoDismissed()
@@ -108,7 +108,7 @@ struct BrushingHistoryViewModelTests {
     @Test func editButtonTappedShowsParentalGate() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         vm.editButtonTapped()
         #expect(vm.state.activeSheet == .parentalGate)
@@ -117,7 +117,7 @@ struct BrushingHistoryViewModelTests {
     @Test func parentalGateSucceededEnablesEditing() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         vm.parentalGateSucceeded()
         #expect(vm.state.isEditing == true)
@@ -126,7 +126,7 @@ struct BrushingHistoryViewModelTests {
     @Test func doneEditingDisablesEditing() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         vm.parentalGateSucceeded()
         vm.doneEditingTapped()
@@ -137,7 +137,7 @@ struct BrushingHistoryViewModelTests {
         let event = BrushingEvent(timestamp: Date())
         let profile = Profile(name: "Test", brushingEvents: [event])
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         #expect(vm.state.totalCount == 1)
         vm.deleteEvent(event)
@@ -148,7 +148,7 @@ struct BrushingHistoryViewModelTests {
     @Test func saveEventAddsNewEvent() {
         let profile = Profile(name: "Test")
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         let newEvent = BrushingEvent(timestamp: Date())
         vm.saveEvent(newEvent, replacing: nil)
@@ -160,7 +160,7 @@ struct BrushingHistoryViewModelTests {
         let originalEvent = BrushingEvent(timestamp: Date().addingTimeInterval(-3600))
         let profile = Profile(name: "Test", brushingEvents: [originalEvent])
         let (manager, profileId) = makeManager(with: profile)
-        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: PhotoService())
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profileId, photoService: FakePhotoService())
 
         let updatedTimestamp = Date()
         let updatedEvent = BrushingEvent(id: originalEvent.id, timestamp: updatedTimestamp)
@@ -178,7 +178,7 @@ struct BrushingHistoryViewModelTests {
         let vm = BrushingHistoryViewModel(
             profileManager: manager,
             profileId: profileId,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             onEventsChanged: { callbackCalled = true }
         )
 
@@ -186,3 +186,4 @@ struct BrushingHistoryViewModelTests {
         #expect(callbackCalled == true)
     }
 }
+

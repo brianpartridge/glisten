@@ -45,7 +45,7 @@ final class ProfileListViewModel {
         ProfileDetailViewModel(
             profileManager: profileManager,
             profileId: profileId,
-            photoService: PhotoService(),
+            photoService: RealPhotoService(),
             onProfileDeleted: { [weak self] in
                 self?.navigationStore.clearNavigation()
             }
@@ -121,3 +121,4 @@ final class ProfileListViewModel {
         profileSelected(profile)
     }
 }
+

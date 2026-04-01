@@ -109,8 +109,9 @@ final class BrushingActivityViewModel {
         let recentPhotoIdentifiers = profile.brushingEvents
             .sorted(by: { $0.timestamp < $1.timestamp })
             .compactMap { $0.photoLocalIdentifier }
+        let viewedPhotoIdentifiers = Set(profile.brushingEvents.compactMap { $0.photoLocalIdentifier })
 
-        guard let asset = photoService.getRandomPhoto(from: albumId, recentlyUsedIdentifiers: recentPhotoIdentifiers) else { return }
+        guard let asset = photoService.getRandomPhoto(from: albumId, viewedIdentifiers: Array(viewedPhotoIdentifiers), recentlyUsedIdentifiers: recentPhotoIdentifiers) else { return }
         selectedPhotoAsset = asset
 
         if let image = await photoService.loadImage(
@@ -330,3 +331,4 @@ final class BrushingActivityViewModel {
         onBrushingCompleted?()
     }
 }
+

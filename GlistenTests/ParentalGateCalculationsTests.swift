@@ -7,6 +7,7 @@ import Testing
 import Foundation
 @testable import Glisten
 
+@MainActor
 struct ParentalGateCalculationsTests {
 
     @Test func generateChallengeProducesValidQuestion() {

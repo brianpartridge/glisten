@@ -26,7 +26,6 @@ struct GridCalculationsTests {
         // 0.5:1 portrait with 120 tiles
         let (cols, rows) = GridCalculations.gridDimensions(totalTiles: 120, aspectRatio: 0.5)
         // idealRows = sqrt(120/0.5) ≈ 15.5 → 15 (round), cols = round(120/15) = 8 (round)
-        let total = cols * rows
         // Just verify reasonable grid
         #expect(cols >= 1)
         #expect(rows >= 1)

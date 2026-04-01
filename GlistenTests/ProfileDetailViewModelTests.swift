@@ -29,7 +29,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.state.profileName == "Emma")
@@ -42,7 +42,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.editProfileViewModel == nil)
@@ -56,7 +56,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         // Simulate a brushing event being added externally
@@ -79,7 +79,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.previousBrushingEvents.count == 3)
@@ -97,7 +97,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.todayBrushingEvents.count == 2)
@@ -109,7 +109,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         vm.photoTapped(identifier: "photo-123")
@@ -134,7 +134,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.state.todayBrushCount == 2)
@@ -146,7 +146,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService()
+            photoService: FakePhotoService()
         )
 
         #expect(vm.state.todayBrushCount == 0)
@@ -159,7 +159,7 @@ struct ProfileDetailViewModelTests {
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
-            photoService: PhotoService(),
+            photoService: FakePhotoService(),
             onProfileDeleted: { deleteCalled = true }
         )
 
@@ -172,3 +172,4 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.profileWasDeleted == true)
     }
 }
+
