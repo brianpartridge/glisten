@@ -255,6 +255,7 @@ struct ProfileDetailView: View {
                         viewModel.photoTapped(identifier: identifier)
                     }
                 }
+                .listRowInsets(EdgeInsets())
             }
         }
     }
@@ -280,7 +281,8 @@ struct ProfileDetailView: View {
             TipView(addMorePhotosTip)
             TipView(setUpRemindersTip)
         }
-        .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+        .padding(16)
+        .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
         .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
         .transaction { transaction in
@@ -323,6 +325,7 @@ struct ProfileDetailView: View {
                             viewModel.photoTapped(identifier: identifier)
                         }
                     }
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                 }
 
@@ -377,8 +380,8 @@ struct BrushingEventRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 16) {
-            if let identifier = event.photoLocalIdentifier {
+        HStack(spacing: 10) {
+            if event.photoLocalIdentifier != nil {
                 Group {
                     if let thumbnail = thumbnailImage {
                         Image(uiImage: thumbnail)
@@ -392,13 +395,13 @@ struct BrushingEventRow: View {
                             )
                     }
                 }
-                .frame(width: 60, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             } else {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 60))
+                    .font(.system(size: 52))
                     .foregroundColor(.green)
-                    .frame(width: 60, height: 60)
+                    .frame(width: 52, height: 52)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -419,7 +422,7 @@ struct BrushingEventRow: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 16)
         .task(id: shouldLoadThumbnail) {
             if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)

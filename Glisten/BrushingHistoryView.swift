@@ -108,6 +108,7 @@ struct BrushingHistoryView: View {
                                     viewModel.photoTapped(identifier: identifier)
                                 }
                             }
+                            .listRowInsets(EdgeInsets())
                             .overlay(alignment: .trailing) {
                                 if viewModel.state.isEditing {
                                     Button(role: .destructive) {
