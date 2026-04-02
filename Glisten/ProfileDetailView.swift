@@ -50,6 +50,8 @@ struct ProfileDetailView: View {
 
     var body: some View {
         ZStack {
+            AmbientBackgroundView(accentColor: tintColor)
+
             List {
                 // Header section: full-bleed avatar, name, messages
                 Section {
@@ -70,6 +72,8 @@ struct ProfileDetailView: View {
                 previousSection
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
 
             if viewModel.state.showConfetti {
                 BirthdayConfettiView()
@@ -230,6 +234,7 @@ struct ProfileDetailView: View {
                 .fontWeight(.bold)
         }
         .padding(.top, 24)
+        .padding(.bottom, 4)
     }
 
     private var todaySection: some View {
@@ -277,6 +282,7 @@ struct ProfileDetailView: View {
         }
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         .listRowSeparator(.hidden)
+        .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
         .background {
             if let profile = viewModel.currentProfile() {
                 NavigationLink(destination: BrushingActivityView(
@@ -314,12 +320,14 @@ struct ProfileDetailView: View {
                             viewModel.photoTapped(identifier: identifier)
                         }
                     }
+                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                 }
 
                 if viewModel.hasMorePreviousEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
                     NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
                         Text("View All Activity")
                     }
+                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                 }
             }
         }
@@ -515,4 +523,3 @@ struct BirthdayConfettiView: View {
         ))
     }
 }
-

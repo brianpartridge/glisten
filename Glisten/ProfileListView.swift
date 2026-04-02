@@ -36,6 +36,8 @@ struct ProfileListView: View {
     var body: some View {
         NavigationStack(path: navigationPath) {
             ZStack {
+                AmbientBackgroundView(accentColor: nil)
+
                 if viewModel.profiles.isEmpty {
                     emptyStateView
                 } else {
@@ -110,12 +112,16 @@ struct ProfileListView: View {
                     .cornerRadius(10)
             }
         }
+        .padding(28)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28))
+        .padding(.horizontal, 24)
     }
 
     private var profileListView: some View {
         List {
             ForEach(viewModel.profiles) { profile in
                 ProfileRowView(profile: profile)
+                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                     .contentShape(Rectangle())
                     #if targetEnvironment(simulator)
                     .onTapGesture(count: 3) {
@@ -124,9 +130,11 @@ struct ProfileListView: View {
                     #endif
                     .onTapGesture {
                         viewModel.profileSelected(profile)
-                    }
+                }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.clear)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: {
