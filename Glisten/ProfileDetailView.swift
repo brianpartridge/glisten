@@ -268,9 +268,9 @@ struct ProfileDetailView: View {
                     .font(.headline)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 16)
                     .background(tintColor)
-                    .cornerRadius(12)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
             let startBrushingTip = StartBrushingTip()
@@ -280,9 +280,12 @@ struct ProfileDetailView: View {
             TipView(addMorePhotosTip)
             TipView(setUpRemindersTip)
         }
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
         .listRowSeparator(.hidden)
         .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
+        .transaction { transaction in
+            transaction.animation = nil
+        }
         .background {
             if let profile = viewModel.currentProfile() {
                 NavigationLink(destination: BrushingActivityView(
