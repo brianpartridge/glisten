@@ -17,9 +17,14 @@ struct ProfileDetailViewModelTests {
         return defaults
     }
 
-    private func makeManagerWithProfile(name: String = "Emma", tintColor: ProfileColor = .blue, events: [BrushingEvent] = []) -> (ProfileManager, Profile) {
+    private func makeManagerWithProfile(
+        name: String = "Emma",
+        tintColor: ProfileColor = .blue,
+        birthday: Date = Date(),
+        events: [BrushingEvent] = []
+    ) -> (ProfileManager, Profile) {
         let manager = ProfileManager(userDefaults: makeDefaults())
-        let profile = Profile(name: name, tintColor: tintColor, brushingEvents: events)
+        let profile = Profile(name: name, birthday: birthday, tintColor: tintColor, brushingEvents: events)
         manager.addProfile(profile)
         return (manager, profile)
     }
@@ -35,6 +40,21 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.profileName == "Emma")
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
         #expect(vm.state.brushingEventCount == 0)
+        #expect(vm.state.todayPrompt?.title == "Brush twice a day")
+        #expect(vm.state.todayPrompt?.buttonTitle == "Start Brushing")
+    }
+
+    @Test func birthdayStatusMessageIsDerivedFromState() {
+        let (manager, profile) = makeManagerWithProfile(birthday: Date())
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+
+        #expect(vm.state.statusMessages.count == 1)
+        #expect(vm.state.statusMessages.first?.id == "birthday")
+        #expect(vm.state.statusMessages.first?.text == "Happy Birthday, Emma!")
     }
 
     @Test func editButtonTappedCreatesChildVM() {
@@ -139,6 +159,9 @@ struct ProfileDetailViewModelTests {
 
         #expect(vm.state.todayBrushCount == 2)
         #expect(vm.state.currentStreak == 2)
+        #expect(vm.state.todayPrompt?.title == "Great job continuing your 2-day streak")
+        #expect(vm.state.todayPrompt?.subtitle == "Today's brushing is complete.")
+        #expect(vm.state.todayPrompt?.buttonTitle == "Brush Again Anyway")
     }
 
     @Test func streakStateZeroWithNoEvents() {
@@ -151,6 +174,65 @@ struct ProfileDetailViewModelTests {
 
         #expect(vm.state.todayBrushCount == 0)
         #expect(vm.state.currentStreak == 0)
+        #expect(vm.state.todayPrompt?.title == "Brush twice a day")
+        #expect(vm.state.todayPrompt?.subtitle == nil)
+        #expect(vm.state.todayPrompt?.buttonTitle == "Start Brushing")
+    }
+
+    @Test func todayPromptEncouragesSecondBrushWhenNoStreakAndOneBrushToday() {
+        let event = BrushingEvent(timestamp: Date().addingTimeInterval(-300))
+        let (manager, profile) = makeManagerWithProfile(events: [event])
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+
+        #expect(vm.state.todayBrushCount == 1)
+        #expect(vm.state.currentStreak == 0)
+        #expect(vm.state.todayPrompt?.title == "Brush again today to start a streak")
+        #expect(vm.state.todayPrompt?.buttonTitle == "Start Brushing")
+    }
+
+    @Test func todayPromptEncouragesContinuingActiveStreak() {
+        let cal = Calendar.current
+        let today = Date()
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
+        let dayBeforeYesterday = cal.date(byAdding: .day, value: -2, to: today)!
+        let events = [
+            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
+        ]
+        let (manager, profile) = makeManagerWithProfile(events: events)
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+
+        #expect(vm.state.currentStreak == 2)
+        #expect(vm.state.todayBrushCount == 1)
+        #expect(vm.state.todayPrompt?.title == "Brush to continue your 2-day streak")
+        #expect(vm.state.todayPrompt?.subtitle == "Keep the streak alive with today's next brush.")
+        #expect(vm.state.todayPrompt?.buttonTitle == "Start Brushing")
+    }
+
+    @Test func mutedStatusMessageUpdatesWhenMuteCallbackFires() {
+        let (manager, profile) = makeManagerWithProfile()
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+
+        vm.viewAppeared()
+        Mute.shared.notify?(true)
+
+        #expect(vm.state.isMuted == true)
+        #expect(vm.state.statusMessages.contains(where: { $0.id == "muted" }))
     }
 
     @Test func onProfileDeletedCallbackInvoked() async {
@@ -172,4 +254,3 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.profileWasDeleted == true)
     }
 }
-

@@ -137,6 +137,15 @@ final class ProfileDetailViewModel {
         state.todayBrushCount = StreakCalculations.todayBrushCount(from: profile.brushingEvents)
         let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
         state.currentStreak = streak
+        state.statusMessages = makeStatusMessages(
+            profileName: profile.name,
+            isBirthday: state.isBirthday,
+            isMuted: state.isMuted
+        )
+        state.todayPrompt = makeTodayPrompt(
+            todayBrushCount: state.todayBrushCount,
+            currentStreak: streak
+        )
         if streak == 0 {
             saveCelebratedMilestone(0, for: profileId)
         }
@@ -189,8 +198,88 @@ final class ProfileDetailViewModel {
     private func checkMuteState() {
         Mute.shared.notify = { [weak self] muted in
             self?.state.isMuted = muted
+            self?.state.statusMessages = self?.makeStatusMessages(
+                profileName: self?.state.profileName ?? "",
+                isBirthday: self?.state.isBirthday ?? false,
+                isMuted: muted
+            ) ?? []
         }
         Mute.shared.check()
+    }
+
+    private func makeStatusMessages(
+        profileName: String,
+        isBirthday: Bool,
+        isMuted: Bool
+    ) -> [ProfileDetailView.ViewState.StatusMessageModel] {
+        var messages: [ProfileDetailView.ViewState.StatusMessageModel] = []
+
+        if isBirthday {
+            messages.append(
+                ProfileDetailView.ViewState.StatusMessageModel(
+                    id: "birthday",
+                    text: "Happy Birthday, \(profileName)!",
+                    systemImage: "birthday.cake",
+                    tone: .success
+                )
+            )
+        }
+
+        if isMuted {
+            messages.append(
+                ProfileDetailView.ViewState.StatusMessageModel(
+                    id: "muted",
+                    text: "Your device is muted",
+                    systemImage: "speaker.slash.fill",
+                    tone: .warning
+                )
+            )
+        }
+
+        return messages
+    }
+
+    private func makeTodayPrompt(
+        todayBrushCount: Int,
+        currentStreak: Int
+    ) -> ProfileDetailView.ViewState.TodayPromptModel {
+        if currentStreak > 0 {
+            if todayBrushCount >= 2 {
+                return ProfileDetailView.ViewState.TodayPromptModel(
+                    title: "Great job continuing your \(currentStreak)-day streak",
+                    subtitle: "Today's brushing is complete.",
+                    systemImage: "flame.fill",
+                    tone: .accent,
+                    buttonTitle: "Brush Again Anyway"
+                )
+            }
+
+            return ProfileDetailView.ViewState.TodayPromptModel(
+                title: "Brush to continue your \(currentStreak)-day streak",
+                subtitle: "Keep the streak alive with today's next brush.",
+                systemImage: "flame.fill",
+                tone: .accent,
+                buttonTitle: "Start Brushing"
+            )
+        }
+
+        if todayBrushCount == 1 {
+            return ProfileDetailView.ViewState.TodayPromptModel(
+                title: "Brush again today to start a streak",
+                subtitle: nil,
+                systemImage: "sparkles",
+                tone: .accent,
+                buttonTitle: "Start Brushing"
+            )
+        }
+
+        return ProfileDetailView.ViewState.TodayPromptModel(
+            title: "Brush twice a day",
+            subtitle: nil,
+            systemImage: "sparkles",
+            tone: .accent,
+            buttonTitle: "Start Brushing"
+        )
     }
 
     #if targetEnvironment(simulator)

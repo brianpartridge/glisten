@@ -10,6 +10,27 @@ import TipKit
 
 struct ProfileDetailView: View {
     struct ViewState: Equatable, Sendable {
+        enum MessageTone: Equatable, Sendable {
+            case accent
+            case success
+            case warning
+        }
+
+        struct StatusMessageModel: Equatable, Sendable, Identifiable {
+            let id: String
+            let text: String
+            let systemImage: String
+            let tone: MessageTone
+        }
+
+        struct TodayPromptModel: Equatable, Sendable {
+            let title: String
+            let subtitle: String?
+            let systemImage: String
+            let tone: MessageTone
+            let buttonTitle: String
+        }
+
         var profileName: String = ""
         var profileTintColorRawValue: String = ProfileColor.blue.rawValue
         var avatarImageData: Data?
@@ -32,6 +53,8 @@ struct ProfileDetailView: View {
         var profileWasDeleted: Bool = false
         var todayBrushCount: Int = 0
         var currentStreak: Int = 0
+        var statusMessages: [StatusMessageModel] = []
+        var todayPrompt: TodayPromptModel?
         var streakMilestoneMessage: String?
         var showStreakMilestone: Bool = false
     }
@@ -57,7 +80,7 @@ struct ProfileDetailView: View {
                 Section {
                     VStack(spacing: 16) {
                         profileAvatarSection
-                        if hasStatusMessages {
+                        if !viewModel.state.statusMessages.isEmpty {
                             messagePanel
                         }
                     }
@@ -178,57 +201,16 @@ struct ProfileDetailView: View {
 
     // MARK: - Subviews
 
-    private var hasStatusMessages: Bool {
-        viewModel.state.isBirthday || viewModel.state.isMuted
-    }
-
-    private var todayPromptTitle: String? {
-        if viewModel.state.currentStreak > 0 {
-            if viewModel.state.todayBrushCount >= 2 {
-                return "Great job continuing your \(viewModel.state.currentStreak)-day streak"
-            }
-            return "Brush to continue your \(viewModel.state.currentStreak)-day streak"
-        }
-        if viewModel.state.todayBrushCount == 1 {
-            return "Brush again today to start a streak"
-        }
-        return nil
-    }
-
-    private var todayPromptSubtitle: String? {
-        guard viewModel.state.currentStreak > 0 else { return nil }
-        if viewModel.state.todayBrushCount >= 2 {
-            return "Today's brushing is complete."
-        }
-        return "Keep the streak alive with today's next brush."
-    }
-
-    private var isStreakActive: Bool {
-        viewModel.state.currentStreak > 0
-    }
-
-    private var startBrushingButtonTitle: String {
-        viewModel.state.todayBrushCount >= 2 ? "Brush Again Anyway" : "Start Brushing"
-    }
-
     @ViewBuilder
     private var messagePanel: some View {
         VStack(spacing: 8) {
-            if viewModel.state.isBirthday {
-                Label("Happy Birthday, \(viewModel.state.profileName)!", systemImage: "birthday.cake")
+            ForEach(viewModel.state.statusMessages) { message in
+                Label(message.text, systemImage: message.systemImage)
                     .font(.headline)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(foregroundColor(for: message.tone))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-            }
-            if viewModel.state.isMuted {
-                Label("Your device is muted", systemImage: "speaker.slash.fill")
-                    .font(.headline)
-                    .foregroundStyle(.yellow)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                    .background(backgroundColor(for: message.tone), in: RoundedRectangle(cornerRadius: 10))
             }
         }
         .padding(.horizontal, 20)
@@ -290,34 +272,35 @@ struct ProfileDetailView: View {
         }
     }
 
+    @ViewBuilder
     private var todayPromptInlineView: some View {
-        return HStack(spacing: 12) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isStreakActive ? .orange : .secondary)
-                .frame(width: 20)
+        if let prompt = viewModel.state.todayPrompt {
+            HStack(spacing: 12) {
+                Image(systemName: prompt.systemImage)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(foregroundColor(for: prompt.tone))
+                    .frame(width: 20)
 
-            VStack(alignment: .leading, spacing: 3) {
-                if let title = todayPromptTitle {
-                    Text(title)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(prompt.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
+                        .foregroundStyle(foregroundColor(for: prompt.tone))
 
-                if let subtitle = todayPromptSubtitle {
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if let subtitle = prompt.subtitle {
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .padding(.top, 2)
+            .padding(.bottom, 4)
         }
-        .padding(.top, 2)
-        .padding(.bottom, 4)
     }
 
     private var startBrushingRow: some View {
         VStack(spacing: 8) {
-            if isStreakActive {
+            if viewModel.state.todayPrompt != nil {
                 todayPromptInlineView
             } else {
                 let startBrushingTip = StartBrushingTip()
@@ -331,7 +314,7 @@ struct ProfileDetailView: View {
             Button(action: {
                 viewModel.state.navigateToBrushingActivity = true
             }) {
-                Text(startBrushingButtonTitle)
+                Text(viewModel.state.todayPrompt?.buttonTitle ?? "Start Brushing")
                     .font(.headline)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -364,6 +347,28 @@ struct ProfileDetailView: View {
                 }
                 .hidden()
             }
+        }
+    }
+
+    private func foregroundColor(for tone: ViewState.MessageTone) -> Color {
+        switch tone {
+        case .accent:
+            return .orange
+        case .success:
+            return .green
+        case .warning:
+            return .yellow
+        }
+    }
+
+    private func backgroundColor(for tone: ViewState.MessageTone) -> Color {
+        switch tone {
+        case .accent:
+            return .orange.opacity(0.15)
+        case .success:
+            return .green.opacity(0.15)
+        case .warning:
+            return .yellow.opacity(0.15)
         }
     }
 
