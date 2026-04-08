@@ -87,6 +87,14 @@ final class ProfileDetailViewModel {
         state.fullscreenPhotoIdentifier = identifier
     }
 
+    func deleteEvent(_ event: BrushingEvent) {
+        guard var profile = profileManager.getProfile(by: profileId) else { return }
+        profile.brushingEvents.removeAll { $0.id == event.id }
+        profileManager.updateProfile(profile)
+        refreshFromProfile()
+        updateTipParameters()
+    }
+
     func fullscreenPhotoDismissed() {
         state.fullscreenPhotoIdentifier = nil
     }

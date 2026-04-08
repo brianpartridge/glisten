@@ -98,6 +98,9 @@ struct BrushingHistoryView: View {
                                 event: event,
                                 photoService: viewModel.photoServiceForRows,
                                 onPhotoTapped: nil,
+                                onDebugDelete: {
+                                    viewModel.deleteEvent(event)
+                                },
                                 shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
                             )
                             .contentShape(Rectangle())

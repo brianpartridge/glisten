@@ -273,6 +273,9 @@ struct ProfileDetailView: View {
                     event: event,
                     photoService: viewModel.photoService,
                     onPhotoTapped: nil,
+                    onDebugDelete: {
+                        viewModel.deleteEvent(event)
+                    },
                     shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails,
                     timeOnly: true
                 )
@@ -373,6 +376,9 @@ struct ProfileDetailView: View {
                         event: event,
                         photoService: viewModel.photoService,
                         onPhotoTapped: nil,
+                        onDebugDelete: {
+                            viewModel.deleteEvent(event)
+                        },
                         shouldLoadThumbnail: viewModel.state.shouldLoadThumbnails
                     )
                     .contentShape(Rectangle())
@@ -408,6 +414,7 @@ struct BrushingEventRow: View {
     let event: BrushingEvent
     let photoService: PhotoService
     let onPhotoTapped: ((String) -> Void)?
+    let onDebugDelete: (() -> Void)?
     let shouldLoadThumbnail: Bool
     var timeOnly: Bool = false
 
@@ -479,6 +486,11 @@ struct BrushingEventRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
+#if DEBUG
+        .onLongPressGesture(minimumDuration: 0.8) {
+            onDebugDelete?()
+        }
+#endif
         .task(id: shouldLoadThumbnail) {
             if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)
