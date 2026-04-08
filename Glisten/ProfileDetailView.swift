@@ -57,7 +57,9 @@ struct ProfileDetailView: View {
                 Section {
                     VStack(spacing: 16) {
                         profileAvatarSection
-                        messagePanel
+                        if hasStatusMessages {
+                            messagePanel
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .listRowInsets(EdgeInsets())
@@ -176,17 +178,42 @@ struct ProfileDetailView: View {
 
     // MARK: - Subviews
 
+    private var hasStatusMessages: Bool {
+        viewModel.state.isBirthday || viewModel.state.isMuted
+    }
+
+    private var todayPromptTitle: String? {
+        if viewModel.state.currentStreak > 0 {
+            if viewModel.state.todayBrushCount >= 2 {
+                return "Great job continuing your \(viewModel.state.currentStreak)-day streak"
+            }
+            return "Brush to continue your \(viewModel.state.currentStreak)-day streak"
+        }
+        if viewModel.state.todayBrushCount == 1 {
+            return "Brush again today to start a streak"
+        }
+        return nil
+    }
+
+    private var todayPromptSubtitle: String? {
+        guard viewModel.state.currentStreak > 0 else { return nil }
+        if viewModel.state.todayBrushCount >= 2 {
+            return "Today's brushing is complete."
+        }
+        return "Keep the streak alive with today's next brush."
+    }
+
+    private var isStreakActive: Bool {
+        viewModel.state.currentStreak > 0
+    }
+
+    private var startBrushingButtonTitle: String {
+        viewModel.state.todayBrushCount >= 2 ? "Brush Again Anyway" : "Start Brushing"
+    }
+
     @ViewBuilder
     private var messagePanel: some View {
         VStack(spacing: 8) {
-            if viewModel.state.currentStreak > 0 {
-                Label("\(viewModel.state.currentStreak)-day streak", systemImage: "flame.fill")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-            }
             if viewModel.state.isBirthday {
                 Label("Happy Birthday, \(viewModel.state.profileName)!", systemImage: "birthday.cake")
                     .font(.headline)
@@ -260,12 +287,48 @@ struct ProfileDetailView: View {
         }
     }
 
+    private var todayPromptInlineView: some View {
+        return HStack(spacing: 12) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isStreakActive ? .orange : .secondary)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 3) {
+                if let title = todayPromptTitle {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+
+                if let subtitle = todayPromptSubtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+    }
+
     private var startBrushingRow: some View {
         VStack(spacing: 8) {
+            if isStreakActive {
+                todayPromptInlineView
+            } else {
+                let startBrushingTip = StartBrushingTip()
+                let addMorePhotosTip = AddMorePhotosTip()
+                let setUpRemindersTip = SetUpRemindersTip()
+                TipView(startBrushingTip)
+                TipView(addMorePhotosTip)
+                TipView(setUpRemindersTip)
+            }
+
             Button(action: {
                 viewModel.state.navigateToBrushingActivity = true
             }) {
-                Text("Start Brushing")
+                Text(startBrushingButtonTitle)
                     .font(.headline)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -273,13 +336,6 @@ struct ProfileDetailView: View {
                     .background(tintColor)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-
-            let startBrushingTip = StartBrushingTip()
-            let addMorePhotosTip = AddMorePhotosTip()
-            let setUpRemindersTip = SetUpRemindersTip()
-            TipView(startBrushingTip)
-            TipView(addMorePhotosTip)
-            TipView(setUpRemindersTip)
         }
         .padding(16)
         .listRowInsets(EdgeInsets())
