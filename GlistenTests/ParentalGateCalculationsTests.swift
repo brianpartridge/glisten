@@ -17,6 +17,21 @@ struct ParentalGateCalculationsTests {
         #expect(challenge.answer <= 144) // 12 * 12
     }
 
+    @Test func generateChallengeExcludesFiveAndTenFactors() {
+        var rng = SeededRandomNumberGenerator(seed: 42)
+
+        for _ in 0..<200 {
+            let challenge = ParentalGateCalculations.generateChallenge(using: &rng)
+            let factors = challenge.question
+                .components(separatedBy: " × ")
+                .compactMap(Int.init)
+
+            #expect(factors.count == 2)
+            #expect(factors.contains(5) == false)
+            #expect(factors.contains(10) == false)
+        }
+    }
+
     @Test func generateChallengeWithSeededRNG() {
         var rng = SeededRandomNumberGenerator(seed: 42)
         let c1 = ParentalGateCalculations.generateChallenge(using: &rng)
