@@ -12,9 +12,9 @@ struct ParentalGateCalculationsTests {
 
     @Test func generateChallengeProducesValidQuestion() {
         let challenge = ParentalGateCalculations.generateChallenge()
-        #expect(challenge.question.contains("×"))
-        #expect(challenge.answer >= 16) // 4 * 4
-        #expect(challenge.answer <= 144) // 12 * 12
+        #expect(challenge.question.contains("÷"))
+        #expect(challenge.answer >= 4)
+        #expect(challenge.answer <= 12)
     }
 
     @Test func generateChallengeExcludesFiveAndTenFactors() {
@@ -22,13 +22,19 @@ struct ParentalGateCalculationsTests {
 
         for _ in 0..<200 {
             let challenge = ParentalGateCalculations.generateChallenge(using: &rng)
-            let factors = challenge.question
-                .components(separatedBy: " × ")
+            let values = challenge.question
+                .components(separatedBy: " ÷ ")
                 .compactMap(Int.init)
 
-            #expect(factors.count == 2)
-            #expect(factors.contains(5) == false)
-            #expect(factors.contains(10) == false)
+            #expect(values.count == 2)
+            let dividend = values[0]
+            let divisor = values[1]
+
+            #expect(divisor != 5)
+            #expect(divisor != 10)
+            #expect(challenge.answer != 5)
+            #expect(challenge.answer != 10)
+            #expect(dividend == challenge.answer * divisor)
         }
     }
 
@@ -41,27 +47,27 @@ struct ParentalGateCalculationsTests {
     }
 
     @Test func validateCorrectAnswer() {
-        let challenge = ParentalGateCalculations.Challenge(question: "6 × 7", answer: 42)
-        #expect(ParentalGateCalculations.validate(input: "42", challenge: challenge) == true)
+        let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
+        #expect(ParentalGateCalculations.validate(input: "6", challenge: challenge) == true)
     }
 
     @Test func validateIncorrectAnswer() {
-        let challenge = ParentalGateCalculations.Challenge(question: "6 × 7", answer: 42)
-        #expect(ParentalGateCalculations.validate(input: "41", challenge: challenge) == false)
+        let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
+        #expect(ParentalGateCalculations.validate(input: "7", challenge: challenge) == false)
     }
 
     @Test func validateWithWhitespace() {
-        let challenge = ParentalGateCalculations.Challenge(question: "6 × 7", answer: 42)
-        #expect(ParentalGateCalculations.validate(input: " 42 ", challenge: challenge) == true)
+        let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
+        #expect(ParentalGateCalculations.validate(input: " 6 ", challenge: challenge) == true)
     }
 
     @Test func validateNonNumericInput() {
-        let challenge = ParentalGateCalculations.Challenge(question: "6 × 7", answer: 42)
+        let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
         #expect(ParentalGateCalculations.validate(input: "abc", challenge: challenge) == false)
     }
 
     @Test func validateEmptyInput() {
-        let challenge = ParentalGateCalculations.Challenge(question: "6 × 7", answer: 42)
+        let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
         #expect(ParentalGateCalculations.validate(input: "", challenge: challenge) == false)
     }
 }
