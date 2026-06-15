@@ -6,32 +6,9 @@
 //
 
 import SwiftUI
+import GlistenCore
 
 struct BrushingHistoryView: View {
-    struct ViewState: Equatable, Sendable {
-        var totalCount: Int = 0
-        var profileTintColorRawValue: String = ProfileColor.blue.rawValue
-        var longestStreak: Int = 0
-        var hasEvents: Bool = false
-        var shouldLoadThumbnails: Bool = false
-        var fullscreenPhotoIdentifier: String?
-        var isEditing: Bool = false
-
-        enum ActiveSheet: Equatable, Sendable, Identifiable {
-            case parentalGate
-            case editEvent(BrushingEvent?)
-
-            var id: String {
-                switch self {
-                case .parentalGate: return "parentalGate"
-                case .editEvent(let event): return "editEvent-\(event?.id.uuidString ?? "new")"
-                }
-            }
-        }
-
-        var activeSheet: ActiveSheet?
-    }
-
     @State var viewModel: BrushingHistoryViewModel
 
     private var tintColor: Color {

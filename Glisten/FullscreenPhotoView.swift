@@ -7,10 +7,11 @@
 
 import SwiftUI
 import Photos
+import GlistenCore
 
 struct FullscreenPhotoView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var photoService: PhotoService = RealPhotoService()
+    @State private var photoService = RealPhotoService()
     
     let photoIdentifier: String
     @State private var image: UIImage?
@@ -90,18 +91,12 @@ struct FullscreenPhotoView: View {
     
     private func loadFullImage() async {
         print("📸 Loading fullscreen photo with identifier: \(photoIdentifier)")
-        
+
         let authorized = await photoService.requestAuthorization()
         print("📸 Authorization status: \(authorized)")
-        
-        // Load high resolution image (use a large size instead of PHImageManagerMaximumSize)
-        let targetSize = CGSize(width: 2000, height: 2000)
-        
-        if let loadedImage = await photoService.loadImage(
-            for: photoIdentifier,
-            targetSize: targetSize,
-            contentMode: .aspectFit
-        ) {
+
+        if let data = await photoService.loadImageData(for: photoIdentifier, targetWidth: 2000, targetHeight: 2000),
+           let loadedImage = UIImage(data: data) {
             print("📸 Successfully loaded image: \(loadedImage.size)")
             await MainActor.run {
                 image = loadedImage

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import GlistenCore
 
 struct ParentalGateView: View {
     var tintColor: Color = .blue

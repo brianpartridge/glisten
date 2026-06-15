@@ -7,10 +7,11 @@
 
 import SwiftUI
 import Photos
+import GlistenCore
 
 struct AlbumPickerView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var photoService: PhotoService = RealPhotoService()
+    @State private var photoService = RealPhotoService()
     
     @State private var albums: [PHAssetCollection] = []
     @State private var isAuthorized = false
@@ -194,16 +195,15 @@ struct AlbumRow: View {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
         fetchOptions.fetchLimit = 1
-        
+
         let assets = PHAsset.fetchAssets(in: album, options: fetchOptions)
-        
+
         guard let firstAsset = assets.firstObject else { return }
-        
-        let photoService: PhotoService = RealPhotoService()
-        thumbnailImage = await photoService.loadImage(
-            for: firstAsset,
-            targetSize: CGSize(width: 120, height: 120)
-        )
+
+        let service = RealPhotoService()
+        if let data = await service.loadImageData(for: firstAsset.localIdentifier, targetWidth: 120, targetHeight: 120) {
+            thumbnailImage = UIImage(data: data)
+        }
     }
 }
 

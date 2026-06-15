@@ -4,41 +4,82 @@ SwiftUI iOS app that gamifies tooth brushing for kids by revealing a photo as th
 
 ## Build & Test
 
+### Package tests (headless, no simulator needed — run this first)
+
+```bash
+swift test --package-path GlistenPackage
+```
+
+All models, ViewModels, calculations, and business logic live in `GlistenPackage` and run on macOS without a simulator.
+
+### Xcode tests (simulator required — views and UIKit integration)
+
 ```bash
 xcodebuild test -project Glisten.xcodeproj -scheme Glisten \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -only-testing:GlistenTests -quiet
 ```
 
-Brushing duration is 5s in simulator, 2min on device.
+The `GlistenTests` target is currently empty — all tests have moved to the package. The Xcode scheme still exists for future view-layer or UIKit integration tests.
+
+Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
 ## Project Layout
 
-The Xcode project uses file-system-synchronized groups — adding `.swift` files to `Glisten/` or `GlistenTests/` auto-includes them in the correct target.
+```
+Glisten.xcworkspace          ← Open this, not the .xcodeproj
+GlistenPackage/              ← Local SPM package; all logic and tests
+  Sources/GlistenCore/       ← Models, ViewModels, calculations, services
+  Tests/GlistenCoreTests/    ← All unit tests (194 tests, headless)
+Glisten/                     ← Xcode app target (views + UIKit glue only)
+  *View.swift                ← SwiftUI views
+  GlistenApp.swift           ← App entry point, wires real services into VMs
+  PhotoService.swift         ← RealPhotoService (UIKit/Photos)
+  SoundManager.swift         ← Conforms to SoundManagerProtocol from package
+  Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
+```
 
-- `Models.swift` — `Profile`, `BrushingEvent`, `ImageRevealStyle`
+The Xcode project uses file-system-synchronized groups — adding `.swift` files to `Glisten/` auto-includes them in the app target.
+
+### GlistenCore (package) contains
+
+- `Models.swift` — `Profile`, `BrushingEvent`, `ImageRevealStyle`, `BrushingReminder`
+- `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `ProfileManager.swift` — `@MainActor @Observable`, UserDefaults JSON persistence
-- `PhotoService.swift`, `SoundManager.swift` — Device-dependent services (not unit tested)
+- `BrushingState.swift` — `BrushingState` enum (`.none` → `.countdown` → `.brushing` → `.completed`)
 - `*ViewModel.swift` — `@MainActor @Observable` ViewModels (one per screen)
   - `ProfileListViewModel.swift` — Root list, profile selection, child VM creation
   - `ProfileDetailViewModel.swift` — Profile hub, recent events, edit/history navigation
   - `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss
   - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading
   - `BrushingHistoryViewModel.swift` — Grouped brushing history display
-- `*View.swift` — SwiftUI views with nested `ViewState` structs
-- `*Calculations.swift`, `EventGrouping.swift`, `BirthdayCheck.swift` — Pure testable logic in enum namespaces, no SwiftUI dependency
+- `*Calculations.swift`, `EventGrouping.swift`, `BirthdayCheck.swift` — Pure testable logic in enum namespaces
+- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService` for tests
+- `SoundManagerProtocol.swift` (in `BrushingActivityViewModel.swift`) — `SoundManagerProtocol` + `NoOpSoundManager`
+- `NotificationScheduler.swift` — `NotificationScheduling` protocol + `NoOpNotificationScheduler` + real `NotificationScheduler`
 
 ## Architecture
 
 **MVVM** with `@Observable` ViewModels and nested `ViewState` structs.
 
-`ProfileManager` is the single source of truth (UserDefaults JSON). Each screen view has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
+`ProfileManager` is the single source of truth (UserDefaults JSON). Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
 Navigation: `ProfileListView` → `ProfileDetailView` → `BrushingActivityView`.
 
 Brushing state: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
 
-Testable logic is extracted into pure enum-namespace functions and ViewModel unit tests. Views contain only layout and visual effects.
+### Dependency injection at UIKit boundaries
+
+Types that need UIKit or system services are injected into ViewModels as protocols/closures rather than accessed directly. This keeps the package headless-compatible:
+
+- `SoundManagerProtocol` — injected into `BrushingActivityViewModel`; `SoundManager` conforms in the Xcode target
+- `NotificationScheduling` — injected into all VMs that schedule notifications; `NoOpNotificationScheduler` is the default (used in tests); `NotificationScheduler.shared` is passed from `GlistenApp`
+- `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
+- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, etc. are injected as optional closures; views provide them, tests omit them
+
+### UIImage boundary
+
+`Profile.avatarImageData: Data?` stores avatar image bytes. `Profile+UIKit.swift` (Xcode target only) adds `var avatarImage: UIImage?`. ViewModels work with `Data`; views convert with `UIImage(data:)`.
 
 ## Conventions
 
@@ -48,15 +89,18 @@ Testable logic is extracted into pure enum-namespace functions and ViewModel uni
 - `BirthdayCheck` and `EventGrouping` accept injectable parameters for deterministic tests
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`)
 - Profile decoding is backward-compatible — `birthday` uses `decodeIfPresent` with fallback
+- All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
 
 ## Adding a Reveal Style
 
-1. Add case to `ImageRevealStyle` in `Models.swift`
-2. Add calculation to `RevealEffectCalculations.swift`
-3. Add branch in `BrushingActivityView.revealedImage(_:in:)`
-4. Add tests in `RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`
+1. Add case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenCore/Models.swift`
+2. Add calculation to `GlistenPackage/Sources/GlistenCore/RevealEffectCalculations.swift`
+3. Add branch in `Glisten/BrushingActivityView.revealedImage(_:in:)`
+4. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`
 
 ## Pitfalls
 
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
+- Do not call `NotificationScheduler.shared` directly from package code — inject `any NotificationScheduling` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
+- New types added to `GlistenCore` must be `public` for the Xcode app target to use them

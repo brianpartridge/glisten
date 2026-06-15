@@ -1,0 +1,160 @@
+//
+//  ProfileListViewModel.swift
+//  Glisten
+//
+
+import Foundation
+
+@MainActor @Observable
+public final class ProfileListViewModel {
+    public struct ViewState: Equatable, Sendable {
+        public enum ActiveSheet: Equatable, Sendable, Identifiable {
+            case parentalGate
+            case createProfile
+            case transfer
+
+            public var id: Self { self }
+        }
+
+        public var activeSheet: ActiveSheet?
+
+        public init() {}
+    }
+
+    public var state = ViewState()
+    public var profileCreationViewModel: ProfileCreationViewModel?
+    public var profileTransferViewModel: ProfileTransferViewModel?
+    public var profiles: [Profile] = []
+
+    public let profileManager: ProfileManager
+    public let navigationStore: NavigationStore
+    private let makePhotoService: @MainActor () -> any PhotoService
+    private let albumTitleProvider: ((String) -> String?)?
+    private let onUpdateTipParameters: ((Int, Bool) -> Void)?
+    private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
+    private let notificationScheduler: any NotificationScheduling
+
+    public init(
+        profileManager: ProfileManager,
+        navigationStore: NavigationStore,
+        makePhotoService: @MainActor @escaping () -> any PhotoService,
+        albumTitleProvider: ((String) -> String?)? = nil,
+        onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
+        onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
+        notificationScheduler: any NotificationScheduling = NoOpNotificationScheduler()
+    ) {
+        self.profileManager = profileManager
+        self.navigationStore = navigationStore
+        self.makePhotoService = makePhotoService
+        self.albumTitleProvider = albumTitleProvider
+        self.onUpdateTipParameters = onUpdateTipParameters
+        self.onRegisterMuteCallback = onRegisterMuteCallback
+        self.notificationScheduler = notificationScheduler
+        refreshProfiles()
+        autoSelectSingleProfile()
+    }
+
+    // MARK: - Actions
+
+    public func addProfileButtonTapped() {
+        state.activeSheet = .createProfile
+        profileCreationViewModel = ProfileCreationViewModel(
+            profileManager: profileManager,
+            dismiss: { [weak self] in
+                self?.dismissCreationSheet()
+            },
+            onProfileCreated: { [weak self] profile in
+                self?.profileCreated(profile)
+            },
+            albumTitleProvider: albumTitleProvider,
+            notificationScheduler: notificationScheduler
+        )
+    }
+
+    public func profileSelected(_ profile: Profile) {
+        navigationStore.navigateToProfile(id: profile.id)
+    }
+
+    public func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
+        ProfileDetailViewModel(
+            profileManager: profileManager,
+            profileId: profileId,
+            photoService: makePhotoService(),
+            onProfileDeleted: { [weak self] in
+                self?.navigationStore.clearNavigation()
+            },
+            onUpdateTipParameters: onUpdateTipParameters,
+            onRegisterMuteCallback: onRegisterMuteCallback,
+            albumTitleProvider: albumTitleProvider
+        )
+    }
+
+    public func transferButtonTapped() {
+        profileTransferViewModel = ProfileTransferViewModel(
+            profileManager: profileManager,
+            dismiss: { [weak self] in
+                self?.dismissTransferSheet()
+            }
+        )
+        state.activeSheet = .transfer
+    }
+
+    public func refreshProfiles() {
+        profiles = profileManager.profiles
+    }
+
+    public func navigateToProfile(id: UUID) {
+        refreshProfiles()
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        profileSelected(profile)
+    }
+
+    #if targetEnvironment(simulator)
+    public func duplicateProfile(_ profile: Profile) {
+        let copy = Profile(
+            name: "\(profile.name) COPY",
+            birthday: profile.birthday,
+            avatarImageData: profile.avatarImageData,
+            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+            imageRevealStyle: profile.imageRevealStyle,
+            tintColor: profile.tintColor,
+            brushingEvents: profile.brushingEvents,
+            brushingReminder: profile.brushingReminder
+        )
+        profileManager.addProfile(copy)
+        refreshProfiles()
+    }
+    #endif
+
+    public func checkOnboardingCreate() {
+        if navigationStore.shouldShowOnboardingCreate {
+            navigationStore.shouldShowOnboardingCreate = false
+            addProfileButtonTapped()
+        }
+    }
+
+    // MARK: - Private
+
+    private func dismissTransferSheet() {
+        state.activeSheet = nil
+        profileTransferViewModel = nil
+        refreshProfiles()
+    }
+
+    private func dismissCreationSheet() {
+        state.activeSheet = nil
+        profileCreationViewModel = nil
+        refreshProfiles()
+    }
+
+    private func autoSelectSingleProfile() {
+        if profiles.count == 1, let profile = profiles.first {
+            profileSelected(profile)
+        }
+    }
+
+    private func profileCreated(_ profile: Profile) {
+        refreshProfiles()
+        profileSelected(profile)
+    }
+}

@@ -6,20 +6,9 @@
 //
 
 import SwiftUI
+import GlistenCore
 
 struct ProfileListView: View {
-    struct ViewState: Equatable, Sendable {
-        enum ActiveSheet: Equatable, Sendable, Identifiable {
-            case parentalGate
-            case createProfile
-            case transfer
-
-            var id: Self { self }
-        }
-
-        var activeSheet: ActiveSheet?
-    }
-
     @State var viewModel: ProfileListViewModel
 
     private var navigationPath: Binding<[UUID]> {
@@ -204,5 +193,5 @@ struct ProfileRowView: View {
 }
 
 #Preview {
-    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager(), navigationStore: NavigationStore()))
+    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager(), navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() }))
 }

@@ -8,6 +8,7 @@
 import SwiftUI
 import TipKit
 import UserNotifications
+import GlistenCore
 
 @main
 struct GlistenApp: App {
@@ -31,7 +32,20 @@ struct GlistenApp: App {
                 if hasCompletedOnboarding {
                     ProfileListView(viewModel: ProfileListViewModel(
                         profileManager: profileManager,
-                        navigationStore: navigationStore
+                        navigationStore: navigationStore,
+                        makePhotoService: { RealPhotoService() },
+                        albumTitleProvider: { RealPhotoService().getAlbumTitle(for: $0) },
+                        onUpdateTipParameters: { count, hasReminders in
+                            StartBrushingTip.brushingEventCount = count
+                            AddMorePhotosTip.brushingEventCount = count
+                            SetUpRemindersTip.brushingEventCount = count
+                            SetUpRemindersTip.hasRemindersEnabled = hasReminders
+                        },
+                        onRegisterMuteCallback: { callback in
+                            Mute.shared.notify = callback
+                            Mute.shared.check()
+                        },
+                        notificationScheduler: NotificationScheduler.shared
                     ))
                 } else {
                     WelcomeView {

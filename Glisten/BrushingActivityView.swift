@@ -6,42 +6,10 @@
 //
 
 import SwiftUI
-import Photos
-
-// MARK: - Brushing State
-
-enum BrushingState: Equatable {
-    case none
-    case countdown(remaining: Int)
-    case brushing(elapsed: TimeInterval)
-    case completed
-}
+import UIKit
+import GlistenCore
 
 struct BrushingActivityView: View {
-    struct ViewState: Equatable, Sendable {
-        var brushingState: BrushingState = .none
-        var profileTintColorRawValue: String = ProfileColor.blue.rawValue
-        var imageRevealStyle: ImageRevealStyle = .bubbles
-        var isPaused: Bool = false
-        var showConfetti: Bool = false
-        var showingFullImage: Bool = false
-        var emojiCenter: CGPoint = .zero
-        var scale: CGFloat = 1.0
-        var lastScale: CGFloat = 1.0
-        var offset: CGSize = .zero
-        var lastOffset: CGSize = .zero
-        var isDayComplete: Bool = false
-        var completionStreakMessage: String?
-
-        enum CompletionOverlay: Equatable, Sendable {
-            case greatJob
-            case dayComplete
-            case streak(String)
-        }
-
-        var completionOverlay: CompletionOverlay?
-    }
-
     @State var viewModel: BrushingActivityViewModel
 
     private var tintColor: Color {
@@ -98,7 +66,7 @@ struct BrushingActivityView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea()
 
-            if let backgroundImage = viewModel.backgroundImage {
+            if let backgroundImageData = viewModel.backgroundImageData, let backgroundImage = UIImage(data: backgroundImageData) {
                 if viewModel.state.brushingState == .completed && viewModel.state.showingFullImage {
                     ZoomableImageView(
                         image: backgroundImage,

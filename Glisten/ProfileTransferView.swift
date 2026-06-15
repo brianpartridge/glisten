@@ -4,48 +4,11 @@
 //
 
 import SwiftUI
-import UniformTypeIdentifiers
-
-// MARK: - FileDocument
-
-struct GlistenBackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-
-    var data: Data
-
-    init(data: Data) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
+import GlistenCore
 
 // MARK: - View
 
 struct ProfileTransferView: View {
-    struct ViewState: Equatable, Sendable {
-        enum ActiveDialog: Equatable, Sendable {
-            case fileExporter
-            case fileImporter
-            case importConfirmation
-        }
-
-        var activeDialog: ActiveDialog?
-        var resultMessage: String?
-        var isError = false
-        var profileCount = 0
-        var importProfileCount = 0
-    }
-
     @State var viewModel: ProfileTransferViewModel
 
     var body: some View {

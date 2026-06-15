@@ -6,32 +6,10 @@
 //
 
 import SwiftUI
-import PhotosUI
+import UIKit
+import GlistenCore
 
 struct ProfileCreationView: View {
-    struct ViewState: Equatable, Sendable {
-        enum ActiveSheet: Equatable, Sendable, Identifiable {
-            case imagePicker
-            case albumPicker
-            case colorPicker
-
-            var id: Self { self }
-        }
-
-        var name: String = ""
-        var birthdayMonth: Int = 1
-        var birthdayDay: Int = 1
-        var avatarImageData: Data?
-        var selectedAlbumIdentifier: String?
-        var selectedAlbumTitle: String?
-        var imageRevealStyle: ImageRevealStyle = .bubbles
-        var tintColor: ProfileColor = .blue
-        var isEditMode: Bool = false
-        var activeSheet: ActiveSheet?
-        var showingDeleteConfirmation: Bool = false
-        var brushingReminder: BrushingReminder = .default
-    }
-
     @State var viewModel: ProfileCreationViewModel
 
     var body: some View {
@@ -65,7 +43,7 @@ struct ProfileCreationView: View {
                 Section(header: Text("Avatar")) {
                     HStack(spacing: 16) {
                         ZStack {
-                            if let avatarImage = viewModel.avatarImage {
+                            if let avatarImageData = viewModel.avatarImageData, let avatarImage = UIImage(data: avatarImageData) {
                                 Image(uiImage: avatarImage)
                                     .resizable()
                                     .scaledToFill()
@@ -89,7 +67,7 @@ struct ProfileCreationView: View {
                                 viewModel.state.activeSheet = .imagePicker
                             } label: {
                                 HStack {
-                                    Text(viewModel.avatarImage == nil ? "Select Photo" : "Change Photo")
+                                    Text(viewModel.avatarImageData == nil ? "Select Photo" : "Change Photo")
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
                                 }
@@ -226,10 +204,9 @@ struct ProfileCreationView: View {
             )) { sheet in
                 switch sheet {
                 case .imagePicker:
-                    ImagePicker(selectedImage: Binding(
-                        get: { viewModel.avatarImage },
-                        set: { viewModel.imageSelected($0) }
-                    ))
+                    ImagePicker { image in
+                        viewModel.imageSelected(image?.jpegData(compressionQuality: 0.8))
+                    }
                 case .albumPicker:
                     AlbumPickerView { identifier, title in
                         viewModel.albumSelected(identifier: identifier, title: title)
@@ -308,7 +285,7 @@ struct ColorPickerView: View {
 // MARK: - Image Picker
 
 struct ImagePicker: UIViewControllerRepresentable {
-    @Binding var selectedImage: UIImage?
+    let onImageSelected: (UIImage?) -> Void
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
@@ -334,15 +311,16 @@ struct ImagePicker: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             if let image = info[.editedImage] as? UIImage {
-                parent.selectedImage = image
+                parent.onImageSelected(image)
             } else if let image = info[.originalImage] as? UIImage {
-                parent.selectedImage = image
+                parent.onImageSelected(image)
             }
 
             parent.dismiss()
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.onImageSelected(nil)
             parent.dismiss()
         }
     }

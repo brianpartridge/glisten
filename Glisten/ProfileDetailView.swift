@@ -7,58 +7,10 @@
 
 import SwiftUI
 import TipKit
+import UIKit
+import GlistenCore
 
 struct ProfileDetailView: View {
-    struct ViewState: Equatable, Sendable {
-        enum MessageTone: Equatable, Sendable {
-            case accent
-            case success
-            case warning
-        }
-
-        struct StatusMessageModel: Equatable, Sendable, Identifiable {
-            let id: String
-            let text: String
-            let systemImage: String
-            let tone: MessageTone
-        }
-
-        struct TodayPromptModel: Equatable, Sendable {
-            let title: String
-            let subtitle: String?
-            let systemImage: String
-            let tone: MessageTone
-            let buttonTitle: String
-        }
-
-        var profileName: String = ""
-        var profileTintColorRawValue: String = ProfileColor.blue.rawValue
-        var avatarImageData: Data?
-        var brushingEventCount: Int = 0
-        var isBirthday: Bool = false
-        var isMuted: Bool = false
-        var showConfetti: Bool = false
-        var hasShownBirthdayConfetti: Bool = false
-        var shouldLoadThumbnails: Bool = false
-        var navigateToBrushingActivity: Bool = false
-        enum ActiveSheet: Equatable, Sendable, Identifiable {
-            case parentalGate
-            case editProfile
-
-            var id: Self { self }
-        }
-
-        var activeSheet: ActiveSheet?
-        var fullscreenPhotoIdentifier: String?
-        var profileWasDeleted: Bool = false
-        var todayBrushCount: Int = 0
-        var currentStreak: Int = 0
-        var statusMessages: [StatusMessageModel] = []
-        var todayPrompt: TodayPromptModel?
-        var streakMilestoneMessage: String?
-        var showStreakMilestone: Bool = false
-    }
-
     @State var viewModel: ProfileDetailViewModel
     @Environment(\.dismiss) private var dismiss
 
@@ -340,7 +292,24 @@ struct ProfileDetailView: View {
                         dismiss: { viewModel.state.navigateToBrushingActivity = false },
                         onBrushingCompleted: {
                             viewModel.brushingCompleted()
-                        }
+                        },
+                        soundManager: SoundManager(),
+                        onSetIdleTimerDisabled: { disabled in
+                            UIApplication.shared.isIdleTimerDisabled = disabled
+                        },
+                        onObserveBackground: { callback in
+                            NotificationCenter.default.addObserver(
+                                forName: UIApplication.willResignActiveNotification,
+                                object: nil,
+                                queue: .main
+                            ) { _ in
+                                Task { @MainActor in callback() }
+                            }
+                        },
+                        onRemoveBackgroundObserver: { observer in
+                            NotificationCenter.default.removeObserver(observer)
+                        },
+                        notificationScheduler: NotificationScheduler.shared
                     )
                 ), isActive: $viewModel.state.navigateToBrushingActivity) {
                     EmptyView()
@@ -350,7 +319,7 @@ struct ProfileDetailView: View {
         }
     }
 
-    private func foregroundColor(for tone: ViewState.MessageTone) -> Color {
+    private func foregroundColor(for tone: ProfileDetailViewModel.ViewState.MessageTone) -> Color {
         switch tone {
         case .accent:
             return .orange
@@ -361,7 +330,7 @@ struct ProfileDetailView: View {
         }
     }
 
-    private func backgroundColor(for tone: ViewState.MessageTone) -> Color {
+    private func backgroundColor(for tone: ProfileDetailViewModel.ViewState.MessageTone) -> Color {
         switch tone {
         case .accent:
             return .orange.opacity(0.15)
@@ -417,7 +386,7 @@ struct PhotoIdentifierWrapper: Identifiable {
 
 struct BrushingEventRow: View {
     let event: BrushingEvent
-    let photoService: PhotoService
+    let photoService: any PhotoService
     let onPhotoTapped: ((String) -> Void)?
     let onDebugDelete: (() -> Void)?
     let shouldLoadThumbnail: Bool
@@ -505,7 +474,9 @@ struct BrushingEventRow: View {
 
     private func loadThumbnail(identifier: String) async {
         _ = await photoService.requestAuthorization()
-        thumbnailImage = await photoService.loadThumbnail(for: identifier)
+        if let data = await photoService.loadThumbnailData(for: identifier) {
+            thumbnailImage = UIImage(data: data)
+        }
     }
 }
 
