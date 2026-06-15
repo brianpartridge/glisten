@@ -6,7 +6,7 @@ SwiftUI iOS app that gamifies tooth brushing for kids by revealing a photo as th
 
 ```bash
 xcodebuild test -project Glisten.xcodeproj -scheme Glisten \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -only-testing:GlistenTests -quiet
 ```
 
