@@ -11,7 +11,7 @@ import GlistenCore
 
 /// Manages sound effects for the brushing activity
 @MainActor
-class SoundManager: SoundManagerProtocol {
+class RealSoundManager: SoundManager {
     private var audioPlayers: [String: AVAudioPlayer] = [:]
     private var backgroundMusicPlayer: AVAudioPlayer?
 

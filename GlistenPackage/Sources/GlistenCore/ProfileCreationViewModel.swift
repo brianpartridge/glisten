@@ -43,7 +43,7 @@ public final class ProfileCreationViewModel: Identifiable {
     private let onProfileCreated: ((Profile) -> Void)?
     private let onProfileDeleted: (() -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
-    private let notificationScheduler: any NotificationScheduling
+    private let notificationScheduler: any NotificationScheduler
 
     public var canSave: Bool {
         !state.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && avatarImageData != nil
@@ -56,7 +56,7 @@ public final class ProfileCreationViewModel: Identifiable {
         onProfileCreated: ((Profile) -> Void)? = nil,
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
-        notificationScheduler: any NotificationScheduling = NoOpNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
         self.existingProfile = existingProfile

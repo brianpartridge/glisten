@@ -70,7 +70,7 @@ struct AppRouterTests {
         navigationStore.navigateToProfile(id: firstProfile.id)
         router.connect(profileManager: profileManager, navigationStore: navigationStore)
 
-        router.handleNotificationUserInfo(NotificationScheduler.notificationUserInfo(profileId: secondProfile.id, period: "morning"))
+        router.handleNotificationUserInfo(RealNotificationScheduler.notificationUserInfo(profileId: secondProfile.id, period: "morning"))
 
         #expect(navigationStore.selectedProfileId == secondProfile.id)
     }

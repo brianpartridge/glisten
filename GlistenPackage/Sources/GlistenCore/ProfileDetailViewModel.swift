@@ -92,7 +92,7 @@ public final class ProfileDetailViewModel {
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
     private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
-    private let notificationScheduler: any NotificationScheduling
+    private let notificationScheduler: any NotificationScheduler
 
     public var hasMorePreviousEvents: Bool {
         guard let profile = profileManager.getProfile(by: profileId) else { return false }
@@ -108,7 +108,7 @@ public final class ProfileDetailViewModel {
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
         onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
-        notificationScheduler: any NotificationScheduling = NoOpNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
         self.profileId = profileId
@@ -364,7 +364,7 @@ public final class ProfileDetailViewModel {
     public func scheduleTestNotification() {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
         Task {
-            let granted = await NotificationScheduler.shared.requestPermissionIfNeeded()
+            let granted = await RealNotificationScheduler.shared.requestPermissionIfNeeded()
             guard granted else { return }
 
             let message = NotificationCalculations.randomMessage(for: "evening", profileName: profile.name)
@@ -372,7 +372,7 @@ public final class ProfileDetailViewModel {
             content.title = message.title
             content.body = message.body
             content.sound = .default
-            content.userInfo = NotificationScheduler.notificationUserInfo(profileId: profileId, period: "test")
+            content.userInfo = RealNotificationScheduler.notificationUserInfo(profileId: profileId, period: "test")
 
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
             let request = UNNotificationRequest(identifier: "glisten.test.\(profileId.uuidString)", content: content, trigger: trigger)

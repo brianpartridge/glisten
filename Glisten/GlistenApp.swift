@@ -45,7 +45,7 @@ struct GlistenApp: App {
                             Mute.shared.notify = callback
                             Mute.shared.check()
                         },
-                        notificationScheduler: NotificationScheduler.shared
+                        notificationScheduler: RealNotificationScheduler.shared
                     ))
                 } else {
                     WelcomeView {
@@ -63,7 +63,7 @@ struct GlistenApp: App {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
-                NotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
+                RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
             }
         }
         .onChange(of: hasCompletedOnboarding) { _, completed in

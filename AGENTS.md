@@ -15,7 +15,7 @@ All models, ViewModels, calculations, and business logic live in `GlistenPackage
 ### Xcode tests (simulator required — views and UIKit integration)
 
 ```bash
-xcodebuild test -project Glisten.xcodeproj -scheme Glisten \
+xcodebuild test -workspace Glisten.xcworkspace -scheme Glisten \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -only-testing:GlistenTests -quiet
 ```
@@ -55,8 +55,8 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
   - `BrushingHistoryViewModel.swift` — Grouped brushing history display
 - `*Calculations.swift`, `EventGrouping.swift`, `BirthdayCheck.swift` — Pure testable logic in enum namespaces
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService` for tests
-- `SoundManagerProtocol.swift` (in `BrushingActivityViewModel.swift`) — `SoundManagerProtocol` + `NoOpSoundManager`
-- `NotificationScheduler.swift` — `NotificationScheduling` protocol + `NoOpNotificationScheduler` + real `NotificationScheduler`
+- `BrushingActivityViewModel.swift` also defines `SoundManager` protocol + `FakeSoundManager`
+- `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
 
 ## Architecture
 
@@ -72,14 +72,24 @@ Brushing state: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` �
 
 Types that need UIKit or system services are injected into ViewModels as protocols/closures rather than accessed directly. This keeps the package headless-compatible:
 
-- `SoundManagerProtocol` — injected into `BrushingActivityViewModel`; `SoundManager` conforms in the Xcode target
-- `NotificationScheduling` — injected into all VMs that schedule notifications; `NoOpNotificationScheduler` is the default (used in tests); `NotificationScheduler.shared` is passed from `GlistenApp`
+- `SoundManager` — injected into `BrushingActivityViewModel`; `RealSoundManager` conforms in the Xcode target; `FakeSoundManager` is the default (used in tests/previews)
+- `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, etc. are injected as optional closures; views provide them, tests omit them
 
 ### UIImage boundary
 
 `Profile.avatarImageData: Data?` stores avatar image bytes. `Profile+UIKit.swift` (Xcode target only) adds `var avatarImage: UIImage?`. ViewModels work with `Data`; views convert with `UIImage(data:)`.
+
+## Naming conventions
+
+### Protocols and implementations
+
+- **Protocol**: plain noun — `SoundManager`, `NotificationScheduler`, `PhotoService`
+- **Real implementation**: `Real` prefix — `RealSoundManager`, `RealNotificationScheduler`, `RealPhotoService`
+- **Test/preview/stub implementation**: `Fake` prefix — `FakeSoundManager`, `FakeNotificationScheduler`, `FakePhotoService`
+
+Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtocol`, `NotificationScheduling` are wrong). Do not use `NoOp`, `Test`, or `Mock` prefixes for test implementations.
 
 ## Conventions
 
@@ -102,5 +112,5 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
-- Do not call `NotificationScheduler.shared` directly from package code — inject `any NotificationScheduling` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
+- Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them

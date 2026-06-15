@@ -7,7 +7,7 @@ import Foundation
 import SwiftUI
 
 @MainActor
-public protocol SoundManagerProtocol: AnyObject {
+public protocol SoundManager: AnyObject {
     func preloadSounds()
     func playSound(_ sound: SoundEffect)
     func startBackgroundMusic()
@@ -26,7 +26,7 @@ public enum SoundEffect: String, Sendable {
 }
 
 @MainActor
-public final class NoOpSoundManager: SoundManagerProtocol {
+public final class FakeSoundManager: SoundManager {
     public init() {}
     public func preloadSounds() {}
     public func playSound(_ sound: SoundEffect) {}
@@ -70,8 +70,8 @@ public final class BrushingActivityViewModel {
     private let profileManager: ProfileManager
     private let profile: Profile
     private let photoService: any PhotoService
-    private var soundManager: any SoundManagerProtocol
-    private let notificationScheduler: any NotificationScheduling
+    private var soundManager: any SoundManager
+    private let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
     private let onBrushingCompleted: (() -> Void)?
     private let onSetIdleTimerDisabled: ((Bool) -> Void)?
@@ -97,11 +97,11 @@ public final class BrushingActivityViewModel {
         photoService: any PhotoService,
         dismiss: @escaping () -> Void,
         onBrushingCompleted: (() -> Void)? = nil,
-        soundManager: (any SoundManagerProtocol)? = nil,
+        soundManager: (any SoundManager)? = nil,
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
         onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
-        notificationScheduler: any NotificationScheduling = NoOpNotificationScheduler(),
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         brushingDuration: TimeInterval? = nil
     ) {
         self.profileManager = profileManager
@@ -109,7 +109,7 @@ public final class BrushingActivityViewModel {
         self.photoService = photoService
         self.dismiss = dismiss
         self.onBrushingCompleted = onBrushingCompleted
-        self.soundManager = soundManager ?? NoOpSoundManager()
+        self.soundManager = soundManager ?? FakeSoundManager()
         self.notificationScheduler = notificationScheduler
         #if targetEnvironment(simulator)
         self.brushingDuration = brushingDuration ?? 5

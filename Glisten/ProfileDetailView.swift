@@ -293,7 +293,7 @@ struct ProfileDetailView: View {
                         onBrushingCompleted: {
                             viewModel.brushingCompleted()
                         },
-                        soundManager: SoundManager(),
+                        soundManager: RealSoundManager(),
                         onSetIdleTimerDisabled: { disabled in
                             UIApplication.shared.isIdleTimerDisabled = disabled
                         },
@@ -309,7 +309,7 @@ struct ProfileDetailView: View {
                         onRemoveBackgroundObserver: { observer in
                             NotificationCenter.default.removeObserver(observer)
                         },
-                        notificationScheduler: NotificationScheduler.shared
+                        notificationScheduler: RealNotificationScheduler.shared
                     )
                 ), isActive: $viewModel.state.navigateToBrushingActivity) {
                     EmptyView()

@@ -7,14 +7,14 @@ import Foundation
 import UserNotifications
 
 @MainActor
-public protocol NotificationScheduling: AnyObject {
+public protocol NotificationScheduler: AnyObject {
     func rescheduleAll(profiles: [Profile])
     func removeNotifications(for profileId: UUID)
     func requestPermissionIfNeeded() async -> Bool
 }
 
 @MainActor
-public final class NoOpNotificationScheduler: NotificationScheduling {
+public final class FakeNotificationScheduler: NotificationScheduler {
     public init() {}
     public func rescheduleAll(profiles: [Profile]) {}
     public func removeNotifications(for profileId: UUID) {}
@@ -22,8 +22,8 @@ public final class NoOpNotificationScheduler: NotificationScheduling {
 }
 
 @MainActor
-public final class NotificationScheduler {
-    public static let shared = NotificationScheduler()
+public final class RealNotificationScheduler {
+    public static let shared = RealNotificationScheduler()
 
     private let center = UNUserNotificationCenter.current()
 
@@ -136,4 +136,4 @@ public final class NotificationScheduler {
     }
 }
 
-extension NotificationScheduler: NotificationScheduling {}
+extension RealNotificationScheduler: NotificationScheduler {}

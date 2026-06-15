@@ -32,7 +32,7 @@ public final class ProfileListViewModel {
     private let albumTitleProvider: ((String) -> String?)?
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
     private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
-    private let notificationScheduler: any NotificationScheduling
+    private let notificationScheduler: any NotificationScheduler
 
     public init(
         profileManager: ProfileManager,
@@ -41,7 +41,7 @@ public final class ProfileListViewModel {
         albumTitleProvider: ((String) -> String?)? = nil,
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
         onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
-        notificationScheduler: any NotificationScheduling = NoOpNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
         self.navigationStore = navigationStore

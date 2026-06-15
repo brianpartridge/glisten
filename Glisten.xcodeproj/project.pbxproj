@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		D3B7A09F2FE095A7009F2150 /* GlistenCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B7A09E2FE095A7009F2150 /* GlistenCore */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		BD4741A62EBC346400EAC310 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,6 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D3B7A09F2FE095A7009F2150 /* GlistenCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -70,6 +75,7 @@
 			children = (
 				BD47419A2EBC346200EAC310 /* Glisten */,
 				BD4741A82EBC346400EAC310 /* GlistenTests */,
+				D3B7A09D2FE095A7009F2150 /* Frameworks */,
 				BD4741992EBC346200EAC310 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -81,6 +87,13 @@
 				BD4741A52EBC346400EAC310 /* GlistenTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D3B7A09D2FE095A7009F2150 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -103,6 +116,7 @@
 			);
 			name = Glisten;
 			packageProductDependencies = (
+				D3B7A09E2FE095A7009F2150 /* GlistenCore */,
 			);
 			productName = Brushing;
 			productReference = BD4741982EBC346200EAC310 /* Glisten.app */;
@@ -483,6 +497,13 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D3B7A09E2FE095A7009F2150 /* GlistenCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GlistenCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = BD4741902EBC346200EAC310 /* Project object */;
 }
