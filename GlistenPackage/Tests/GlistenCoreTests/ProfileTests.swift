@@ -19,22 +19,6 @@ struct ProfileTests {
         #expect(decoded.birthday == profile.birthday)
     }
 
-    @Test func backwardCompatMissingBirthday() throws {
-        // Simulate old JSON without the birthday key
-        let json: [String: Any] = [
-            "id": UUID().uuidString,
-            "name": "Bob",
-            "imageRevealStyle": "Fade",
-            "tintColor": "Blue",
-            "brushingEvents": []
-        ]
-        let data = try JSONSerialization.data(withJSONObject: json)
-        let decoded = try JSONDecoder().decode(Profile.self, from: data)
-        #expect(decoded.name == "Bob")
-        // birthday should default to a valid date (not crash)
-        #expect(decoded.birthday != Date.distantPast)
-    }
-
     @Test func nilOptionals() throws {
         let profile = Profile(name: "Charlie")
         let data = try JSONEncoder().encode(profile)

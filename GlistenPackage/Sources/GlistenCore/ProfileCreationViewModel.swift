@@ -101,7 +101,6 @@ public final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingEvents: existing.brushingEvents,
                 brushingReminder: state.brushingReminder
             )
             profileManager.updateProfile(updatedProfile)
@@ -114,7 +113,6 @@ public final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingEvents: [],
                 brushingReminder: state.brushingReminder
             )
             profileManager.addProfile(profile)
@@ -171,7 +169,7 @@ public final class ProfileCreationViewModel: Identifiable {
         Task {
             let granted = await notificationScheduler.requestPermissionIfNeeded()
             if granted {
-                notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
+                notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
             }
         }
     }

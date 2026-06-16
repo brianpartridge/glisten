@@ -555,16 +555,14 @@ struct BirthdayConfettiView: View {
 }
 
 #Preview {
-    @Previewable @State var manager = ProfileManager()
-    let profile = Profile(
-        name: "Emma",
-        avatarImageData: nil,
-        brushingEvents: [
-            BrushingEvent(timestamp: Date()),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-7200))
-        ]
-    )
+    @Previewable @State var manager = { bootstrapGlisten(); return ProfileManager() }()
+    let profile = Profile(name: "Emma", avatarImageData: nil)
+    let _ = {
+        manager.addProfile(profile)
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date()))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-3600)))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-7200)))
+    }()
     NavigationStack {
         ProfileDetailView(viewModel: ProfileDetailViewModel(
             profileManager: manager,

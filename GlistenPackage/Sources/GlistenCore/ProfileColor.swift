@@ -6,9 +6,10 @@
 //
 
 import SwiftUI
+import StructuredQueries
 
 /// Predefined color palette for profile customization
-public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable {
+public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable, QueryBindable {
     case blue = "Blue"
     case purple = "Purple"
     case pink = "Pink"

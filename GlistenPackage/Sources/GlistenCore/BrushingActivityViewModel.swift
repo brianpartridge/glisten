@@ -172,10 +172,11 @@ public final class BrushingActivityViewModel {
         guard let albumId = profile.selectedAlbumIdentifier else { return }
         _ = await photoService.requestAuthorization()
 
-        let recentPhotoIdentifiers = profile.brushingEvents
+        let profileEvents = profileManager.events(for: profile.id)
+        let recentPhotoIdentifiers = profileEvents
             .sorted(by: { $0.timestamp < $1.timestamp })
             .compactMap { $0.photoLocalIdentifier }
-        let viewedPhotoIdentifiers = Set(profile.brushingEvents.compactMap { $0.photoLocalIdentifier })
+        let viewedPhotoIdentifiers = Set(profileEvents.compactMap { $0.photoLocalIdentifier })
 
         guard let localIdentifier = photoService.getRandomPhotoIdentifier(
             from: albumId,
@@ -378,15 +379,15 @@ public final class BrushingActivityViewModel {
     }
 
     private func saveBrushingEvent() {
-        let photoIdentifier = selectedPhotoLocalIdentifier
-        let newEvent = BrushingEvent(photoLocalIdentifier: photoIdentifier)
+        let newEvent = BrushingEvent(
+            profileID: profile.id,
+            photoLocalIdentifier: selectedPhotoLocalIdentifier
+        )
+        profileManager.addEvent(newEvent)
 
-        var updatedProfile = profile
-        updatedProfile.brushingEvents.append(newEvent)
-        profileManager.updateProfile(updatedProfile)
-
-        let streak = StreakCalculations.currentStreak(from: updatedProfile.brushingEvents)
-        let todayCount = StreakCalculations.todayBrushCount(from: updatedProfile.brushingEvents)
+        let allEvents = profileManager.events(for: profile.id)
+        let streak = StreakCalculations.currentStreak(from: allEvents)
+        let todayCount = StreakCalculations.todayBrushCount(from: allEvents)
         if todayCount >= StreakCalculations.dailyGoal {
             state.isDayComplete = true
             if streak >= 2 {
@@ -394,7 +395,7 @@ public final class BrushingActivityViewModel {
             }
         }
 
-        notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
+        notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
         onBrushingCompleted?()
     }
 }

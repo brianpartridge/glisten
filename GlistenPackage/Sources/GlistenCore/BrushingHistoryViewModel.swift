@@ -89,21 +89,19 @@ public final class BrushingHistoryViewModel {
     }
 
     public func deleteEvent(_ event: BrushingEvent) {
-        guard var profile = profileManager.getProfile(by: profileId) else { return }
-        profile.brushingEvents.removeAll { $0.id == event.id }
-        profileManager.updateProfile(profile)
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        profileManager.deleteEvent(event)
         refreshFromProfile()
         onEventsChanged?()
     }
 
     public func saveEvent(_ event: BrushingEvent, replacing originalId: UUID?) {
-        guard var profile = profileManager.getProfile(by: profileId) else { return }
-        if let originalId, let index = profile.brushingEvents.firstIndex(where: { $0.id == originalId }) {
-            profile.brushingEvents[index] = event
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        if originalId != nil {
+            profileManager.updateEvent(event)
         } else {
-            profile.brushingEvents.append(event)
+            profileManager.addEvent(event)
         }
-        profileManager.updateProfile(profile)
         refreshFromProfile()
         onEventsChanged?()
     }
@@ -112,10 +110,11 @@ public final class BrushingHistoryViewModel {
 
     private func refreshFromProfile() {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
-        state.totalCount = profile.brushingEvents.count
+        let profileEvents = profileManager.events(for: profileId)
+        state.totalCount = profileEvents.count
         state.profileTintColorRawValue = profile.tintColor.rawValue
-        state.longestStreak = StreakCalculations.longestStreak(from: profile.brushingEvents)
-        state.hasEvents = !profile.brushingEvents.isEmpty
-        groupedEvents = EventGrouping.groupedByMonth(profile.brushingEvents)
+        state.longestStreak = StreakCalculations.longestStreak(from: profileEvents)
+        state.hasEvents = !profileEvents.isEmpty
+        groupedEvents = EventGrouping.groupedByMonth(profileEvents)
     }
 }

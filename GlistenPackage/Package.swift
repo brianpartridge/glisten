@@ -10,13 +10,24 @@ let package = Package(
     products: [
         .library(name: "GlistenCore", targets: ["GlistenCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0"),
+        .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
+    ],
     targets: [
         .target(
-            name: "GlistenCore"
+            name: "GlistenCore",
+            dependencies: [
+                .product(name: "SQLiteData", package: "sqlite-data"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+            ]
         ),
         .testTarget(
             name: "GlistenCoreTests",
-            dependencies: ["GlistenCore"]
+            dependencies: [
+                "GlistenCore",
+                .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+            ]
         ),
     ]
 )

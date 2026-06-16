@@ -95,8 +95,9 @@ public final class ProfileDetailViewModel {
     private let notificationScheduler: any NotificationScheduler
 
     public var hasMorePreviousEvents: Bool {
-        guard let profile = profileManager.getProfile(by: profileId) else { return false }
-        let nonTodayCount = profile.brushingEvents.filter { !Calendar.current.isDateInToday($0.timestamp) }.count
+        guard profileManager.getProfile(by: profileId) != nil else { return false }
+        let nonTodayCount = profileManager.events(for: profileId)
+            .filter { !Calendar.current.isDateInToday($0.timestamp) }.count
         return nonTodayCount > Constants.recentBrushingEventsLimit
     }
 
@@ -169,9 +170,8 @@ public final class ProfileDetailViewModel {
     }
 
     public func deleteEvent(_ event: BrushingEvent) {
-        guard var profile = profileManager.getProfile(by: profileId) else { return }
-        profile.brushingEvents.removeAll { $0.id == event.id }
-        profileManager.updateProfile(profile)
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        profileManager.deleteEvent(event)
         refreshFromProfile()
         updateTipParameters()
     }
@@ -213,10 +213,11 @@ public final class ProfileDetailViewModel {
         state.profileName = profile.name
         state.profileTintColorRawValue = profile.tintColor.rawValue
         state.avatarImageData = profile.avatarImageData
-        state.brushingEventCount = profile.brushingEvents.count
+        let profileEvents = profileManager.events(for: profileId)
+        state.brushingEventCount = profileEvents.count
         state.isBirthday = BirthdayCheck.isBirthday(profile.birthday)
-        state.todayBrushCount = StreakCalculations.todayBrushCount(from: profile.brushingEvents)
-        let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        state.todayBrushCount = StreakCalculations.todayBrushCount(from: profileEvents)
+        let streak = StreakCalculations.currentStreak(from: profileEvents)
         state.currentStreak = streak
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
@@ -234,8 +235,8 @@ public final class ProfileDetailViewModel {
     }
 
     private func updateRecentEvents() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        let sorted = profile.brushingEvents.sorted(by: { $0.timestamp > $1.timestamp })
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        let sorted = profileManager.events(for: profileId)
         todayBrushingEvents = sorted.filter { Calendar.current.isDateInToday($0.timestamp) }
         previousBrushingEvents = Array(
             sorted.filter { !Calendar.current.isDateInToday($0.timestamp) }
@@ -246,12 +247,12 @@ public final class ProfileDetailViewModel {
     private func updateTipParameters() {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
         let hasReminders = profile.brushingReminder.morningEnabled || profile.brushingReminder.eveningEnabled
-        onUpdateTipParameters?(profile.brushingEvents.count, hasReminders)
+        onUpdateTipParameters?(profileManager.events(for: profileId).count, hasReminders)
     }
 
     private func checkStreakMilestone() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        let streak = StreakCalculations.currentStreak(from: profileManager.events(for: profileId))
         let lastCelebrated = lastCelebratedMilestone(for: profileId)
         if let milestone = StreakMilestoneCalculations.milestoneToShow(currentStreak: streak, lastCelebratedMilestone: lastCelebrated) {
             saveCelebratedMilestone(milestone.days, for: profileId)

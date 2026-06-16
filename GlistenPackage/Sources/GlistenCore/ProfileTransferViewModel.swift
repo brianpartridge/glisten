@@ -101,7 +101,7 @@ public final class ProfileTransferViewModel {
                 }
                 defer { url.stopAccessingSecurityScopedResource() }
                 let data = try Data(contentsOf: url)
-                let profiles = try JSONDecoder().decode([Profile].self, from: data)
+                let profiles = try JSONDecoder().decode([LegacyProfile].self, from: data)
                 pendingImportData = data
                 state.importProfileCount = profiles.count
                 state.activeDialog = .importConfirmation

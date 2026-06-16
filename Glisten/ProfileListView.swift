@@ -109,7 +109,7 @@ struct ProfileListView: View {
     private var profileListView: some View {
         List {
             ForEach(viewModel.profiles) { profile in
-                ProfileRowView(profile: profile)
+                ProfileRowView(profile: profile, events: viewModel.profileManager.events(for: profile.id))
                     .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                     .contentShape(Rectangle())
                     #if targetEnvironment(simulator)
@@ -138,6 +138,7 @@ struct ProfileListView: View {
 
 struct ProfileRowView: View {
     let profile: Profile
+    let events: [BrushingEvent]
 
     var body: some View {
         HStack(spacing: 16) {
@@ -166,7 +167,7 @@ struct ProfileRowView: View {
                     .font(.headline)
 
                 HStack(spacing: 4) {
-                    let streak = StreakCalculations.currentStreak(from: profile.brushingEvents)
+                    let streak = StreakCalculations.currentStreak(from: events)
                     if streak > 1 {
                         Image(systemName: "flame.fill")
                             .foregroundStyle(.orange)
@@ -175,7 +176,7 @@ struct ProfileRowView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     } else {
-                        Text("has brushed \(profile.brushingEvents.count) times")
+                        Text("has brushed \(events.count) times")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }

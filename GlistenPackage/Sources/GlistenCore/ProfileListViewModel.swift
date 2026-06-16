@@ -118,10 +118,12 @@ public final class ProfileListViewModel {
             selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
             imageRevealStyle: profile.imageRevealStyle,
             tintColor: profile.tintColor,
-            brushingEvents: profile.brushingEvents,
             brushingReminder: profile.brushingReminder
         )
         profileManager.addProfile(copy)
+        for event in profileManager.events(for: profile.id) {
+            profileManager.addEvent(BrushingEvent(profileID: copy.id, timestamp: event.timestamp, photoLocalIdentifier: event.photoLocalIdentifier))
+        }
         refreshProfiles()
     }
     #endif

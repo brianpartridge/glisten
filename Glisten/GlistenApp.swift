@@ -14,12 +14,16 @@ import GlistenCore
 struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @State private var profileManager = ProfileManager()
-    @State private var navigationStore = NavigationStore()
-    @State private var appRouter = AppRouter()
+    @State private var profileManager: ProfileManager
+    @State private var navigationStore: NavigationStore
+    @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     init() {
+        bootstrapGlisten()
+        _profileManager = State(initialValue: ProfileManager())
+        _navigationStore = State(initialValue: NavigationStore())
+        _appRouter = State(initialValue: AppRouter())
         try? Tips.configure([
             .displayFrequency(.daily),
             .datastoreLocation(.applicationDefault)
@@ -63,7 +67,7 @@ struct GlistenApp: App {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
-                RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles)
+                RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
             }
         }
         .onChange(of: hasCompletedOnboarding) { _, completed in

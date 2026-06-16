@@ -225,19 +225,15 @@ struct BrushingEventEditorView: View {
 }
 
 #Preview {
-    @Previewable @State var manager = ProfileManager()
-    let profile = Profile(
-        name: "Emma",
-        avatarImageData: nil,
-        brushingEvents: [
-            BrushingEvent(timestamp: Date()),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-3600)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-86400)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 7)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 30)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-86400 * 60))
-        ]
-    )
+    @Previewable @State var manager = { bootstrapGlisten(); return ProfileManager() }()
+    let profile = Profile(name: "Emma", avatarImageData: nil)
+    let _ = {
+        manager.addProfile(profile)
+        let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]
+        for offset in offsets {
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(offset)))
+        }
+    }()
     NavigationStack {
         BrushingHistoryView(viewModel: BrushingHistoryViewModel(
             profileManager: manager,
