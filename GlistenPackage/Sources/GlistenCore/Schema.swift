@@ -13,7 +13,7 @@ extension DependencyValues {
     public mutating func bootstrapDatabase() throws {
         let database = try SQLiteData.defaultDatabase()
         var migrator = DatabaseMigrator()
-        #if DEBUG
+        #if targetEnvironment(simulator)
         migrator.eraseDatabaseOnSchemaChange = true
         #endif
 
