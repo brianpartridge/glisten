@@ -52,6 +52,9 @@ struct ProfileDetailView: View {
 
                 // Previous
                 previousSection
+
+                // View all activity
+                viewAllActivitySection
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -409,13 +412,18 @@ struct ProfileDetailView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                 }
+            }
+        }
+    }
 
-                if viewModel.hasMorePreviousEvents, let historyVM = viewModel.makeBrushingHistoryViewModel() {
-                    NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
-                        Text("View All Activity")
-                    }
-                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
+    @ViewBuilder
+    private var viewAllActivitySection: some View {
+        if viewModel.state.showsViewAllActivity, let historyVM = viewModel.makeBrushingHistoryViewModel() {
+            Section {
+                NavigationLink(destination: BrushingHistoryView(viewModel: historyVM)) {
+                    Text("View All Activity")
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
             }
         }
     }

@@ -118,7 +118,28 @@ struct ProfileDetailViewModelTests {
             photoService: FakePhotoService()
         )
         #expect(vm.previousBrushingEvents.count == 3)
-        #expect(vm.hasMorePreviousEvents == true)
+    }
+
+    @Test func showsViewAllActivityWhenOnlyTodayEvents() {
+        let event = BrushingEvent(timestamp: Date())
+        let (manager, profile) = makeManagerWithProfile(events: [event])
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+        #expect(vm.previousBrushingEvents.isEmpty)
+        #expect(vm.state.showsViewAllActivity == true)
+    }
+
+    @Test func hidesViewAllActivityWithNoEvents() {
+        let (manager, profile) = makeManagerWithProfile()
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+        #expect(vm.state.showsViewAllActivity == false)
     }
 
     @Test func todayEventsAreSeparateFromPrevious() {

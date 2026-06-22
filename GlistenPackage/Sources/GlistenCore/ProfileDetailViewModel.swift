@@ -74,6 +74,7 @@ public final class ProfileDetailViewModel {
         public var currentStreak: Int = 0
         public var tokenBalance: Int = 0
         public var showsTokenBalance: Bool = false
+        public var showsViewAllActivity: Bool = false
         public var statusMessages: [StatusMessageModel] = []
         public var todayPrompt: TodayPromptModel?
         public var streakMilestoneMessage: String?
@@ -95,13 +96,6 @@ public final class ProfileDetailViewModel {
     private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
     private let notificationScheduler: any NotificationScheduler
-
-    public var hasMorePreviousEvents: Bool {
-        guard profileManager.getProfile(by: profileId) != nil else { return false }
-        let nonTodayCount = profileManager.events(for: profileId)
-            .filter { !Calendar.current.isDateInToday($0.timestamp) }.count
-        return nonTodayCount > Constants.recentBrushingEventsLimit
-    }
 
     public init(
         profileManager: ProfileManager,
@@ -223,6 +217,7 @@ public final class ProfileDetailViewModel {
         state.currentStreak = streak
         state.tokenBalance = profileManager.tokenBalance(for: profileId)
         state.showsTokenBalance = profileEvents.count > 0
+        state.showsViewAllActivity = profileEvents.count > 0
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
             isBirthday: state.isBirthday,
