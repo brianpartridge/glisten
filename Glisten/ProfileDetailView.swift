@@ -205,20 +205,39 @@ struct ProfileDetailView: View {
 
     private var tokenBalanceSection: some View {
         Section {
-            VStack(spacing: 4) {
-                HStack(spacing: 4) {
-                    Image(systemName: "circle.hexagongrid.fill")
-                        .foregroundStyle(.yellow)
-                        .font(.title2)
-                    Text("\(viewModel.state.tokenBalance)")
-                        .font(.system(size: 48, weight: .bold))
-                        .foregroundColor(tintColor)
+            HStack(spacing: 0) {
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "circle.hexagongrid.fill")
+                            .foregroundStyle(.yellow)
+                            .font(.title2)
+                        Text("\(viewModel.state.tokenBalance)")
+                            .font(.system(size: 48, weight: .bold))
+                            .foregroundColor(tintColor)
+                    }
+                    Text("Tokens")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
                 }
-                Text("Tokens")
-                    .font(.headline)
-                    .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity)
+
+                Divider()
+
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .foregroundStyle(.orange)
+                            .font(.title2)
+                        Text("\(viewModel.state.currentStreak)")
+                            .font(.system(size: 48, weight: .bold))
+                            .foregroundColor(tintColor)
+                    }
+                    Text("Streak")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .listRowSeparator(.hidden)
         }
