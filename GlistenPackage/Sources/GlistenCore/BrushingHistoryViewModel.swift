@@ -95,12 +95,14 @@ public final class BrushingHistoryViewModel {
         onEventsChanged?()
     }
 
-    public func saveEvent(_ event: BrushingEvent, replacing originalId: UUID?) {
+    public func saveEvent(timestamp: Date, existingEvent: BrushingEvent?) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
-        if originalId != nil {
-            profileManager.updateEvent(event)
+        if var existing = existingEvent {
+            existing.timestamp = timestamp
+            profileManager.updateEvent(existing)
         } else {
-            profileManager.addEvent(event)
+            let newEvent = BrushingEvent(profileID: profileId, timestamp: timestamp)
+            profileManager.addEvent(newEvent)
         }
         refreshFromProfile()
         onEventsChanged?()

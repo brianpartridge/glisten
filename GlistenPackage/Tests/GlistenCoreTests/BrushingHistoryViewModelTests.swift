@@ -118,13 +118,14 @@ struct BrushingHistoryViewModelTests {
         #expect(manager.events(for: profile.id).isEmpty)
     }
 
-    @Test func saveEventAddsNewEvent() {
+    @Test func saveEventAddsNewEventWithCorrectProfileID() {
         let (manager, profile) = makeManager()
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
-        let newEvent = BrushingEvent(profileID: profile.id, timestamp: Date())
-        vm.saveEvent(newEvent, replacing: nil)
+        vm.saveEvent(timestamp: Date(), existingEvent: nil)
+        let events = manager.events(for: profile.id)
         #expect(vm.state.totalCount == 1)
-        #expect(manager.events(for: profile.id).count == 1)
+        #expect(events.count == 1)
+        #expect(events.first?.profileID == profile.id)
     }
 
     @Test func saveEventReplacesExistingEvent() {
@@ -134,10 +135,19 @@ struct BrushingHistoryViewModelTests {
         let savedOriginal = manager.events(for: profile.id).first!
         // Use a whole-second timestamp to avoid sub-millisecond precision loss through ISO 8601 encoding
         let updatedTimestamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
-        let updatedEvent = BrushingEvent(id: savedOriginal.id, profileID: profile.id, timestamp: updatedTimestamp)
-        vm.saveEvent(updatedEvent, replacing: savedOriginal.id)
+        vm.saveEvent(timestamp: updatedTimestamp, existingEvent: savedOriginal)
         #expect(vm.state.totalCount == 1)
         #expect(manager.events(for: profile.id).first?.timestamp == updatedTimestamp)
+    }
+
+    @Test func saveEventPreservesStreakKeeperFlagOnEdit() {
+        let originalEvent = BrushingEvent(timestamp: Date().addingTimeInterval(-3600), isStreakKeeper: true)
+        let (manager, profile) = makeManager(events: [originalEvent])
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let savedOriginal = manager.events(for: profile.id).first!
+        let updatedTimestamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        vm.saveEvent(timestamp: updatedTimestamp, existingEvent: savedOriginal)
+        #expect(manager.events(for: profile.id).first?.isStreakKeeper == true)
     }
 
     @Test func deleteEventCallsOnEventsChanged() {

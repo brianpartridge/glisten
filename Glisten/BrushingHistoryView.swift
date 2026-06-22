@@ -151,10 +151,10 @@ struct BrushingHistoryView: View {
                 }
             case .editEvent(let event):
                 BrushingEventEditorView(
-                    event: event,
+                    initialTimestamp: event?.timestamp,
                     tintColor: tintColor,
-                    onSave: { savedEvent in
-                        viewModel.saveEvent(savedEvent, replacing: event?.id)
+                    onSave: { newTimestamp in
+                        viewModel.saveEvent(timestamp: newTimestamp, existingEvent: event)
                     }
                 )
             }
@@ -175,18 +175,18 @@ struct BrushingHistoryView: View {
 // MARK: - Event Editor
 
 struct BrushingEventEditorView: View {
-    let existingEvent: BrushingEvent?
+    let initialTimestamp: Date?
     let tintColor: Color
-    let onSave: (BrushingEvent) -> Void
+    let onSave: (Date) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var timestamp: Date
 
-    init(event: BrushingEvent?, tintColor: Color, onSave: @escaping (BrushingEvent) -> Void) {
-        self.existingEvent = event
+    init(initialTimestamp: Date?, tintColor: Color, onSave: @escaping (Date) -> Void) {
+        self.initialTimestamp = initialTimestamp
         self.tintColor = tintColor
         self.onSave = onSave
-        _timestamp = State(initialValue: event?.timestamp ?? Date())
+        _timestamp = State(initialValue: initialTimestamp ?? Date())
     }
 
     var body: some View {
@@ -201,7 +201,7 @@ struct BrushingEventEditorView: View {
                     )
                 }
             }
-            .navigationTitle(existingEvent == nil ? "Add Event" : "Edit Event")
+            .navigationTitle(initialTimestamp == nil ? "Add Event" : "Edit Event")
             .navigationBarTitleDisplayMode(.inline)
             .tint(tintColor)
             .toolbar {
@@ -210,12 +210,7 @@ struct BrushingEventEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let event = BrushingEvent(
-                            id: existingEvent?.id ?? UUID(),
-                            timestamp: timestamp,
-                            photoLocalIdentifier: existingEvent?.photoLocalIdentifier
-                        )
-                        onSave(event)
+                        onSave(timestamp)
                         dismiss()
                     }
                 }
