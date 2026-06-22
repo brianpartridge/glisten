@@ -42,6 +42,11 @@ struct ProfileDetailView: View {
                     .listRowSeparator(.hidden)
                 }
 
+                // Token balance
+                if viewModel.state.showsTokenBalance {
+                    tokenBalanceSection
+                }
+
                 // Today
                 todaySection
 
@@ -196,6 +201,27 @@ struct ProfileDetailView: View {
         }
         .padding(.top, 24)
         .padding(.bottom, 4)
+    }
+
+    private var tokenBalanceSection: some View {
+        Section {
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: "circle.hexagongrid.fill")
+                        .foregroundStyle(.yellow)
+                        .font(.title2)
+                    Text("\(viewModel.state.tokenBalance)")
+                        .font(.system(size: 48, weight: .bold))
+                        .foregroundColor(tintColor)
+                }
+                Text("Tokens")
+                    .font(.headline)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .listRowSeparator(.hidden)
+        }
     }
 
     private var todaySection: some View {

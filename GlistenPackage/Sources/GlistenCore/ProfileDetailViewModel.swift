@@ -72,6 +72,8 @@ public final class ProfileDetailViewModel {
         public var profileWasDeleted: Bool = false
         public var todayBrushCount: Int = 0
         public var currentStreak: Int = 0
+        public var tokenBalance: Int = 0
+        public var showsTokenBalance: Bool = false
         public var statusMessages: [StatusMessageModel] = []
         public var todayPrompt: TodayPromptModel?
         public var streakMilestoneMessage: String?
@@ -219,6 +221,8 @@ public final class ProfileDetailViewModel {
         state.todayBrushCount = StreakCalculations.todayBrushCount(from: profileEvents)
         let streak = StreakCalculations.currentStreak(from: profileEvents)
         state.currentStreak = streak
+        state.tokenBalance = profileManager.tokenBalance(for: profileId)
+        state.showsTokenBalance = profileEvents.count > 0
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
             isBirthday: state.isBirthday,

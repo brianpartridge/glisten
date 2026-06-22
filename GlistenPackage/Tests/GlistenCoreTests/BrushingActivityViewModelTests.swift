@@ -138,6 +138,64 @@ struct BrushingActivityViewModelTests {
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
         #expect(manager.tokenBalance(for: profile.id) >= 1)
+        #expect(vm.state.tokensEarnedThisSession >= 1)
+    }
+
+    @Test func completionShowsSummaryCard() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        #expect(vm.state.showCompletionCard == true)
+    }
+
+    @Test func summaryItemsIncludeTokensOnFirstBrush() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        let items = vm.state.completionSummaryItems
+        #expect(items.count == 1)
+        #expect(items.first?.id == "tokens")
+        #expect(items.first?.text == "+1 token")
+        #expect(items.first?.tone == .token)
+    }
+
+    @Test func summaryItemsIncludeDayCompleteAndStreakWhenApplicable() {
+        let manager = ProfileManager()
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        let items = vm.state.completionSummaryItems
+        #expect(items.map(\.id) == ["tokens", "dayComplete", "streak"])
+        #expect(items[0].text == "+3 tokens")
+        #expect(items[2].text == "2-day streak!")
+    }
+
+    @Test func leavingCompletedHidesSummaryCard() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+        vm.handleBrushingStateChange(oldValue: .completed, newValue: .none)
+
+        #expect(vm.state.showCompletionCard == false)
     }
 
     @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {

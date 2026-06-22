@@ -39,6 +39,26 @@ public final class FakeSoundManager: SoundManager {
 @MainActor @Observable
 public final class BrushingActivityViewModel {
     public struct ViewState: Equatable, Sendable {
+        public enum CompletionTone: Equatable, Sendable {
+            case token
+            case dayComplete
+            case streak
+        }
+
+        public struct CompletionSummaryItem: Equatable, Sendable, Identifiable {
+            public let id: String
+            public let text: String
+            public let systemImage: String
+            public let tone: CompletionTone
+
+            public init(id: String, text: String, systemImage: String, tone: CompletionTone) {
+                self.id = id
+                self.text = text
+                self.systemImage = systemImage
+                self.tone = tone
+            }
+        }
+
         public var brushingState: BrushingState = .none
         public var profileTintColorRawValue: String = ProfileColor.blue.rawValue
         public var imageRevealStyle: ImageRevealStyle = .bubbles
@@ -52,14 +72,9 @@ public final class BrushingActivityViewModel {
         public var lastOffset: CGSize = .zero
         public var isDayComplete: Bool = false
         public var completionStreakMessage: String?
-
-        public enum CompletionOverlay: Equatable, Sendable {
-            case greatJob
-            case dayComplete
-            case streak(String)
-        }
-
-        public var completionOverlay: CompletionOverlay?
+        public var tokensEarnedThisSession: Int = 0
+        public var showCompletionCard: Bool = false
+        public var completionSummaryItems: [CompletionSummaryItem] = []
 
         public init() {}
     }
@@ -194,20 +209,16 @@ public final class BrushingActivityViewModel {
     public func handleBrushingStateChange(oldValue: BrushingState, newValue: BrushingState) {
         if case .completed = newValue {
             onSetIdleTimerDisabled?(false)
-            state.completionOverlay = .greatJob
+            saveBrushingEvent()
+            withAnimation(.easeInOut(duration: 0.4)) {
+                state.showCompletionCard = true
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 self?.state.showConfetti = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                withAnimation(.easeOut(duration: 0.5)) {
-                    self?.state.completionOverlay = nil
-                }
-                self?.scheduleCompletionOverlays()
-            }
-            saveBrushingEvent()
         } else {
             state.showingFullImage = false
-            state.completionOverlay = nil
+            state.showCompletionCard = false
             state.scale = 1.0
             state.offset = .zero
             state.lastScale = 1.0
@@ -347,32 +358,6 @@ public final class BrushingActivityViewModel {
         }
     }
 
-    private func scheduleCompletionOverlays() {
-        var overlays: [ViewState.CompletionOverlay] = []
-        if state.isDayComplete {
-            overlays.append(.dayComplete)
-        }
-        if let streakMessage = state.completionStreakMessage {
-            overlays.append(.streak(streakMessage))
-        }
-        showOverlaySequence(overlays, index: 0)
-    }
-
-    private func showOverlaySequence(_ overlays: [ViewState.CompletionOverlay], index: Int) {
-        guard index < overlays.count else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            withAnimation(.easeInOut(duration: 0.5)) {
-                self?.state.completionOverlay = overlays[index]
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                withAnimation(.easeOut(duration: 0.5)) {
-                    self?.state.completionOverlay = nil
-                }
-                self?.showOverlaySequence(overlays, index: index + 1)
-            }
-        }
-    }
-
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
@@ -388,6 +373,7 @@ public final class BrushingActivityViewModel {
         let allEvents = profileManager.events(for: profile.id)
         let tokenEntries = TokenCalculations.entries(profileID: profile.id, allEventsAfterSave: allEvents)
         profileManager.addLedgerEntries(tokenEntries)
+        state.tokensEarnedThisSession = tokenEntries.reduce(0) { $0 + $1.amount }
         let streak = StreakCalculations.currentStreak(from: allEvents)
         let todayCount = StreakCalculations.todayBrushCount(from: allEvents)
         if todayCount >= StreakCalculations.dailyGoal {
@@ -396,8 +382,46 @@ public final class BrushingActivityViewModel {
                 state.completionStreakMessage = "\(streak)-day streak!"
             }
         }
+        state.completionSummaryItems = makeCompletionSummaryItems(
+            tokensEarned: state.tokensEarnedThisSession,
+            isDayComplete: state.isDayComplete,
+            streakMessage: state.completionStreakMessage
+        )
 
         notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
         onBrushingCompleted?()
+    }
+
+    private func makeCompletionSummaryItems(
+        tokensEarned: Int,
+        isDayComplete: Bool,
+        streakMessage: String?
+    ) -> [ViewState.CompletionSummaryItem] {
+        var items: [ViewState.CompletionSummaryItem] = []
+        if tokensEarned > 0 {
+            items.append(.init(
+                id: "tokens",
+                text: "+\(tokensEarned) token\(tokensEarned == 1 ? "" : "s")",
+                systemImage: "circle.hexagongrid.fill",
+                tone: .token
+            ))
+        }
+        if isDayComplete {
+            items.append(.init(
+                id: "dayComplete",
+                text: "Day complete!",
+                systemImage: "checkmark.circle.fill",
+                tone: .dayComplete
+            ))
+        }
+        if let streakMessage {
+            items.append(.init(
+                id: "streak",
+                text: streakMessage,
+                systemImage: "flame.fill",
+                tone: .streak
+            ))
+        }
+        return items
     }
 }

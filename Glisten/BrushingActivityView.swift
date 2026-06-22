@@ -109,46 +109,10 @@ struct BrushingActivityView: View {
                                 .fontWeight(.semibold)
                                 .multilineTextAlignment(.center)
                         }
-                    } else if let overlay = viewModel.state.completionOverlay,
+                    } else if viewModel.state.showCompletionCard,
                               !viewModel.state.showingFullImage {
-                        centerCard(containerSize: containerSize) {
-                            switch overlay {
-                            case .greatJob:
-                                Image(systemName: "party.popper.fill")
-                                    .font(.system(size: containerSize * 0.4))
-                                    .foregroundStyle(tintColor)
-                                    .background(
-                                        GeometryReader { geo in
-                                            Color.clear.onAppear {
-                                                viewModel.state.emojiCenter = CGPoint(
-                                                    x: geo.frame(in: .global).midX,
-                                                    y: geo.frame(in: .global).midY
-                                                )
-                                            }
-                                        }
-                                    )
-                                Text("Great job!")
-                                    .font(.system(size: containerSize * 0.12))
-                                    .fontWeight(.semibold)
-
-                            case .dayComplete:
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: containerSize * 0.4))
-                                    .foregroundStyle(.green)
-                                Text("Day complete!")
-                                    .font(.system(size: containerSize * 0.12))
-                                    .fontWeight(.semibold)
-
-                            case .streak(let message):
-                                Image(systemName: "flame.fill")
-                                    .font(.system(size: containerSize * 0.4))
-                                    .foregroundStyle(.orange)
-                                Text(message)
-                                    .font(.system(size: containerSize * 0.1))
-                                    .fontWeight(.semibold)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
+                        completionSummaryCard(containerSize: containerSize)
+                            .transition(.scale.combined(with: .opacity))
                     }
 
                     Spacer()
@@ -166,7 +130,7 @@ struct BrushingActivityView: View {
         }
         .overlay(
             Group {
-                if viewModel.state.showConfetti && viewModel.state.completionOverlay == .greatJob && !viewModel.state.showingFullImage {
+                if viewModel.state.showConfetti && viewModel.state.showCompletionCard && !viewModel.state.showingFullImage {
                     ConfettiView(centerPoint: viewModel.state.emojiCenter)
                 }
             }
@@ -199,6 +163,51 @@ struct BrushingActivityView: View {
         .frame(width: containerSize, height: containerSize)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .frame(maxWidth: .infinity)
+    }
+
+    private func completionSummaryCard(containerSize: CGFloat) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "party.popper.fill")
+                .font(.system(size: containerSize * 0.35))
+                .foregroundStyle(tintColor)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.onAppear {
+                            viewModel.state.emojiCenter = CGPoint(
+                                x: geo.frame(in: .global).midX,
+                                y: geo.frame(in: .global).midY
+                            )
+                        }
+                    }
+                )
+
+            Text("Great job!")
+                .font(.system(size: containerSize * 0.12))
+                .fontWeight(.semibold)
+
+            ForEach(viewModel.state.completionSummaryItems) { item in
+                HStack(spacing: 6) {
+                    Image(systemName: item.systemImage)
+                        .foregroundStyle(completionColor(for: item.tone))
+                    Text(item.text)
+                        .fontWeight(.semibold)
+                }
+                .font(.system(size: containerSize * 0.09))
+            }
+        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: containerSize * 1.5)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .frame(maxWidth: .infinity)
+    }
+
+    private func completionColor(for tone: BrushingActivityViewModel.ViewState.CompletionTone) -> Color {
+        switch tone {
+        case .token: return .yellow
+        case .dayComplete: return .green
+        case .streak: return .orange
+        }
     }
 
     private func brushingTimerView(elapsed: TimeInterval) -> some View {

@@ -67,6 +67,32 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.activeSheet == .editProfile)
     }
 
+    @Test func tokenBalanceIsHiddenForNewProfile() {
+        let (manager, profile) = makeManagerWithProfile()
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+        #expect(vm.state.tokenBalance == 0)
+        #expect(vm.state.showsTokenBalance == false)
+    }
+
+    @Test func tokenBalanceShownAfterBrushing() {
+        let event = BrushingEvent(timestamp: Date())
+        let (manager, profile) = makeManagerWithProfile(events: [event])
+        manager.addLedgerEntries([
+            TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession),
+        ])
+        let vm = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService()
+        )
+        #expect(vm.state.tokenBalance == 3)
+        #expect(vm.state.showsTokenBalance == true)
+    }
+
     @Test func brushingCompletedRefreshesState() {
         let (manager, profile) = makeManagerWithProfile()
         let vm = ProfileDetailViewModel(
