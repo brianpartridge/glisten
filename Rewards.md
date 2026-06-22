@@ -10,7 +10,13 @@ Kids earn tokens by brushing. Tokens are spent in the Rewards Shop to buy badges
 
 **Range**: 1–3 tokens per session.
 
-Token balance is stored on the profile and updated atomically when a brushing event is saved.
+### Token Ledger
+
+Token transactions are stored in a `tokenLedgerEntries` table rather than as a balance column on the profile. Each row records a credit (+) or debit (−) with its reason. The current balance is always derived as `SUM(amount)` for a given profile.
+
+This append-only design makes future iCloud sync straightforward: rows from two devices merge cleanly by UUID primary key with no column-level conflicts on the profile row.
+
+**Overdraft note**: If a user redeems a reward on two devices while offline, both debit rows are structurally valid. After sync the merged balance may be negative. The displayed balance is clamped to zero (`max(0, sum)`); the ledger itself is left as-is to preserve the full audit trail.
 
 ## Rewards Shop
 

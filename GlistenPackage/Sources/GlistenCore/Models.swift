@@ -74,17 +74,59 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     public var profileID: UUID
     public var timestamp: Date
     public var photoLocalIdentifier: String?
+    public var isStreakKeeper: Bool
 
     public init(
         id: UUID = UUID(),
         profileID: UUID = UUID(),
         timestamp: Date = Date(),
-        photoLocalIdentifier: String? = nil
+        photoLocalIdentifier: String? = nil,
+        isStreakKeeper: Bool = false
     ) {
         self.id = id
         self.profileID = profileID
         self.timestamp = timestamp
         self.photoLocalIdentifier = photoLocalIdentifier
+        self.isStreakKeeper = isStreakKeeper
+    }
+}
+
+public enum RewardError: Error, Equatable {
+    case insufficientTokens
+    case streakKeeperNotEligible
+}
+
+public enum RewardCost {
+    public static let streakKeeper = 25
+}
+
+public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBindable {
+    case brushSession
+    case dailyGoalBonus
+    case streakBonus
+    case streakKeeperRedemption
+}
+
+/// A credit or debit in the token ledger. Balance = SUM(amount) for a profile.
+@Table("tokenLedgerEntries") public struct TokenLedgerEntry: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var profileID: UUID
+    public var amount: Int
+    public var reason: TokenLedgerReason
+    public var timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        profileID: UUID,
+        amount: Int,
+        reason: TokenLedgerReason,
+        timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.profileID = profileID
+        self.amount = amount
+        self.reason = reason
+        self.timestamp = timestamp
     }
 }
 

@@ -386,6 +386,8 @@ public final class BrushingActivityViewModel {
         profileManager.addEvent(newEvent)
 
         let allEvents = profileManager.events(for: profile.id)
+        let tokenEntries = TokenCalculations.entries(profileID: profile.id, allEventsAfterSave: allEvents)
+        profileManager.addLedgerEntries(tokenEntries)
         let streak = StreakCalculations.currentStreak(from: allEvents)
         let todayCount = StreakCalculations.todayBrushCount(from: allEvents)
         if todayCount >= StreakCalculations.dailyGoal {

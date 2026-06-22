@@ -129,6 +129,34 @@ struct BrushingActivityViewModelTests {
         #expect(vm.state.completionStreakMessage == nil)
     }
 
+    @Test func completionEarnsAtLeastOneToken() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        #expect(manager.tokenBalance(for: profile.id) >= 1)
+    }
+
+    @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {
+        let manager = ProfileManager()
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        // 2nd brush completes the daily goal with an active streak: brush + goal + streak = 3 tokens
+        #expect(manager.tokenBalance(for: profile.id) == 3)
+    }
+
     @Test func completionShowsStreakMessageWhenStreakExtended() {
         let manager = ProfileManager()
         let cal = Calendar.current

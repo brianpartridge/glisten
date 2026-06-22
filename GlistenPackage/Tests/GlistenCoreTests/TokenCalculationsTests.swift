@@ -1,0 +1,92 @@
+//
+//  TokenCalculationsTests.swift
+//  GlistenTests
+//
+
+import Testing
+import Foundation
+@testable import GlistenCore
+
+@Suite
+@MainActor
+struct TokenCalculationsTests {
+    private let profileID = UUID()
+
+    @Test func singleBrushEarnsOneToken() {
+        let now = Date()
+        let event = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [event], now: now)
+        #expect(entries.count == 1)
+        #expect(entries[0].reason == .brushSession)
+        #expect(entries[0].amount == 1)
+    }
+
+    @Test func dailyGoalBonusOnSecondBrush() {
+        let now = Date()
+        let first = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let second = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [first, second], now: now)
+        #expect(entries.count == 2)
+        #expect(entries.map(\.reason).contains(.brushSession))
+        #expect(entries.map(\.reason).contains(.dailyGoalBonus))
+        #expect(!entries.map(\.reason).contains(.streakBonus))
+    }
+
+    @Test func streakBonusWhenDailyGoalMetWithActiveStreak() {
+        let cal = Calendar.current
+        let now = Date()
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
+        let ye1 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!)
+        let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
+        let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let t2 = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now)
+        #expect(entries.count == 3)
+        #expect(entries.map(\.reason).contains(.brushSession))
+        #expect(entries.map(\.reason).contains(.dailyGoalBonus))
+        #expect(entries.map(\.reason).contains(.streakBonus))
+    }
+
+    @Test func noBonusOnThirdBrushOfDay() {
+        let now = Date()
+        let e1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-120))
+        let e2 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let e3 = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [e1, e2, e3], now: now)
+        #expect(entries.count == 1)
+        #expect(entries[0].reason == .brushSession)
+    }
+
+    @Test func noBonusOnFirstDayOfStreak() {
+        let now = Date()
+        let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let t2 = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [t1, t2], now: now)
+        #expect(entries.count == 2)
+        #expect(!entries.map(\.reason).contains(.streakBonus))
+    }
+
+    @Test func allEntriesHaveCorrectProfileID() {
+        let cal = Calendar.current
+        let now = Date()
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
+        let ye1 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!)
+        let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
+        let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let t2 = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now)
+        #expect(entries.allSatisfy { $0.profileID == profileID })
+    }
+
+    @Test func allEntriesHaveSameTimestamp() {
+        let now = Date()
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
+        let ye1 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!)
+        let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
+        let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
+        let t2 = BrushingEvent(profileID: profileID, timestamp: now)
+        let entries = TokenCalculations.entries(profileID: profileID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now)
+        #expect(entries.allSatisfy { $0.timestamp == now })
+    }
+}

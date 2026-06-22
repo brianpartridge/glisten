@@ -95,6 +95,77 @@ public final class ProfileManager {
         }
     }
 
+    // MARK: - Token Ledger
+
+    public func tokenBalance(for profileID: UUID) -> Int {
+        let entries = (try? database.read { db in
+            try TokenLedgerEntry
+                .where { $0.profileID.eq(profileID) }
+                .fetchAll(db)
+        }) ?? []
+        return max(0, entries.reduce(0) { $0 + $1.amount })
+    }
+
+    public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {
+        withErrorReporting {
+            try database.write { db in
+                for entry in entries {
+                    try TokenLedgerEntry.insert { entry }.execute(db)
+                }
+            }
+        }
+    }
+
+    public func streakKeeperEligible(
+        for profileID: UUID,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        let allEvents = events(for: profileID)
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+              let dayBeforeYesterday = calendar.date(byAdding: .day, value: -2, to: now)
+        else { return false }
+        return StreakCalculations.brushCountForDay(yesterday, events: allEvents, calendar: calendar) == 0
+            && StreakCalculations.isDayComplete(dayBeforeYesterday, events: allEvents, calendar: calendar)
+    }
+
+    public func redeemStreakKeeper(
+        for profileID: UUID,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) throws {
+        guard streakKeeperEligible(for: profileID, now: now, calendar: calendar) else {
+            throw RewardError.streakKeeperNotEligible
+        }
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+              let morningTime = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday),
+              let eveningTime = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)
+        else { return }
+
+        try database.write { db in
+            let entries = try TokenLedgerEntry
+                .where { $0.profileID.eq(profileID) }
+                .fetchAll(db)
+            let balance = max(0, entries.reduce(0) { $0 + $1.amount })
+            guard balance >= RewardCost.streakKeeper else {
+                throw RewardError.insufficientTokens
+            }
+
+            let debit = TokenLedgerEntry(
+                profileID: profileID,
+                amount: -RewardCost.streakKeeper,
+                reason: .streakKeeperRedemption,
+                timestamp: now
+            )
+            try TokenLedgerEntry.insert { debit }.execute(db)
+
+            let morning = BrushingEvent(profileID: profileID, timestamp: morningTime, isStreakKeeper: true)
+            let evening = BrushingEvent(profileID: profileID, timestamp: eveningTime, isStreakKeeper: true)
+            try BrushingEvent.insert { morning }.execute(db)
+            try BrushingEvent.insert { evening }.execute(db)
+        }
+    }
+
     // MARK: - Deep Link
 
     public func resolve(_ deepLink: DeepLink) -> UUID? {
