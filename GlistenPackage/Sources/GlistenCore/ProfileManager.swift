@@ -98,12 +98,17 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        let entries = (try? database.read { db in
+        let entries = ledgerEntries(for: profileID)
+        return max(0, entries.reduce(0) { $0 + $1.amount })
+    }
+
+    public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
+        (try? database.read { db in
             try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
+                .order { $0.timestamp.desc() }
                 .fetchAll(db)
         }) ?? []
-        return max(0, entries.reduce(0) { $0 + $1.amount })
     }
 
     public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {

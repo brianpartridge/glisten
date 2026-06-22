@@ -117,6 +117,14 @@ extension DependencyValues {
                 .execute(db)
         }
 
+        migrator.registerMigration("Add brushingEventID to tokenLedgerEntries") { db in
+            try #sql("""
+                ALTER TABLE "tokenLedgerEntries"
+                ADD COLUMN "brushingEventID" TEXT REFERENCES "brushingEvents"("id") ON DELETE SET NULL
+                """)
+                .execute(db)
+        }
+
         try migrator.migrate(database)
         defaultDatabase = database
     }

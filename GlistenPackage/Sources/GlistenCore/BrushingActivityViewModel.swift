@@ -371,7 +371,11 @@ public final class BrushingActivityViewModel {
         profileManager.addEvent(newEvent)
 
         let allEvents = profileManager.events(for: profile.id)
-        let tokenEntries = TokenCalculations.entries(profileID: profile.id, allEventsAfterSave: allEvents)
+        let tokenEntries = TokenCalculations.entries(
+            profileID: profile.id,
+            brushingEventID: newEvent.id,
+            allEventsAfterSave: allEvents
+        )
         profileManager.addLedgerEntries(tokenEntries)
         state.tokensEarnedThisSession = tokenEntries.reduce(0) { $0 + $1.amount }
         let streak = StreakCalculations.currentStreak(from: allEvents)

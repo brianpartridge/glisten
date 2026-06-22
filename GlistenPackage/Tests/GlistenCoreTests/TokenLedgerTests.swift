@@ -53,6 +53,35 @@ struct TokenLedgerTests {
         #expect(manager.tokenBalance(for: p2.id) == 0)
     }
 
+    @Test func ledgerEntryPreservesBrushingEventID() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let event = BrushingEvent(profileID: profile.id, timestamp: Date())
+        manager.addEvent(event)
+        manager.addLedgerEntries([
+            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, brushingEventID: event.id),
+        ])
+        let entries = manager.ledgerEntries(for: profile.id)
+        #expect(entries.count == 1)
+        #expect(entries.first?.brushingEventID == event.id)
+    }
+
+    @Test func ledgerBrushingEventIDIsNulledWhenBrushingEventDeleted() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test")
+        manager.addProfile(profile)
+        let event = BrushingEvent(profileID: profile.id, timestamp: Date())
+        manager.addEvent(event)
+        manager.addLedgerEntries([
+            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, brushingEventID: event.id),
+        ])
+        manager.deleteEvent(event)
+        let entries = manager.ledgerEntries(for: profile.id)
+        #expect(entries.count == 1)
+        #expect(entries.first?.brushingEventID == nil)
+    }
+
     @Test func ledgerEntriesCascadeDeleteWithProfile() {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")

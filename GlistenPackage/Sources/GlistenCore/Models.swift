@@ -114,19 +114,22 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var amount: Int
     public var reason: TokenLedgerReason
     public var timestamp: Date
+    public var brushingEventID: UUID?
 
     public init(
         id: UUID = UUID(),
         profileID: UUID,
         amount: Int,
         reason: TokenLedgerReason,
-        timestamp: Date = Date()
+        timestamp: Date = Date(),
+        brushingEventID: UUID? = nil
     ) {
         self.id = id
         self.profileID = profileID
         self.amount = amount
         self.reason = reason
         self.timestamp = timestamp
+        self.brushingEventID = brushingEventID
     }
 }
 
