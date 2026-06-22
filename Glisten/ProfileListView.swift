@@ -33,7 +33,7 @@ struct ProfileListView: View {
                     profileListView
                 }
             }
-            #if targetEnvironment(simulator)
+            #if DEBUG
             .onTapGesture(count: 3) {
                 viewModel.transferButtonTapped()
             }
