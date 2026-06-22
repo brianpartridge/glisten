@@ -54,31 +54,6 @@ extension DependencyValues {
                 .execute(db)
         }
 
-        migrator.registerMigration("Add isStreakKeeper to brushingEvents and create tokenLedgerEntries") { db in
-            try #sql("""
-                ALTER TABLE "brushingEvents"
-                ADD COLUMN "isStreakKeeper" INTEGER NOT NULL DEFAULT 0
-                """)
-                .execute(db)
-
-            try #sql("""
-                CREATE TABLE "tokenLedgerEntries" (
-                    "id" TEXT PRIMARY KEY NOT NULL,
-                    "profileID" TEXT NOT NULL REFERENCES "profiles"("id") ON DELETE CASCADE,
-                    "amount" INTEGER NOT NULL DEFAULT 0,
-                    "reason" TEXT NOT NULL DEFAULT '',
-                    "timestamp" TEXT NOT NULL DEFAULT ''
-                ) STRICT
-                """)
-                .execute(db)
-
-            try #sql("""
-                CREATE INDEX "index_tokenLedgerEntries_on_profileID"
-                ON "tokenLedgerEntries"("profileID")
-                """)
-                .execute(db)
-        }
-
         migrator.registerMigration("Migrate UserDefaults JSON to SQLite") { db in
             guard let data = UserDefaults.standard.data(forKey: "brushing.profiles"),
                   let legacyProfiles = try? JSONDecoder().decode([LegacyProfile].self, from: data),
@@ -115,6 +90,31 @@ extension DependencyValues {
                     try BrushingEvent.insert { brushingEvent }.execute(db)
                 }
             }
+        }
+
+        migrator.registerMigration("Add isStreakKeeper to brushingEvents and create tokenLedgerEntries") { db in
+            try #sql("""
+                ALTER TABLE "brushingEvents"
+                ADD COLUMN "isStreakKeeper" INTEGER NOT NULL DEFAULT 0
+                """)
+                .execute(db)
+
+            try #sql("""
+                CREATE TABLE "tokenLedgerEntries" (
+                    "id" TEXT PRIMARY KEY NOT NULL,
+                    "profileID" TEXT NOT NULL REFERENCES "profiles"("id") ON DELETE CASCADE,
+                    "amount" INTEGER NOT NULL DEFAULT 0,
+                    "reason" TEXT NOT NULL DEFAULT '',
+                    "timestamp" TEXT NOT NULL DEFAULT ''
+                ) STRICT
+                """)
+                .execute(db)
+
+            try #sql("""
+                CREATE INDEX "index_tokenLedgerEntries_on_profileID"
+                ON "tokenLedgerEntries"("profileID")
+                """)
+                .execute(db)
         }
 
         try migrator.migrate(database)
