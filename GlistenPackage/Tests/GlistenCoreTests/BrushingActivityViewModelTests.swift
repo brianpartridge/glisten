@@ -71,24 +71,26 @@ struct BrushingActivityViewModelTests {
         #expect(vm.progressFraction(elapsed: vm.brushingDuration * 2) == 1.0)
     }
 
-    @Test func completedImageTappedShowsFullImageWhenCompleted() {
+    @Test func completedImageTappedZoomsWhenImageRevealed() {
         let vm = makeVM()
-        vm.state.brushingState = .completed
+        vm.state.imagePresentation = .scaledFullScreenImage
         vm.completedImageTapped()
-        #expect(vm.state.showingFullImage == true)
+        #expect(vm.state.imagePresentation == .zoomedFullImage)
     }
 
-    @Test func completedImageTappedDoesNothingWhenNotCompleted() {
+    @Test func completedImageTappedDoesNothingBeforeImageRevealed() {
         let vm = makeVM()
         vm.completedImageTapped()
-        #expect(vm.state.showingFullImage == false)
+        #expect(vm.state.imagePresentation == .scaledFullScreenGrid)
     }
 
-    @Test func handleFullImageChangeResetsZoom() {
+    @Test func leavingCompletedResetsZoom() {
         let vm = makeVM()
+        vm.state.imagePresentation = .zoomedFullImage
         vm.state.scale = 2.0
         vm.state.offset = CGSize(width: 10, height: 10)
-        vm.handleFullImageChange(newValue: false)
+        vm.handleBrushingStateChange(oldValue: .completed, newValue: .none)
+        #expect(vm.state.imagePresentation == .scaledFullScreenGrid)
         #expect(vm.state.scale == 1.0)
         #expect(vm.state.offset == .zero)
     }
@@ -141,7 +143,7 @@ struct BrushingActivityViewModelTests {
         #expect(vm.state.tokensEarnedThisSession >= 1)
     }
 
-    @Test func completionShowsSummaryCard() {
+    @Test func completionTransitionsToRevealedImageForNonFlipStyle() {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -149,7 +151,30 @@ struct BrushingActivityViewModelTests {
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
-        #expect(vm.state.showCompletionCard == true)
+        #expect(vm.state.imagePresentation == .scaledFullScreenImage)
+    }
+
+    @Test func completionWaitsForGridCallbackForFlipStyle() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Test", imageRevealStyle: .flip)
+        manager.addProfile(profile)
+        let vm = makeVM(profile: profile, manager: manager)
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        // For .flip the grid view will call imageRevealed() when its last tile flips;
+        // until then the presentation stays on the grid.
+        #expect(vm.state.imagePresentation == .scaledFullScreenGrid)
+
+        vm.imageRevealed()
+        #expect(vm.state.imagePresentation == .scaledFullScreenImage)
+    }
+
+    @Test func completionCardCenteredFiresConfetti() {
+        let vm = makeVM()
+        vm.completionCardCentered(at: CGPoint(x: 100, y: 200))
+        #expect(vm.state.showConfetti == true)
+        #expect(vm.state.emojiCenter == CGPoint(x: 100, y: 200))
     }
 
     @Test func summaryItemsIncludeTokensOnFirstBrush() {
@@ -195,7 +220,8 @@ struct BrushingActivityViewModelTests {
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
         vm.handleBrushingStateChange(oldValue: .completed, newValue: .none)
 
-        #expect(vm.state.showCompletionCard == false)
+        #expect(vm.state.imagePresentation == .scaledFullScreenGrid)
+        #expect(vm.state.showConfetti == false)
     }
 
     @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {

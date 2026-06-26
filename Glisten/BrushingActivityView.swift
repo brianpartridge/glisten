@@ -57,7 +57,24 @@ struct BrushingActivityView: View {
             }
 
         case .flip:
-            FlipGridOverlayView(image: image, progress: viewModel.brushingProgress, size: size, totalTiles: Int(viewModel.brushingDuration))
+            FlipGridOverlayView(
+                image: image,
+                progress: viewModel.brushingProgress,
+                size: size,
+                totalTiles: Int(viewModel.brushingDuration),
+                onAllTilesRevealed: { viewModel.imageRevealed() }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func staticRevealedImage(_ image: UIImage) -> some View {
+        GeometryReader { geometry in
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
         }
     }
 
@@ -67,7 +84,8 @@ struct BrushingActivityView: View {
                 .ignoresSafeArea()
 
             if let backgroundImageData = viewModel.backgroundImageData, let backgroundImage = UIImage(data: backgroundImageData) {
-                if viewModel.state.brushingState == .completed && viewModel.state.showingFullImage {
+                switch viewModel.state.imagePresentation {
+                case .zoomedFullImage:
                     ZoomableImageView(
                         image: backgroundImage,
                         scale: $viewModel.state.scale,
@@ -79,15 +97,18 @@ struct BrushingActivityView: View {
                         }
                     )
                     .ignoresSafeArea()
-                } else {
+                case .scaledFullScreenImage:
+                    staticRevealedImage(backgroundImage)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            viewModel.completedImageTapped()
+                        }
+                case .scaledFullScreenGrid:
                     GeometryReader { geometry in
                         revealedImage(backgroundImage, in: geometry.size)
                     }
                     .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        viewModel.completedImageTapped()
-                    }
                 }
             }
 
@@ -109,8 +130,7 @@ struct BrushingActivityView: View {
                                 .fontWeight(.semibold)
                                 .multilineTextAlignment(.center)
                         }
-                    } else if viewModel.state.showCompletionCard,
-                              !viewModel.state.showingFullImage {
+                    } else if viewModel.state.imagePresentation == .scaledFullScreenImage {
                         completionSummaryCard(containerSize: containerSize)
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -130,7 +150,7 @@ struct BrushingActivityView: View {
         }
         .overlay(
             Group {
-                if viewModel.state.showConfetti && viewModel.state.showCompletionCard && !viewModel.state.showingFullImage {
+                if viewModel.state.showConfetti && viewModel.state.imagePresentation == .scaledFullScreenImage {
                     ConfettiView(centerPoint: viewModel.state.emojiCenter)
                 }
             }
@@ -148,9 +168,6 @@ struct BrushingActivityView: View {
         }
         .onChange(of: viewModel.state.brushingState) { oldValue, newValue in
             viewModel.handleBrushingStateChange(oldValue: oldValue, newValue: newValue)
-        }
-        .onChange(of: viewModel.state.showingFullImage) { oldValue, newValue in
-            viewModel.handleFullImageChange(newValue: newValue)
         }
     }
 
@@ -173,10 +190,10 @@ struct BrushingActivityView: View {
                 .background(
                     GeometryReader { geo in
                         Color.clear.onAppear {
-                            viewModel.state.emojiCenter = CGPoint(
+                            viewModel.completionCardCentered(at: CGPoint(
                                 x: geo.frame(in: .global).midX,
                                 y: geo.frame(in: .global).midY
-                            )
+                            ))
                         }
                     }
                 )
@@ -439,6 +456,7 @@ struct FlipGridOverlayView: View {
     let progress: Double
     let size: CGSize
     let totalTiles: Int
+    let onAllTilesRevealed: () -> Void
 
     private var gridDimensions: (columns: Int, rows: Int) {
         let aspectRatio = size.width / size.height
@@ -448,6 +466,7 @@ struct FlipGridOverlayView: View {
     @State private var tiles: [FlipTile] = []
     @State private var revealOrder: [Int] = []
     @State private var lastRevealedCount: Int = 0
+    @State private var completedFlipCount: Int = 0
 
     var body: some View {
         let columns = gridDimensions.columns
@@ -462,7 +481,8 @@ struct FlipGridOverlayView: View {
                     tileWidth: tileWidth,
                     tileHeight: tileHeight,
                     fullImage: image,
-                    fullSize: size
+                    fullSize: size,
+                    onFlipComplete: tileFlipCompleted
                 )
                 .position(
                     x: CGFloat(tile.column) * tileWidth + tileWidth / 2,
@@ -475,6 +495,13 @@ struct FlipGridOverlayView: View {
         }
         .onChange(of: progress) { oldValue, newValue in
             updateRevealedTiles(for: newValue)
+        }
+    }
+
+    private func tileFlipCompleted() {
+        completedFlipCount += 1
+        if completedFlipCount == tiles.count {
+            onAllTilesRevealed()
         }
     }
 
@@ -501,6 +528,7 @@ struct FlipGridOverlayView: View {
         tiles = newTiles
         revealOrder = Array(0..<tiles.count).shuffled()
         lastRevealedCount = 0
+        completedFlipCount = 0
     }
 
     private func updateRevealedTiles(for progress: Double) {
@@ -539,6 +567,7 @@ struct FlipTileView: View {
     let tileHeight: CGFloat
     let fullImage: UIImage
     let fullSize: CGSize
+    let onFlipComplete: () -> Void
 
     @State private var rotation: Double = 0
     @State private var showingImage: Bool = false
@@ -590,12 +619,12 @@ struct FlipTileView: View {
     private func flipTile() {
         withAnimation(.easeInOut(duration: 0.4)) {
             rotation = 90
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        } completion: {
             showingImage = true
             withAnimation(.easeInOut(duration: 0.4)) {
                 rotation = 180
+            } completion: {
+                onFlipComplete()
             }
         }
     }

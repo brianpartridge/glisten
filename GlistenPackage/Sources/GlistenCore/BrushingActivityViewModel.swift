@@ -59,12 +59,21 @@ public final class BrushingActivityViewModel {
             }
         }
 
+        public enum ImagePresentation: Equatable, Sendable {
+            /// The reveal effect (tile grid, blur, etc.) is animating during countdown and brushing.
+            case scaledFullScreenGrid
+            /// The reveal is complete; a single Image is on screen alongside the completion overlay.
+            case scaledFullScreenImage
+            /// User tapped the revealed image; a zoomable fullscreen viewer is shown.
+            case zoomedFullImage
+        }
+
         public var brushingState: BrushingState = .none
         public var profileTintColorRawValue: String = ProfileColor.blue.rawValue
         public var imageRevealStyle: ImageRevealStyle = .bubbles
         public var isPaused: Bool = false
         public var showConfetti: Bool = false
-        public var showingFullImage: Bool = false
+        public var imagePresentation: ImagePresentation = .scaledFullScreenGrid
         public var emojiCenter: CGPoint = .zero
         public var scale: CGFloat = 1.0
         public var lastScale: CGFloat = 1.0
@@ -73,7 +82,6 @@ public final class BrushingActivityViewModel {
         public var isDayComplete: Bool = false
         public var completionStreakMessage: String?
         public var tokensEarnedThisSession: Int = 0
-        public var showCompletionCard: Bool = false
         public var completionSummaryItems: [CompletionSummaryItem] = []
 
         public init() {}
@@ -169,17 +177,17 @@ public final class BrushingActivityViewModel {
     }
 
     public func completedImageTapped() {
-        guard case .completed = state.brushingState else { return }
+        guard state.imagePresentation == .scaledFullScreenImage else { return }
         withAnimation(.easeInOut(duration: 0.3)) {
-            state.showingFullImage = true
+            state.imagePresentation = .zoomedFullImage
         }
     }
 
     public func fullImageDismissed() {
-        if state.scale == 1.0 {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                state.showingFullImage = false
-            }
+        guard state.imagePresentation == .zoomedFullImage else { return }
+        guard state.scale == 1.0 else { return }
+        withAnimation(.easeInOut(duration: 0.3)) {
+            state.imagePresentation = .scaledFullScreenImage
         }
     }
 
@@ -210,15 +218,15 @@ public final class BrushingActivityViewModel {
         if case .completed = newValue {
             onSetIdleTimerDisabled?(false)
             saveBrushingEvent()
-            withAnimation(.easeInOut(duration: 0.4)) {
-                state.showCompletionCard = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.state.showConfetti = true
+            // Non-flip styles fully reveal the image at progress=1.0, so transition immediately.
+            // The .flip style waits for `imageRevealed()` to be called from the grid when its
+            // last tile animation completes.
+            if state.imageRevealStyle != .flip {
+                imageRevealed()
             }
         } else {
-            state.showingFullImage = false
-            state.showCompletionCard = false
+            state.imagePresentation = .scaledFullScreenGrid
+            state.showConfetti = false
             state.scale = 1.0
             state.offset = .zero
             state.lastScale = 1.0
@@ -226,13 +234,22 @@ public final class BrushingActivityViewModel {
         }
     }
 
-    public func handleFullImageChange(newValue: Bool) {
-        if !newValue {
-            state.scale = 1.0
-            state.offset = .zero
-            state.lastScale = 1.0
-            state.lastOffset = .zero
+    /// Called when the reveal effect finishes and the full image is visible — for `.flip`
+    /// this is wired from the grid's last-tile animation completion; for other styles it's
+    /// called immediately when brushing completes.
+    public func imageRevealed() {
+        guard state.imagePresentation == .scaledFullScreenGrid else { return }
+        withAnimation(.easeInOut(duration: 0.4)) {
+            state.imagePresentation = .scaledFullScreenImage
         }
+    }
+
+    /// Called from the completion card's icon-frame GeometryReader once it has appeared.
+    /// Captures the center and fires confetti in one step so the particles start from a
+    /// real position (no arbitrary delay needed to wait for layout).
+    public func completionCardCentered(at center: CGPoint) {
+        state.emojiCenter = center
+        state.showConfetti = true
     }
 
     public func elapsedTimeFormatted(elapsed: TimeInterval) -> String {
