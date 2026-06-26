@@ -205,7 +205,7 @@ struct ProfileCreationView: View {
                 switch sheet {
                 case .imagePicker:
                     ImagePicker { image in
-                        viewModel.imageSelected(image?.jpegData(compressionQuality: 0.8))
+                        viewModel.imageSelected(image?.avatarJPEGData())
                     }
                 case .albumPicker:
                     AlbumPickerView { identifier, title in
