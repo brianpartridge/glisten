@@ -167,4 +167,28 @@ struct StreakKeeperCalculationsTests {
         let restored = StreakCalculations.currentStreak(from: events + synthetic, referenceDate: now, calendar: calendar)
         #expect(restored == opp.resultingStreakLength)
     }
+
+    // MARK: - Recency
+
+    @Test func gapYesterdayIsRecent() throws {
+        let events = completeDays(-4 ... -2)
+        let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
+        #expect(StreakKeeperCalculations.isRecent(opp, referenceDate: now, calendar: calendar))
+    }
+
+    @Test func gapAtWindowEdgeIsRecent() throws {
+        // Gap at -7, current run -6...-1.
+        let events = completeDays(-10 ... -8) + completeDays(-6 ... -1)
+        let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
+        #expect(calendar.isDate(opp.gapDay, inSameDayAs: day(-7)))
+        #expect(StreakKeeperCalculations.isRecent(opp, referenceDate: now, calendar: calendar))
+    }
+
+    @Test func gapBeyondWindowIsNotRecent() throws {
+        // Gap at -8, current run -7...-1.
+        let events = completeDays(-11 ... -9) + completeDays(-7 ... -1)
+        let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
+        #expect(calendar.isDate(opp.gapDay, inSameDayAs: day(-8)))
+        #expect(StreakKeeperCalculations.isRecent(opp, referenceDate: now, calendar: calendar) == false)
+    }
 }

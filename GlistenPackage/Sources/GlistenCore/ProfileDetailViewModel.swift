@@ -50,6 +50,20 @@ public final class ProfileDetailViewModel {
             }
         }
 
+        public struct StreakKeeperPromptModel: Equatable, Sendable {
+            public let title: String
+            public let subtitle: String
+            public let buttonTitle: String
+            public let canAfford: Bool
+
+            public init(title: String, subtitle: String, buttonTitle: String, canAfford: Bool) {
+                self.title = title
+                self.subtitle = subtitle
+                self.buttonTitle = buttonTitle
+                self.canAfford = canAfford
+            }
+        }
+
         public var profileName: String = ""
         public var profileTintColorRawValue: String = ProfileColor.blue.rawValue
         public var avatarImageData: Data?
@@ -78,6 +92,7 @@ public final class ProfileDetailViewModel {
         public var showsViewAllActivity: Bool = false
         public var statusMessages: [StatusMessageModel] = []
         public var todayPrompt: TodayPromptModel?
+        public var streakKeeperPrompt: StreakKeeperPromptModel?
         public var streakMilestoneMessage: String?
         public var showStreakMilestone: Bool = false
 
@@ -155,6 +170,10 @@ public final class ProfileDetailViewModel {
             albumTitleProvider: albumTitleProvider,
             notificationScheduler: notificationScheduler
         )
+    }
+
+    public func saveStreakTapped() {
+        tokensTapped()
     }
 
     public func tokensTapped() {
@@ -255,10 +274,49 @@ public final class ProfileDetailViewModel {
             todayBrushCount: state.todayBrushCount,
             currentStreak: streak
         )
+        state.streakKeeperPrompt = makeStreakKeeperPrompt(
+            events: profileEvents,
+            tokenBalance: state.tokenBalance
+        )
         if streak == 0 {
             saveCelebratedMilestone(0, for: profileId)
         }
         updateRecentEvents()
+    }
+
+    private func makeStreakKeeperPrompt(
+        events: [BrushingEvent],
+        tokenBalance: Int
+    ) -> ViewState.StreakKeeperPromptModel? {
+        let now = Date()
+        let calendar = Calendar.current
+        guard let opportunity = StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar),
+              StreakKeeperCalculations.isRecent(opportunity, referenceDate: now, calendar: calendar)
+        else { return nil }
+
+        let cost = RewardItem.streakKeeper.cost
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        let dayName = formatter.string(from: opportunity.gapDay)
+        let title = "Your \(opportunity.brokenStreakLength)-day streak broke"
+
+        if tokenBalance >= cost {
+            return ViewState.StreakKeeperPromptModel(
+                title: title,
+                subtitle: "\(dayName) was missed. Use a Streak Keeper (\(cost) tokens) to bring it back to \(opportunity.resultingStreakLength) days.",
+                buttonTitle: "Save Streak",
+                canAfford: true
+            )
+        }
+        return ViewState.StreakKeeperPromptModel(
+            title: title,
+            subtitle: "\(dayName) was missed. Earn \(cost - tokenBalance) more tokens for a Streak Keeper to bring it back.",
+            buttonTitle: "View Rewards Shop",
+            canAfford: false
+        )
     }
 
     private func updateRecentEvents() {

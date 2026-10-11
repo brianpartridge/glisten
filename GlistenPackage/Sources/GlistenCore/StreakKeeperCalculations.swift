@@ -10,6 +10,9 @@ public enum StreakKeeperCalculations {
     public static let morningHour = 8
     public static let eveningHour = 20
 
+    /// A gap older than this many days is no longer surfaced as a prompt on the profile screen.
+    public static let promptWindowDays = 7
+
     /// A single missed day that, if completed, would reconnect a past streak to the present.
     public struct Opportunity: Equatable, Sendable {
         /// Start of the missed calendar day.
@@ -94,6 +97,18 @@ public enum StreakKeeperCalculations {
             brokenStreakLength: brokenStreak,
             currentRunLength: currentRun
         )
+    }
+
+    /// Whether the gap is recent enough to prompt about on the profile screen.
+    public static func isRecent(
+        _ opportunity: Opportunity,
+        referenceDate: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        let today = calendar.startOfDay(for: referenceDate)
+        let gap = calendar.startOfDay(for: opportunity.gapDay)
+        guard let days = calendar.dateComponents([.day], from: gap, to: today).day else { return false }
+        return days >= 0 && days <= promptWindowDays
     }
 
     /// Builds the synthetic events needed to complete the gap day.

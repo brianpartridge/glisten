@@ -331,4 +331,79 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.state.brushingEventCount == 6)
         #expect(vm.state.streakMilestoneMessage != nil)
     }
+
+    // MARK: - Streak keeper prompt
+
+    private func seedBrokenStreak(_ manager: ProfileManager, profile: Profile, days: Int) {
+        let cal = Calendar.current
+        for offset in -(days + 1) ... -2 {
+            let day = cal.date(byAdding: .day, value: offset, to: Date())!
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+        }
+    }
+
+    @Test func noPromptWithoutBrokenStreak() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        #expect(vm.state.streakKeeperPrompt == nil)
+    }
+
+    @Test func promptShownWhenAffordable() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        seedBrokenStreak(manager, profile: profile, days: 4)
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession)])
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+
+        let prompt = try #require(vm.state.streakKeeperPrompt)
+        #expect(prompt.title == "Your 4-day streak broke")
+        #expect(prompt.subtitle == "Yesterday was missed. Use a Streak Keeper (50 tokens) to bring it back to 5 days.")
+        #expect(prompt.buttonTitle == "Save Streak")
+        #expect(prompt.canAfford)
+    }
+
+    @Test func promptShownWhenNotAffordableMentionsShortfall() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        seedBrokenStreak(manager, profile: profile, days: 2)
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 30, reason: .brushSession)])
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+
+        let prompt = try #require(vm.state.streakKeeperPrompt)
+        #expect(prompt.subtitle == "Yesterday was missed. Earn 20 more tokens for a Streak Keeper to bring it back.")
+        #expect(prompt.buttonTitle == "View Rewards Shop")
+        #expect(prompt.canAfford == false)
+    }
+
+    @Test func saveStreakTappedOpensShop() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        vm.saveStreakTapped()
+        #expect(vm.state.activeSheet == .rewardsShop)
+    }
+
+    @Test func promptClearsAfterPurchase() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        seedBrokenStreak(manager, profile: profile, days: 2)
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession)])
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        #expect(vm.state.streakKeeperPrompt != nil)
+
+        vm.saveStreakTapped()
+        let shop = try #require(vm.rewardsShopViewModel)
+        shop.itemTapped(.streakKeeper)
+        shop.confirmPurchase()
+
+        #expect(vm.state.streakKeeperPrompt == nil)
+        #expect(vm.state.currentStreak == 3)
+    }
 }

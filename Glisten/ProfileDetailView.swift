@@ -47,6 +47,11 @@ struct ProfileDetailView: View {
                     tokenBalanceSection
                 }
 
+                // Streak keeper CTA
+                if viewModel.state.streakKeeperPrompt != nil {
+                    streakKeeperPromptSection
+                }
+
                 // Today
                 todaySection
 
@@ -258,6 +263,49 @@ struct ProfileDetailView: View {
             }
             .padding(.vertical, 8)
             .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private var streakKeeperPromptSection: some View {
+        if let prompt = viewModel.state.streakKeeperPrompt {
+            Section {
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "shield.fill")
+                            .font(.system(size: 28))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .background(.blue, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(prompt.title)
+                                .font(.subheadline.weight(.semibold))
+                            Text(prompt.subtitle)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    Button {
+                        viewModel.saveStreakTapped()
+                    } label: {
+                        Text(prompt.buttonTitle)
+                            .font(.headline)
+                            .foregroundColor(prompt.canAfford ? .white : tintColor)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(prompt.canAfford ? tintColor : tintColor.opacity(0.15))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
+            }
         }
     }
 
