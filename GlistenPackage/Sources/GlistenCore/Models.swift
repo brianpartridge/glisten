@@ -96,10 +96,6 @@ public enum RewardError: Error, Equatable {
     case streakKeeperNotEligible
 }
 
-public enum RewardCost {
-    public static let streakKeeper = 25
-}
-
 public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBindable {
     case brushSession
     case dailyGoalBonus

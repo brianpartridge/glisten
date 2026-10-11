@@ -30,7 +30,7 @@ Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushin
 Glisten.xcworkspace          ← Open this, not the .xcodeproj
 GlistenPackage/              ← Local SPM package; all logic and tests
   Sources/GlistenCore/       ← Models, ViewModels, calculations, services
-  Tests/GlistenCoreTests/    ← All unit tests (194 tests, headless)
+  Tests/GlistenCoreTests/    ← All unit tests (headless)
 Glisten/                     ← Xcode app target (views + UIKit glue only)
   *View.swift                ← SwiftUI views
   GlistenApp.swift           ← App entry point, wires real services into VMs
@@ -53,6 +53,9 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
   - `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss
   - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading
   - `BrushingHistoryViewModel.swift` — Grouped brushing history display
+  - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
+- `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
+- `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
 - `*Calculations.swift`, `EventGrouping.swift`, `BirthdayCheck.swift` — Pure testable logic in enum namespaces
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService` for tests
 - `BrushingActivityViewModel.swift` also defines `SoundManager` protocol + `FakeSoundManager`
@@ -67,6 +70,8 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 Navigation: `ProfileListView` → `ProfileDetailView` → `BrushingActivityView`.
 
 Brushing state: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
+
+Tokens and rewards: `TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`) and redemption (`redeemStreakKeeper`, transactional). The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules.
 
 ### Dependency injection at UIKit boundaries
 

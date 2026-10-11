@@ -121,53 +121,78 @@ public final class ProfileManager {
         }
     }
 
-    public func streakKeeperEligible(
+    // MARK: - Streak Keeper
+
+    /// The most recent broken streak that a Streak Keeper could repair, if any.
+    public func streakKeeperOpportunity(
         for profileID: UUID,
         now: Date = Date(),
         calendar: Calendar = .current
-    ) -> Bool {
-        let allEvents = events(for: profileID)
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-              let dayBeforeYesterday = calendar.date(byAdding: .day, value: -2, to: now)
-        else { return false }
-        return StreakCalculations.brushCountForDay(yesterday, events: allEvents, calendar: calendar) == 0
-            && StreakCalculations.isDayComplete(dayBeforeYesterday, events: allEvents, calendar: calendar)
+    ) -> StreakKeeperCalculations.Opportunity? {
+        StreakKeeperCalculations.opportunity(
+            events: events(for: profileID),
+            referenceDate: now,
+            calendar: calendar
+        )
     }
 
+    /// Spends tokens on a Streak Keeper and inserts the synthetic events needed to complete the gap day.
+    ///
+    /// Eligibility and balance are re-checked inside the write transaction. The debit entry is
+    /// linked to the first synthetic event. Returns the opportunity that was repaired.
+    @discardableResult
     public func redeemStreakKeeper(
         for profileID: UUID,
         now: Date = Date(),
         calendar: Calendar = .current
-    ) throws {
-        guard streakKeeperEligible(for: profileID, now: now, calendar: calendar) else {
-            throw RewardError.streakKeeperNotEligible
-        }
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-              let morningTime = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday),
-              let eveningTime = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)
-        else { return }
+    ) throws -> StreakKeeperCalculations.Opportunity {
+        let cost = RewardItem.streakKeeper.cost
 
-        try database.write { db in
+        return try database.write { db in
+            let allEvents = try BrushingEvent
+                .where { $0.profileID.eq(profileID) }
+                .fetchAll(db)
+
+            guard let opportunity = StreakKeeperCalculations.opportunity(
+                events: allEvents,
+                referenceDate: now,
+                calendar: calendar
+            ) else {
+                throw RewardError.streakKeeperNotEligible
+            }
+
             let entries = try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
                 .fetchAll(db)
             let balance = max(0, entries.reduce(0) { $0 + $1.amount })
-            guard balance >= RewardCost.streakKeeper else {
+            guard balance >= cost else {
                 throw RewardError.insufficientTokens
+            }
+
+            let synthetic = StreakKeeperCalculations.syntheticEvents(
+                profileID: profileID,
+                for: opportunity,
+                existingEvents: allEvents,
+                calendar: calendar
+            )
+            guard !synthetic.isEmpty else {
+                throw RewardError.streakKeeperNotEligible
+            }
+
+            for event in synthetic {
+                try BrushingEvent.insert { event }.execute(db)
             }
 
             let debit = TokenLedgerEntry(
                 profileID: profileID,
-                amount: -RewardCost.streakKeeper,
+                amount: -cost,
                 reason: .streakKeeperRedemption,
-                timestamp: now
+                timestamp: now,
+                brushingEventID: synthetic.first?.id
             )
             try TokenLedgerEntry.insert { debit }.execute(db)
 
-            let morning = BrushingEvent(profileID: profileID, timestamp: morningTime, isStreakKeeper: true)
-            let evening = BrushingEvent(profileID: profileID, timestamp: eveningTime, isStreakKeeper: true)
-            try BrushingEvent.insert { morning }.execute(db)
-            try BrushingEvent.insert { evening }.execute(db)
+            return opportunity
         }
     }
 

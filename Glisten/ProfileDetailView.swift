@@ -106,6 +106,10 @@ struct ProfileDetailView: View {
                 if let editVM = viewModel.editProfileViewModel {
                     ProfileCreationView(viewModel: editVM)
                 }
+            case .rewardsShop:
+                if let shopVM = viewModel.rewardsShopViewModel {
+                    RewardsShopView(viewModel: shopVM)
+                }
             }
         }
         .fullScreenCover(item: Binding(
@@ -209,20 +213,31 @@ struct ProfileDetailView: View {
     private var tokenBalanceSection: some View {
         Section {
             HStack(spacing: 0) {
-                VStack(spacing: 4) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.hexagongrid.fill")
-                            .foregroundStyle(.yellow)
-                            .font(.title2)
-                        Text("\(viewModel.state.tokenBalance)")
-                            .font(.system(size: 48, weight: .bold))
-                            .foregroundColor(tintColor)
-                    }
-                    Text("Tokens")
+                Button {
+                    viewModel.tokensTapped()
+                } label: {
+                    VStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "circle.hexagongrid.fill")
+                                .foregroundStyle(.yellow)
+                                .font(.title2)
+                            Text("\(viewModel.state.tokenBalance)")
+                                .font(.system(size: 48, weight: .bold))
+                                .foregroundColor(tintColor)
+                        }
+                        HStack(spacing: 4) {
+                            Text("Tokens")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                        }
                         .font(.headline)
                         .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(viewModel.state.tokenBalance) tokens. Open rewards shop.")
 
                 Divider()
 
@@ -487,6 +502,11 @@ struct BrushingEventRow: View {
                 }
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            } else if event.isStreakKeeper {
+                Image(systemName: "shield.fill")
+                    .font(.system(size: 44))
+                    .foregroundColor(.blue)
+                    .frame(width: 52, height: 52)
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
@@ -495,7 +515,7 @@ struct BrushingEventRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Brushed")
+                Text(event.isStreakKeeper ? "Streak Keeper" : "Brushed")
                     .font(.headline)
 
                 Text(formattedDate)

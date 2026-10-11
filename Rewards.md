@@ -20,21 +20,26 @@ This append-only design makes future iCloud sync straightforward: rows from two 
 
 ## Rewards Shop
 
-Accessible from the profile detail screen. Shows available rewards with cost, description, and a Redeem button (disabled when ineligible or insufficient tokens).
+Accessible by tapping the token balance on the profile detail screen. Presented as a sheet, no parental gate. Shows each `RewardItem` with its cost, description, and a per-item availability line. Tapping an available item shows a confirmation with the cost and remaining balance; ineligible items are disabled and explain why ("Need 12 more tokens…", "No streak to save right now.").
+
+Catalog lives in `RewardItem` (GlistenCore). Shop logic lives in `RewardsShopViewModel`.
 
 ## Streak Keeper
 
-**Cost**: 25 tokens
+**Cost**: 50 tokens
 
-**Purpose**: Inserts a synthetic brushing event for yesterday so the kid doesn't lose their streak after missing a day.
+**Purpose**: Completes the most recent missed day so a lost streak reconnects to the present.
 
-**Eligible when**:
-- Yesterday has zero brush events
-- The profile had an active streak through the day before yesterday (i.e., a streak was alive and yesterday broke it)
+**Eligible when** (`StreakKeeperCalculations.opportunity`):
+- Walking back from the start of the current run (today if complete, otherwise yesterday) finds exactly one incomplete day — the gap. If there is no current run, the gap is yesterday.
+- The day before the gap is complete (there was a streak to save).
+- Two or more consecutive missed days are not repairable with a single Streak Keeper.
 
-**Effect**: Inserts a `BrushingEvent` timestamped yesterday at noon, marked `isStreakKeeper: true`. Deducts 25 tokens. The streak is restored.
+**Effect**: Inserts 1 or 2 synthetic `BrushingEvent`s (`isStreakKeeper: true`) on the gap day at 8am / 8pm — whichever slots are needed to reach the daily goal, avoiding the slot nearest an existing brush. Deducts 50 tokens in a single ledger entry linked to the first synthetic event. Everything happens in one DB transaction with eligibility and balance re-checked inside it.
 
-**History display**: Streak Keeper events appear in brushing history with a shield SF Symbol and the label "Streak Keeper" instead of a photo thumbnail.
+**Messaging**: The shop offers to "Save your N-day streak" where N is the length of the broken streak. On success the restored streak length (N + 1 + current run) is shown, and the profile screen re-runs its milestone celebration.
+
+**History display**: Streak Keeper events appear in brushing history with a shield SF Symbol and the label "Streak Keeper" instead of a photo thumbnail. Deleting a synthetic event does not refund tokens.
 
 ## Badges
 

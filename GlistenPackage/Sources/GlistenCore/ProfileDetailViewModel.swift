@@ -63,6 +63,7 @@ public final class ProfileDetailViewModel {
         public enum ActiveSheet: Equatable, Sendable, Identifiable {
             case parentalGate
             case editProfile
+            case rewardsShop
 
             public var id: Self { self }
         }
@@ -85,6 +86,7 @@ public final class ProfileDetailViewModel {
 
     public var state = ViewState()
     public var editProfileViewModel: ProfileCreationViewModel?
+    public var rewardsShopViewModel: RewardsShopViewModel?
     public var todayBrushingEvents: [BrushingEvent] = []
     public var previousBrushingEvents: [BrushingEvent] = []
 
@@ -153,6 +155,32 @@ public final class ProfileDetailViewModel {
             albumTitleProvider: albumTitleProvider,
             notificationScheduler: notificationScheduler
         )
+    }
+
+    public func tokensTapped() {
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        rewardsShopViewModel = RewardsShopViewModel(
+            profileManager: profileManager,
+            profileId: profileId,
+            onPurchaseCompleted: { [weak self] _ in
+                self?.rewardPurchased()
+            },
+            onDismiss: { [weak self] in
+                self?.rewardsShopDismissed()
+            }
+        )
+        state.activeSheet = .rewardsShop
+    }
+
+    public func rewardsShopDismissed() {
+        state.activeSheet = nil
+        rewardsShopViewModel = nil
+    }
+
+    public func rewardPurchased() {
+        refreshFromProfile()
+        updateTipParameters()
+        checkStreakMilestone()
     }
 
     public func brushingCompleted() {

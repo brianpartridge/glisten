@@ -274,3 +274,61 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.profileWasDeleted == true)
     }
 }
+
+// MARK: - Rewards Shop
+
+@Suite(.dependencies { try $0.bootstrapDatabase() })
+@MainActor
+struct ProfileDetailViewModelRewardsShopTests {
+    @Test func tokensTappedPresentsRewardsShop() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+
+        vm.tokensTapped()
+
+        #expect(vm.state.activeSheet == .rewardsShop)
+        #expect(vm.rewardsShopViewModel != nil)
+    }
+
+    @Test func rewardsShopDismissedClearsSheet() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        vm.tokensTapped()
+
+        vm.rewardsShopViewModel?.doneTapped()
+
+        #expect(vm.state.activeSheet == nil)
+        #expect(vm.rewardsShopViewModel == nil)
+    }
+
+    @Test func purchaseThroughShopRefreshesParentState() throws {
+        let manager = ProfileManager()
+        let cal = Calendar.current
+        let now = Date()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        for offset in -3 ... -2 {
+            let day = cal.date(byAdding: .day, value: offset, to: now)!
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+        }
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession)])
+        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        #expect(vm.state.currentStreak == 0)
+        #expect(vm.state.tokenBalance == RewardItem.streakKeeper.cost)
+
+        vm.tokensTapped()
+        let shop = try #require(vm.rewardsShopViewModel)
+        shop.itemTapped(.streakKeeper)
+        shop.confirmPurchase()
+
+        #expect(vm.state.currentStreak == 3)
+        #expect(vm.state.tokenBalance == 0)
+        #expect(vm.state.brushingEventCount == 6)
+        #expect(vm.state.streakMilestoneMessage != nil)
+    }
+}
