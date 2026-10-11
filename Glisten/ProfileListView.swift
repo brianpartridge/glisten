@@ -59,8 +59,7 @@ struct ProfileListView: View {
                 }
             }
             .navigationDestination(for: UUID.self) { profileId in
-                ProfileDetailView(viewModel: viewModel.makeProfileDetailViewModel(for: profileId))
-                    .id(profileId)
+                ProfilePagerView(viewModel: viewModel, initialProfileId: profileId)
             }
             .onChange(of: viewModel.navigationStore.selectedProfileId) { _, newValue in
                 if newValue == nil {

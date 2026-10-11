@@ -75,6 +75,14 @@ public final class ProfileListViewModel {
         navigationStore.navigateToProfile(id: profile.id)
     }
 
+    /// Called when the user pages to another profile from the detail screen.
+    public func pageSelected(id: UUID) {
+        guard navigationStore.selectedProfileId != id,
+              profiles.contains(where: { $0.id == id })
+        else { return }
+        navigationStore.selectedProfileId = id
+    }
+
     public func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
         ProfileDetailViewModel(
             profileManager: profileManager,

@@ -79,4 +79,32 @@ struct ProfileListViewModelTests {
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
         #expect(detailVM.state.profileName == "Emma")
     }
+
+    // MARK: - Paging
+
+    @Test func pageSelectedUpdatesNavigationStore() {
+        let manager = ProfileManager()
+        let a = Profile(name: "A")
+        let b = Profile(name: "B")
+        manager.addProfile(a)
+        manager.addProfile(b)
+        let vm = makeVM(manager: manager)
+        vm.profileSelected(a)
+
+        vm.pageSelected(id: b.id)
+
+        #expect(vm.navigationStore.selectedProfileId == b.id)
+    }
+
+    @Test func pageSelectedIgnoresUnknownProfile() {
+        let manager = ProfileManager()
+        let a = Profile(name: "A")
+        manager.addProfile(a)
+        let vm = makeVM(manager: manager)
+        vm.profileSelected(a)
+
+        vm.pageSelected(id: UUID())
+
+        #expect(vm.navigationStore.selectedProfileId == a.id)
+    }
 }

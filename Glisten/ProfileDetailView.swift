@@ -12,6 +12,8 @@ import GlistenCore
 
 struct ProfileDetailView: View {
     @State var viewModel: ProfileDetailViewModel
+    /// Set to false when a parent (e.g. `ProfilePagerView`) draws the ambient background itself.
+    var showsBackground: Bool = true
     @Environment(\.dismiss) private var dismiss
 
     private var tintColor: Color {
@@ -25,7 +27,9 @@ struct ProfileDetailView: View {
 
     var body: some View {
         ZStack {
-            AmbientBackgroundView(accentColor: tintColor)
+            if showsBackground {
+                AmbientBackgroundView(accentColor: tintColor)
+            }
 
             List {
                 // Header section: full-bleed avatar, name, messages

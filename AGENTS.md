@@ -67,7 +67,7 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 
 `ProfileManager` is the single source of truth (UserDefaults JSON). Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
-Navigation: `ProfileListView` → `ProfileDetailView` → `BrushingActivityView`.
+Navigation: `ProfileListView` → `ProfilePagerView` (horizontal page `TabView`, one `ProfileDetailView` per profile, swipe to switch kids) → `BrushingActivityView`. The pager owns the per-profile `ProfileDetailViewModel`s, draws the single ambient background (pages pass `showsBackground: false`), and syncs the visible page to `NavigationStore` via `ProfileListViewModel.pageSelected(id:)`.
 
 Brushing state: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
 
