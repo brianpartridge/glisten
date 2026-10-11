@@ -12,8 +12,8 @@ import GlistenCore
 
 struct ProfileDetailView: View {
     @State var viewModel: ProfileDetailViewModel
-    /// Set to false when a parent (e.g. `ProfilePagerView`) draws the ambient background itself.
-    var showsBackground: Bool = true
+    /// True when hosted in `ProfilePagerView`, which then owns the ambient background and toolbar.
+    var isEmbeddedInPager: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     private var tintColor: Color {
@@ -27,7 +27,7 @@ struct ProfileDetailView: View {
 
     var body: some View {
         ZStack {
-            if showsBackground {
+            if !isEmbeddedInPager {
                 AmbientBackgroundView(accentColor: tintColor)
             }
 
@@ -87,19 +87,11 @@ struct ProfileDetailView: View {
         .navigationBarBackButtonHidden(true)
         .tint(tintColor)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "person.2.fill")
-                }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    viewModel.state.activeSheet = .parentalGate
-                } label: {
-                    Image(systemName: "pencil")
-                }
+            if !isEmbeddedInPager {
+                ProfileDetailToolbarItems(
+                    onShowProfiles: { dismiss() },
+                    onEdit: { viewModel.state.activeSheet = .parentalGate }
+                )
             }
         }
         .sheet(item: Binding(
@@ -601,6 +593,28 @@ struct BrushingEventRow: View {
         _ = await photoService.requestAuthorization()
         if let data = await photoService.loadThumbnailData(for: identifier) {
             thumbnailImage = UIImage(data: data)
+        }
+    }
+}
+
+// MARK: - Toolbar
+
+/// The leading "profiles" and trailing "edit" buttons. Declared once by whichever view
+/// owns the navigation bar — `ProfileDetailView` on its own, or `ProfilePagerView`.
+struct ProfileDetailToolbarItems: ToolbarContent {
+    let onShowProfiles: () -> Void
+    let onEdit: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            Button(action: onShowProfiles) {
+                Image(systemName: "person.2.fill")
+            }
+        }
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button(action: onEdit) {
+                Image(systemName: "pencil")
+            }
         }
     }
 }

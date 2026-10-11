@@ -12,10 +12,16 @@ struct ProfilePagerView: View {
     let viewModel: ProfileListViewModel
     @State private var selection: UUID
     @State private var detailViewModels: [UUID: ProfileDetailViewModel] = [:]
+    @Environment(\.dismiss) private var dismiss
 
     init(viewModel: ProfileListViewModel, initialProfileId: UUID) {
         self.viewModel = viewModel
         _selection = State(initialValue: initialProfileId)
+        var models: [UUID: ProfileDetailViewModel] = [:]
+        for profile in viewModel.profiles {
+            models[profile.id] = viewModel.makeProfileDetailViewModel(for: profile.id)
+        }
+        _detailViewModels = State(initialValue: models)
     }
 
     private var profiles: [Profile] { viewModel.profiles }
@@ -31,13 +37,21 @@ struct ProfilePagerView: View {
 
             TabView(selection: $selection) {
                 ForEach(profiles) { profile in
-                    ProfileDetailView(viewModel: detailViewModel(for: profile.id), showsBackground: false)
-                        .tag(profile.id)
+                    if let detailViewModel = detailViewModels[profile.id] {
+                        ProfileDetailView(viewModel: detailViewModel, isEmbeddedInPager: true)
+                            .tag(profile.id)
+                    }
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
+        .navigationBarBackButtonHidden(true)
+        .tint(selectedTintColor)
         .toolbar {
+            ProfileDetailToolbarItems(
+                onShowProfiles: { dismiss() },
+                onEdit: { detailViewModels[selection]?.state.activeSheet = .parentalGate }
+            )
             if profiles.count > 1 {
                 ToolbarItem(placement: .principal) {
                     pageIndicator
@@ -68,14 +82,5 @@ struct ProfilePagerView: View {
     private var pageIndicatorLabel: String {
         guard let index = profiles.firstIndex(where: { $0.id == selection }) else { return "" }
         return "Profile \(index + 1) of \(profiles.count). Swipe left or right to switch profiles."
-    }
-
-    private func detailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
-        if let existing = detailViewModels[profileId] {
-            return existing
-        }
-        let created = viewModel.makeProfileDetailViewModel(for: profileId)
-        detailViewModels[profileId] = created
-        return created
     }
 }
