@@ -14,11 +14,12 @@ import Testing
 
 @Suite
 struct BootstrapFailureTests {
-    /// A database where the first migration fails, because its table already exists.
+    /// A database where the first migration fails part way. Its first statement creates
+    /// `profiles`, then its second statement fails, because `brushingEvents` already exists.
     private func makeBrokenDatabase() throws -> DatabaseQueue {
         let database = try DatabaseQueue()
         try database.write { db in
-            try db.execute(sql: #"CREATE TABLE "profiles" ("id" TEXT PRIMARY KEY NOT NULL)"#)
+            try db.execute(sql: #"CREATE TABLE "brushingEvents" ("id" TEXT PRIMARY KEY NOT NULL)"#)
         }
         return database
     }
@@ -60,15 +61,16 @@ struct BootstrapFailureTests {
             try dependencies.bootstrapDatabase(broken)
         }
 
-        // The failed migration made no change, and no migration is recorded as applied.
-        // GRDB creates its empty bookkeeping table before the first migration runs.
+        // The migration created `profiles` before it failed. The rollback removed it, and no
+        // migration is recorded as applied. GRDB creates its empty bookkeeping table before
+        // the first migration runs.
         let (tables, appliedMigrations) = try broken.read { db in
             (
                 try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"),
                 try Int.fetchOne(db, sql: "SELECT count(*) FROM grdb_migrations") ?? -1
             )
         }
-        #expect(tables == ["grdb_migrations", "profiles"])
+        #expect(tables == ["brushingEvents", "grdb_migrations"])
         #expect(appliedMigrations == 0)
     }
 

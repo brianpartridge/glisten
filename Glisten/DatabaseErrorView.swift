@@ -8,8 +8,10 @@ import SwiftUI
 /// Shown in place of the app when the database cannot be opened or migrated at launch.
 ///
 /// The data stays on the device. This screen does not offer to reset or delete it.
+/// "Try Again" runs the bootstrap again. That is safe, because a failed bootstrap changes no data.
 struct DatabaseErrorView: View {
     let errorDescription: String
+    let onTryAgain: () -> Void
 
     var body: some View {
         ScrollView {
@@ -27,7 +29,14 @@ struct DatabaseErrorView: View {
 
                 Text("Your brushing history and profiles are still on this device. Glisten did not delete them.")
 
-                Text("Close Glisten and open it again. If you see this screen again, check for an app update.")
+                Text("Tap Try Again. If you see this screen again, check for an app update.")
+
+                Button(action: onTryAgain) {
+                    Label("Try Again", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
 
                 Text("If the problem continues, contact support and include the details below.")
 
@@ -55,6 +64,7 @@ struct DatabaseErrorView: View {
         errorDescription: """
             SQLite error 1: table brushingEvents has no column named isStreakKeeper \
             - while executing `INSERT INTO "brushingEvents" ...`
-            """
+            """,
+        onTryAgain: {}
     )
 }
