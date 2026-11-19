@@ -133,7 +133,7 @@ Tables (all `STRICT`, UUID text primary keys):
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) is the largest streak milestone celebrated in the current streak |
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
 | `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
 
@@ -142,7 +142,7 @@ Rules:
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
 - A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column.
-- `lastCelebratedMilestone`: read and write it with `ProfileManager.lastCelebratedMilestone(for:)` and `setLastCelebratedMilestone(_:for:)`. `updateProfile` keeps the stored value. The migration "Add lastCelebratedMilestone to profiles" copies the old `streakMilestone.<profile UUID>` defaults value one time. `StreakMilestoneCalculations` holds the celebration rule. Export and import do not carry the column (see #18).
+- Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. `updateProfile` keeps the stored record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import do not carry the record (see #18).
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
