@@ -96,6 +96,23 @@ struct RevealEffectCalculationsTests {
         #expect(abs(r.offsetY) < 0.001)
     }
 
+    // MARK: - Bubbles
+
+    @Test func bubblesAtZero() {
+        let r = RevealEffectCalculations.bubbles(progress: 0.0)
+        #expect(abs(r.blurRadius - 50.0) < 0.001)
+    }
+
+    @Test func bubblesAtHalf() {
+        let r = RevealEffectCalculations.bubbles(progress: 0.5)
+        #expect(abs(r.blurRadius - 25.0) < 0.001)
+    }
+
+    @Test func bubblesAtFull() {
+        let r = RevealEffectCalculations.bubbles(progress: 1.0)
+        #expect(abs(r.blurRadius) < 0.001)
+    }
+
     // MARK: - Slide Down
 
     @Test func slideDownAtZero() {

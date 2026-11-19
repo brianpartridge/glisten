@@ -27,6 +27,11 @@ public enum RevealEffectCalculations {
         public let offsetY: Double
     }
 
+    public struct BubblesResult {
+        /// The blur on the photo under the bubbles.
+        public let blurRadius: Double
+    }
+
     public static func fade(progress: Double) -> FadeResult {
         FadeResult(opacity: progress)
     }
@@ -47,6 +52,12 @@ public enum RevealEffectCalculations {
 
     public static func slideUp(progress: Double, height: Double) -> SlideResult {
         SlideResult(offsetY: (1.0 - progress) * height)
+    }
+
+    /// The photo under the bubbles clears from a 50-point blur to none.
+    /// `BubbleRevealLayout` gives the bubbles.
+    public static func bubbles(progress: Double) -> BubblesResult {
+        BubblesResult(blurRadius: (1.0 - progress) * 50.0)
     }
 
     public static func slideDown(progress: Double, height: Double) -> SlideResult {

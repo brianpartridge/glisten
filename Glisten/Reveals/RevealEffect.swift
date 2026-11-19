@@ -47,7 +47,7 @@ enum RevealCadence {
 /// - The same configuration always gives the same output.
 /// - `@State` is permitted only as a cache of values derived from the configuration.
 ///
-/// The Bubbles and Flip adapters do not obey this contract yet. Phases 3 and 4 of issue #22 replace them.
+/// The Flip adapter does not obey this contract yet. Phase 4 of issue #22 replaces it.
 @MainActor
 protocol RevealEffect {
     associatedtype Body: View
@@ -74,7 +74,7 @@ extension ImageRevealStyle {
         case .zoom: ZoomRevealEffect()
         case .slideUp: SlideUpRevealEffect()
         case .slideDown: SlideDownRevealEffect()
-        case .bubbles: BubblesAdapterRevealEffect()
+        case .bubbles: BubblesRevealEffect()
         case .flip: FlipAdapterRevealEffect()
         }
     }

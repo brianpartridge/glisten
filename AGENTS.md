@@ -108,6 +108,8 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
 - `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
+- `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
+- `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
@@ -250,7 +252,14 @@ A reveal is a pure function of the image, size, progress, duration, and seed in 
 5. Add a `#Preview` that uses `RevealPreviewHarness(style:)` in `RevealPreviewHarness.swift`. Move the slider forward and backward to check it.
 6. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
 
-The Bubbles and Flip effects are temporary adapters around the old stateful views. They only move forward, and Flip reports its end through the `flipRevealCompleted` environment value. Do not copy them for a new style.
+For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `BubblesRevealEffect`):
+
+- Put a layout value in `GlistenCore`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
+- Give each part a pop or move start from 0 to 1. Add a pure phase function of (progress, duration). Express the motion length in seconds and divide it by the duration to get the window. Spread the starts over `0 ... (1 - window)`, so all motion is complete at progress 1. Apply the easing curve in the phase function.
+- In the effect, build the layout in `makeBody`, skip parts that are done, and give each part view `Equatable` inputs. Use `.everyFrame` when one motion is shorter than about 1 s.
+- Test in a new test file: the same seed gives the same layout, the layout covers the full size, all parts are in their start state at 0 and done at 1, the phase is monotonic, and the window scales with the duration.
+
+The Flip effect is a temporary adapter around the old stateful view. It only moves forward, and it reports its end through the `flipRevealCompleted` environment value. Do not copy it for a new style.
 
 ## Adding a Reward Item
 
