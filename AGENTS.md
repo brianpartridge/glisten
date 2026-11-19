@@ -25,18 +25,31 @@ The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swif
 DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer swift test --package-path GlistenPackage
 ```
 
-### Xcode builds (simulator required — views and UIKit integration)
+### Xcode builds (views and UIKit integration)
 
-```bash
-xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
-```
+Use one rule for the `-destination` of each simulator command. Do not use a device name or an exact OS version. A Mac can have more than one simulator runtime, and then a name is ambiguous and an exact OS version fails.
+
+- Build with no run: use the generic destination. It needs no booted or named simulator.
+
+  ```bash
+  xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
+    -destination 'generic/platform=iOS Simulator' -quiet
+  ```
+
+- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID.
+
+  ```bash
+  xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
+    -destination 'platform=iOS Simulator,id=<UDID>' -quiet
+  ```
 
 `Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
 
 The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
 
-App target facts: bundle ID `net.brianpartridge.Glisten`, iOS deployment target 26.0, iPhone only. The package declares iOS 17 / macOS 14 so it can run tests on the Mac.
+Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
+
+App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only.
 
 Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
