@@ -171,7 +171,9 @@ State: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.comp
 
 `BrushingTimeline` (pure value, in `ViewState.timeline`) holds all elapsed-time math: `start(at:)`, `pause(at:)`, `resume(at:)`, `elapsed(at:)`, `progress(at:)`. It never reads a clock. On each tick the view model reads `@Dependency(\.date.now)`, asks the timeline for the elapsed time, and publishes `.brushing(elapsed:)`. A view can call `state.timeline.progress(at:)` with a frame date for smooth progress. `ViewState.seed` is a random `UInt64` from `@Dependency(\.withRandomNumberGenerator)`. It is set one time when the countdown starts, for repeatable reveal layouts.
 
-The view model runs `handleBrushingStateChange` itself on each state change. A second call for `.completed` does nothing, so the view can still forward `onChange` without a duplicate save. Pause only has an effect during `.brushing`.
+The view model runs `handleBrushingStateChange` itself on each state change. The view does not forward `onChange(of: brushingState)`. A second call for `.completed` does nothing, so a brush is never saved two times. Pause only has an effect during `.brushing`.
+
+`BrushingActivityView` draws the reveal with `TimelineRevealView` (`Glisten/Reveals/`). It passes `state.seed`, `state.brushingState`, and `state.timeline`. A `.tick` effect gets the 10 Hz progress from `.brushing(elapsed:)` and no `TimelineView` runs. An `.everyFrame` effect gets `state.timeline.progress(at: context.date)` from `TimelineView(.animation(paused:))`. The schedule is paused when the brush is paused or not in `.brushing`. The progress is 0 before the brush starts and 1 after completion. The view reads `context.date` directly because in the app it and `@Dependency(\.date.now)` are both the real clock.
 
 On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
 
@@ -240,7 +242,10 @@ A reveal is a pure function of the image, size, progress, duration, and seed in 
 
 1. Add a case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenCore/Models.swift`. Do not rename existing raw values.
 2. Put the math in a calculation enum in `GlistenCore`, for example `RevealEffectCalculations`. Pass the seed in for any randomness.
-3. Add `Glisten/Reveals/<Name>RevealEffect.swift` with a type that conforms to `RevealEffect`. Set `cadence` to `.everyFrame` only when the style needs smooth motion. The brush screen does not read `cadence` until phase 2 of issue #22.
+3. Add `Glisten/Reveals/<Name>RevealEffect.swift` with a type that conforms to `RevealEffect`. Choose a cadence:
+   - Keep the default `.tick` (10 Hz) when the look changes slowly and evenly with progress, for example a fade or a blur. This costs one update per brush tick.
+   - Set `cadence` to `.everyFrame` only when the style has short motions that must be smooth, for example a tile flip of less than 1 s. A 10 Hz value gives only a few steps in such a motion. The host then evaluates the effect at the display rate for the full brush, so keep the body cheap.
+   - Check an `.everyFrame` effect in the "Per-frame host" preview in `TimelineRevealView.swift`. It runs a real `BrushingTimeline` through the same host as the brush screen.
 4. Add one line to the `ImageRevealStyle.effect` registry in `Glisten/Reveals/RevealEffect.swift`. This is the only `switch` on the style.
 5. Add a `#Preview` that uses `RevealPreviewHarness(style:)` in `RevealPreviewHarness.swift`. Move the slider forward and backward to check it.
 6. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
