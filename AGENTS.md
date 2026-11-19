@@ -34,7 +34,7 @@ xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
 
 `Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
 
-The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
+The Xcode project has no test target. All tests live in the package. Do not use `xcodebuild test`.
 
 App target facts: bundle ID `net.brianpartridge.Glisten`, iOS deployment target 26.0, iPhone only. The package declares iOS 17 / macOS 14 so it can run tests on the Mac.
 

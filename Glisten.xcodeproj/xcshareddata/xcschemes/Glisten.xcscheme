@@ -30,28 +30,6 @@
       shouldUseLaunchSchemeArgsEnv = "YES"
       shouldAutocreateTestPlan = "YES">
       <Testables>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BD4741A42EBC346400EAC310"
-               BuildableName = "GlistenTests.xctest"
-               BlueprintName = "GlistenTests"
-               ReferencedContainer = "container:Glisten.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BD4741AE2EBC346400EAC310"
-               BuildableName = "GlistenUITests.xctest"
-               BlueprintName = "GlistenUITests"
-               ReferencedContainer = "container:Glisten.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
