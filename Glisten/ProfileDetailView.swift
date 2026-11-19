@@ -26,6 +26,15 @@ struct ProfileDetailView: View {
     }
 
     var body: some View {
+        if isEmbeddedInPager {
+            // `ProfilePagerView` pushes the brushing screen, outside its paged `TabView`.
+            content
+        } else {
+            content.brushingActivityDestination(detailViewModel: Binding($viewModel))
+        }
+    }
+
+    private var content: some View {
         ZStack {
             if !isEmbeddedInPager {
                 AmbientBackgroundView(accentColor: tintColor)
@@ -389,41 +398,6 @@ struct ProfileDetailView: View {
         .transaction { transaction in
             transaction.animation = nil
         }
-        .background {
-            if let profile = viewModel.currentProfile() {
-                NavigationLink(destination: BrushingActivityView(
-                    viewModel: BrushingActivityViewModel(
-                        profileManager: viewModel.profileManager,
-                        profile: profile,
-                        photoService: viewModel.photoService,
-                        dismiss: { viewModel.state.navigateToBrushingActivity = false },
-                        onBrushingCompleted: {
-                            viewModel.brushingCompleted()
-                        },
-                        soundManager: RealSoundManager(),
-                        onSetIdleTimerDisabled: { disabled in
-                            UIApplication.shared.isIdleTimerDisabled = disabled
-                        },
-                        onObserveBackground: { callback in
-                            NotificationCenter.default.addObserver(
-                                forName: UIApplication.willResignActiveNotification,
-                                object: nil,
-                                queue: .main
-                            ) { _ in
-                                Task { @MainActor in callback() }
-                            }
-                        },
-                        onRemoveBackgroundObserver: { observer in
-                            NotificationCenter.default.removeObserver(observer)
-                        },
-                        notificationScheduler: RealNotificationScheduler.shared
-                    )
-                ), isActive: $viewModel.state.navigateToBrushingActivity) {
-                    EmptyView()
-                }
-                .hidden()
-            }
-        }
     }
 
     private func foregroundColor(for tone: ProfileDetailViewModel.ViewState.MessageTone) -> Color {
@@ -690,6 +664,102 @@ struct BirthdayConfettiView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Brushing activity navigation
+
+extension View {
+    /// Pushes `BrushingActivityView` while the detail view model asks for it.
+    ///
+    /// Apply this outside lazy and paged containers. A `navigationDestination` inside a page of a
+    /// paged `TabView` can fail to push, or can push for the wrong page. So `ProfilePagerView`
+    /// applies it to the `TabView`, bound to the selected page's view model.
+    func brushingActivityDestination(detailViewModel: Binding<ProfileDetailViewModel?>) -> some View {
+        modifier(BrushingActivityDestination(detailViewModel: detailViewModel))
+    }
+}
+
+private struct BrushingActivityDestination: ViewModifier {
+    @Binding var detailViewModel: ProfileDetailViewModel?
+    @State private var cache = BrushingActivityViewModelCache()
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(isPresented: $detailViewModel.isNavigatingToBrushingActivity) {
+                if let activityViewModel = cache.viewModel(for: detailViewModel) {
+                    BrushingActivityView(viewModel: activityViewModel)
+                }
+            }
+            .onChange(of: detailViewModel.isNavigatingToBrushingActivity) { _, isNavigating in
+                if !isNavigating {
+                    cache.reset()
+                }
+            }
+    }
+}
+
+/// Holds the `BrushingActivityViewModel` for one push.
+///
+/// SwiftUI can call the destination closure more than one time while the screen is shown. The cache
+/// makes sure that each push creates one view model, and that it is created only when the push happens.
+@MainActor
+private final class BrushingActivityViewModelCache {
+    private var detailViewModelID: ObjectIdentifier?
+    private var activityViewModel: BrushingActivityViewModel?
+
+    func viewModel(for detailViewModel: ProfileDetailViewModel?) -> BrushingActivityViewModel? {
+        guard let detailViewModel else { return nil }
+        if let activityViewModel, detailViewModelID == ObjectIdentifier(detailViewModel) {
+            return activityViewModel
+        }
+        guard let profile = detailViewModel.currentProfile() else { return nil }
+        let activityViewModel = detailViewModel.makeBrushingActivityViewModel(for: profile)
+        self.detailViewModelID = ObjectIdentifier(detailViewModel)
+        self.activityViewModel = activityViewModel
+        return activityViewModel
+    }
+
+    func reset() {
+        detailViewModelID = nil
+        activityViewModel = nil
+    }
+}
+
+extension Optional where Wrapped == ProfileDetailViewModel {
+    fileprivate var isNavigatingToBrushingActivity: Bool {
+        get { self?.state.navigateToBrushingActivity ?? false }
+        set { self?.state.navigateToBrushingActivity = newValue }
+    }
+}
+
+extension ProfileDetailViewModel {
+    /// Wires the real app services into the brushing screen's view model.
+    fileprivate func makeBrushingActivityViewModel(for profile: Profile) -> BrushingActivityViewModel {
+        BrushingActivityViewModel(
+            profileManager: profileManager,
+            profile: profile,
+            photoService: photoService,
+            dismiss: { [weak self] in self?.state.navigateToBrushingActivity = false },
+            onBrushingCompleted: { [weak self] in self?.brushingCompleted() },
+            soundManager: RealSoundManager(),
+            onSetIdleTimerDisabled: { disabled in
+                UIApplication.shared.isIdleTimerDisabled = disabled
+            },
+            onObserveBackground: { callback in
+                NotificationCenter.default.addObserver(
+                    forName: UIApplication.willResignActiveNotification,
+                    object: nil,
+                    queue: .main
+                ) { _ in
+                    Task { @MainActor in callback() }
+                }
+            },
+            onRemoveBackgroundObserver: { observer in
+                NotificationCenter.default.removeObserver(observer)
+            },
+            notificationScheduler: RealNotificationScheduler.shared
+        )
     }
 }
 
