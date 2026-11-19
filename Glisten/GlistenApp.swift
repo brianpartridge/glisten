@@ -19,7 +19,7 @@ struct GlistenApp: App {
     @State private var navigationStore: NavigationStore
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    private let databaseErrorDescription: String?
+    @State private var databaseErrorDescription: String?
 
     init() {
         // Do not create ProfileManager or a view model when the bootstrap fails. They would
@@ -27,10 +27,10 @@ struct GlistenApp: App {
         do {
             try bootstrapGlisten()
             _profileManager = State(initialValue: ProfileManager())
-            databaseErrorDescription = nil
+            _databaseErrorDescription = State(initialValue: nil)
         } catch {
             _profileManager = State(initialValue: nil)
-            databaseErrorDescription = String(describing: error)
+            _databaseErrorDescription = State(initialValue: String(describing: error))
         }
         _navigationStore = State(initialValue: NavigationStore())
         _appRouter = State(initialValue: AppRouter())
@@ -44,7 +44,7 @@ struct GlistenApp: App {
         WindowGroup {
             Group {
                 if let databaseErrorDescription {
-                    DatabaseErrorView(errorDescription: databaseErrorDescription)
+                    DatabaseErrorView(errorDescription: databaseErrorDescription, onTryAgain: retryBootstrap)
                 } else if hasCompletedOnboarding, let profileManager {
                     ProfileListView(viewModel: ProfileListViewModel(
                         profileManager: profileManager,
@@ -88,6 +88,22 @@ struct GlistenApp: App {
                 navigationStore.shouldShowOnboardingCreate = true
             }
         }
+    }
+
+    /// Runs the bootstrap again after a failure. It changes no data when it fails again.
+    /// On success it creates `ProfileManager` and does the work that `.onAppear` skipped.
+    private func retryBootstrap() {
+        do {
+            try bootstrapGlisten()
+        } catch {
+            databaseErrorDescription = String(describing: error)
+            return
+        }
+        let profileManager = ProfileManager()
+        self.profileManager = profileManager
+        appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
+        appDelegate.appRouter = appRouter
+        databaseErrorDescription = nil
     }
 }
 
