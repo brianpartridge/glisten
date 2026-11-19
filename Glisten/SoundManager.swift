@@ -9,10 +9,12 @@ import AVFoundation
 import AudioToolbox
 import GlistenCore
 
-/// Manages sound effects for the brushing activity
+/// Manages sound effects for the brushing activity.
+///
+/// Sound effects use system sounds only. The app bundle has no sound effect files.
+/// Background music is a bundled file and plays through `AVAudioPlayer`.
 @MainActor
 class RealSoundManager: SoundManager {
-    private var audioPlayers: [String: AVAudioPlayer] = [:]
     private var backgroundMusicPlayer: AVAudioPlayer?
 
     init() {
@@ -30,68 +32,36 @@ class RealSoundManager: SoundManager {
         }
     }
 
+    /// The system sound for each effect. Each effect has a different sound.
+    ///
+    /// Apple does not publish a list of system sound IDs. These IDs come from the community list of
+    /// the files in `/System/Library/Audio/UISounds` (for example the iPhoneDevWiki "AudioServices"
+    /// page). Each ID is a short UI sound or a short alert tone. Nobody has listened to this set on
+    /// a device yet. Check each cue on a device and replace an ID that is silent or unsuitable.
     private func systemSoundID(for effect: SoundEffect) -> SystemSoundID {
         switch effect {
         case .countdownTick:
-            return 1111
+            return 1057 // Tink: a short click for each countdown second
         case .brushingStart:
-            return 1150
+            return 1113 // begin_record: a short start tone
         case .quarterComplete:
-            return 1107
+            return 1021 // Bloom
         case .halfComplete:
-            return 1107
+            return 1022 // Calypso
         case .threeQuarterComplete:
-            return 1107
+            return 1034 // Tiptoes
         case .completed:
-            return 1008
+            return 1025 // Fanfare
         }
     }
 
     /// Play a sound effect
     func playSound(_ effect: SoundEffect) {
-        // Try to play custom sound from bundle first
-        if let player = loadSoundFile(effect) {
-            player.play()
-            return
-        }
-
-        // Fallback to system sound
         AudioServicesPlaySystemSound(systemSoundID(for: effect))
     }
 
-    /// Load a sound file from the app bundle
-    private func loadSoundFile(_ effect: SoundEffect) -> AVAudioPlayer? {
-        // Check if we already have this player loaded
-        if let existingPlayer = audioPlayers[effect.rawValue] {
-            existingPlayer.currentTime = 0 // Reset to beginning
-            return existingPlayer
-        }
-
-        // Try to load from bundle (supports mp3, wav, m4a, etc.)
-        guard let url = Bundle.main.url(forResource: effect.rawValue, withExtension: "mp3") ??
-                        Bundle.main.url(forResource: effect.rawValue, withExtension: "wav") ??
-                        Bundle.main.url(forResource: effect.rawValue, withExtension: "m4a") else {
-            return nil
-        }
-
-        do {
-            let player = try AVAudioPlayer(contentsOf: url)
-            player.prepareToPlay()
-            audioPlayers[effect.rawValue] = player
-            return player
-        } catch {
-            print("Failed to load sound file \(effect.rawValue): \(error)")
-            return nil
-        }
-    }
-
-    /// Preload all sound files
+    /// Preload the background music. System sounds need no preload.
     func preloadSounds() {
-        for effect in [SoundEffect.brushingStart, .quarterComplete, .halfComplete, .threeQuarterComplete, .completed] {
-            _ = loadSoundFile(effect)
-        }
-
-        // Preload background music
         loadBackgroundMusic()
     }
 
