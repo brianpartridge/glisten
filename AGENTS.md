@@ -17,9 +17,13 @@ Related docs:
 swift test --package-path GlistenPackage
 ```
 
-All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator.
+All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator. The unit tests need no simulator and no booted device.
 
-The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, the active developer directory is the Command Line Tools. Point at Xcode for that command:
+Some old tests read the wall clock (`Date()`, `Calendar.current`). They can fail or crash when a run is near midnight. See issue #37. Until #37 is fixed, if a date test fails near midnight, run the tests again later before you look for a bug in your change.
+
+### Troubleshooting: `Invalid manifest`
+
+The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, `xcode-select -p` points to the Command Line Tools, not to Xcode. Point at Xcode for that command:
 
 ```bash
 DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer swift test --package-path GlistenPackage
@@ -36,11 +40,13 @@ Use one rule for the `-destination` of each simulator command. Do not use a devi
     -destination 'generic/platform=iOS Simulator' -quiet
   ```
 
-- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID.
+- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID. Choose an iPhone. The app is iPhone only.
 
   ```bash
   xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
-    -destination 'platform=iOS Simulator,id=<UDID>' -quiet
+    -configuration Debug \
+    -destination 'platform=iOS Simulator,id=<UDID>' \
+    -derivedDataPath <DerivedData> -quiet
   ```
 
 `Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
@@ -49,9 +55,50 @@ The project still declares a `GlistenTests` target, but its source folder does n
 
 Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
 
-App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only.
+App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only, URL scheme `glisten`.
 
-Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
+### Run the app in the simulator
+
+Set `-derivedDataPath` to a folder outside the checkout. The built app is then at:
+
+```
+<DerivedData>/Build/Products/Debug-iphonesimulator/Glisten.app
+```
+
+Boot the simulator, install the app, and start it. `simctl boot` fails with "current state: Booted" if the device already runs. That error is harmless.
+
+```bash
+xcrun simctl boot <UDID>
+open -a Simulator
+xcrun simctl install <UDID> <DerivedData>/Build/Products/Debug-iphonesimulator/Glisten.app
+xcrun simctl launch --terminate-running-process <UDID> net.brianpartridge.Glisten
+```
+
+Open a profile with a deep link. The format is `glisten:/profile/<identifier>` (one slash, see `DeepLink.swift`). The identifier is a profile UUID or a profile name. A name match ignores case. Encode a space as `%20`.
+
+```bash
+xcrun simctl openurl booted glisten:/profile/Ada
+xcrun simctl openurl booted glisten:/profile/<profile UUID>
+```
+
+A link with no matching profile does nothing.
+
+### Manual test helpers
+
+Simulator only (`#if targetEnvironment(simulator)`):
+
+- A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
+- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds.
+- Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
+
+Debug builds (`#if DEBUG`, simulator and device):
+
+- Triple-tap the profile list screen to open the export and import sheet. In the simulator, tap outside a row, because a triple-tap on a row duplicates the profile.
+- Long-press a brushing event row for 0.8 seconds to delete that event. This works on the profile detail screen and in the history.
+
+### Warning: the simulator erases the database on a schema change
+
+In the simulator, `bootstrapDatabase()` sets `eraseDatabaseOnSchemaChange = true` (`Schema.swift`). When the migrations change, the database is erased. A branch with a new or changed migration therefore removes all profiles and events in that simulator. The same happens when you switch back to a branch without that migration. Export the data first with the export sheet if you need it. A device build never erases the database.
 
 ## Project Layout
 
