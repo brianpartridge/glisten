@@ -2,6 +2,8 @@
 
 Kids earn tokens by brushing. Tokens are spent in the Rewards Shop to buy badges and practical items like the Streak Keeper.
 
+**Implementation status**: token earning, the ledger, the Rewards Shop, and the Streak Keeper are implemented. Badges are a design only; no code exists for them yet.
+
 ## Token Earning
 
 - +1 token per completed brush session
@@ -41,7 +43,7 @@ Catalog lives in `RewardItem` (GlistenCore). Shop logic lives in `RewardsShopVie
 
 **History display**: Streak Keeper events appear in brushing history with a shield SF Symbol and the label "Streak Keeper" instead of a photo thumbnail. Deleting a synthetic event does not refund tokens.
 
-## Badges
+## Badges (not implemented)
 
 **Cost**: 15 tokens each
 
