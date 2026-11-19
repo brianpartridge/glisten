@@ -65,18 +65,22 @@ public final class ProfileManager {
     // MARK: - Event Management
 
     public func events(for profileID: UUID) -> [BrushingEvent] {
-        (try? database.read { db in
-            try BrushingEvent
-                .where { $0.profileID.eq(profileID) }
-                .order { $0.timestamp.desc() }
-                .fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try BrushingEvent
+                    .where { $0.profileID.eq(profileID) }
+                    .order { $0.timestamp.desc() }
+                    .fetchAll(db)
+            }
+        } ?? []
     }
 
     public func allEvents() -> [BrushingEvent] {
-        (try? database.read { db in
-            try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
+            }
+        } ?? []
     }
 
     public func addEvent(_ event: BrushingEvent) {
@@ -111,12 +115,14 @@ public final class ProfileManager {
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
-        (try? database.read { db in
-            try TokenLedgerEntry
-                .where { $0.profileID.eq(profileID) }
-                .order { $0.timestamp.desc() }
-                .fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try TokenLedgerEntry
+                    .where { $0.profileID.eq(profileID) }
+                    .order { $0.timestamp.desc() }
+                    .fetchAll(db)
+            }
+        } ?? []
     }
 
     public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {

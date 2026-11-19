@@ -220,7 +220,7 @@ struct BrushingEventEditorView: View {
 }
 
 #Preview {
-    @Previewable @State var manager = { bootstrapGlisten(); return ProfileManager() }()
+    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", avatarImageData: nil)
     let _ = {
         manager.addProfile(profile)

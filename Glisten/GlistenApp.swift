@@ -14,14 +14,24 @@ import GlistenCore
 struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @State private var profileManager: ProfileManager
+    /// `nil` when the database could not be opened. Then `databaseErrorDescription` is set.
+    @State private var profileManager: ProfileManager?
     @State private var navigationStore: NavigationStore
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    private let databaseErrorDescription: String?
 
     init() {
-        bootstrapGlisten()
-        _profileManager = State(initialValue: ProfileManager())
+        // Do not create ProfileManager or a view model when the bootstrap fails. They would
+        // read and write an empty database in place of the data that is on the device.
+        do {
+            try bootstrapGlisten()
+            _profileManager = State(initialValue: ProfileManager())
+            databaseErrorDescription = nil
+        } catch {
+            _profileManager = State(initialValue: nil)
+            databaseErrorDescription = String(describing: error)
+        }
         _navigationStore = State(initialValue: NavigationStore())
         _appRouter = State(initialValue: AppRouter())
         try? Tips.configure([
@@ -33,7 +43,9 @@ struct GlistenApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if hasCompletedOnboarding {
+                if let databaseErrorDescription {
+                    DatabaseErrorView(errorDescription: databaseErrorDescription)
+                } else if hasCompletedOnboarding, let profileManager {
                     ProfileListView(viewModel: ProfileListViewModel(
                         profileManager: profileManager,
                         navigationStore: navigationStore,
@@ -58,6 +70,7 @@ struct GlistenApp: App {
                 }
             }
             .onAppear {
+                guard let profileManager else { return }
                 appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
                 appDelegate.appRouter = appRouter
             }
@@ -66,7 +79,7 @@ struct GlistenApp: App {
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
+            if newPhase == .active, let profileManager {
                 RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
             }
         }
