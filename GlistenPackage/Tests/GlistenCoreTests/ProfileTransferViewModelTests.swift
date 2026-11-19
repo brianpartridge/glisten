@@ -14,10 +14,14 @@ struct ProfileTransferViewModelTests {
 
     private func makeVM(
         profileManager: ProfileManager? = nil,
-        dismiss: @escaping () -> Void = {}
+        dismiss: @escaping () -> Void = {},
+        readFile: @escaping (URL) throws -> Data = { url in
+            Issue.record("Unexpected file read: \(url)")
+            throw CocoaError(.fileReadUnknown)
+        }
     ) -> (ProfileTransferViewModel, ProfileManager) {
         let manager = profileManager ?? ProfileManager()
-        let vm = ProfileTransferViewModel(profileManager: manager, dismiss: dismiss)
+        let vm = ProfileTransferViewModel(profileManager: manager, dismiss: dismiss, readFile: readFile)
         return (vm, manager)
     }
 
@@ -72,27 +76,40 @@ struct ProfileTransferViewModelTests {
         #expect(vm.state.activeDialog == .fileImporter)
     }
 
+    /// A URL that the tests never read from disk. The injected `readFile` closure gives the data.
+    private let importURL = URL(fileURLWithPath: "/nonexistent/GlistenProfiles.json")
+
     @Test func fileImportedWithValidJSONShowsConfirmation() throws {
-        let (vm, _) = makeVM()
         let data = try legacyJSON(names: ["Imported1", "Imported2", "Imported3"])
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_import.json")
-        try data.write(to: tempURL)
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-        vm.fileImported(result: .success(tempURL))
+        var readURLs: [URL] = []
+        let (vm, _) = makeVM(readFile: { url in
+            readURLs.append(url)
+            return data
+        })
+        vm.fileImported(result: .success(importURL))
+        #expect(readURLs == [importURL])
         #expect(vm.state.activeDialog == .importConfirmation)
         #expect(vm.state.importProfileCount == 3)
-        #expect(vm.pendingImportData != nil)
+        #expect(vm.pendingImportData == data)
+        #expect(vm.state.isError == false)
     }
 
-    @Test func fileImportedWithInvalidDataShowsError() throws {
-        let (vm, _) = makeVM()
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_bad.json")
-        try Data("not json".utf8).write(to: tempURL)
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-        vm.fileImported(result: .success(tempURL))
+    @Test func fileImportedWithInvalidDataShowsError() {
+        let (vm, _) = makeVM(readFile: { _ in Data("not json".utf8) })
+        vm.fileImported(result: .success(importURL))
         #expect(vm.state.isError == true)
         #expect(vm.state.resultMessage != nil)
         #expect(vm.state.activeDialog == nil)
+        #expect(vm.pendingImportData == nil)
+    }
+
+    @Test func fileImportedWithReadErrorShowsError() {
+        let (vm, _) = makeVM(readFile: { _ in throw CocoaError(.fileReadNoPermission) })
+        vm.fileImported(result: .success(importURL))
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Import failed:") == true)
+        #expect(vm.state.activeDialog == nil)
+        #expect(vm.pendingImportData == nil)
     }
 
     @Test func fileImportedWithErrorShowsError() {
@@ -121,8 +138,7 @@ struct ProfileTransferViewModelTests {
 
     @Test func fileExportedSuccessShowsMessage() {
         let (vm, _) = makeVM()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("test.json")
-        vm.fileExported(result: .success(url))
+        vm.fileExported(result: .success(URL(fileURLWithPath: "/nonexistent/test.json")))
         #expect(vm.state.isError == false)
         #expect(vm.state.resultMessage != nil)
     }
