@@ -162,7 +162,13 @@ Deep links: the `glisten` URL scheme and reminder notifications (`userInfo["url"
 
 State: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
 
-On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The view model pauses itself when the app resigns active.
+`BrushingActivityViewModel` drives the countdown (1 s ticks) and the brush (0.1 s ticks) with a `Task` that iterates `clock.timer(interval:)` from `@Dependency(\.continuousClock)`. `viewDisappeared()` and completion cancel the task. The task holds the view model weakly, so it does not keep the view model alive.
+
+`BrushingTimeline` (pure value, in `ViewState.timeline`) holds all elapsed-time math: `start(at:)`, `pause(at:)`, `resume(at:)`, `elapsed(at:)`, `progress(at:)`. It never reads a clock. On each tick the view model reads `@Dependency(\.date.now)`, asks the timeline for the elapsed time, and publishes `.brushing(elapsed:)`. A view can call `state.timeline.progress(at:)` with a frame date for smooth progress. `ViewState.seed` is a random `UInt64` from `@Dependency(\.withRandomNumberGenerator)`. It is set one time when the countdown starts, for repeatable reveal layouts.
+
+The view model runs `handleBrushingStateChange` itself on each state change. A second call for `.completed` does nothing, so the view can still forward `onChange` without a duplicate save. Pause only has an effect during `.brushing`.
+
+On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
 
 Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
 
@@ -215,6 +221,10 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - Test suites that touch `ProfileManager` use `@Suite(.dependencies { try $0.bootstrapDatabase() })`, which gives each test a fresh in-memory database with all migrations applied
 - Tests never touch real persistent state. Each test gets a fresh in-memory database and a fresh `FakeKeyValueStore`. To seed defaults, set `$0.keyValueStore` before `bootstrapDatabase()` in the `.dependencies` trait, because the legacy migration reads the store
 - Calculation enums accept `referenceDate` / `now` and `calendar` parameters for deterministic tests. Pass them through; do not call `Date()` inside new logic
+- ViewModels read time from `@ObservationIgnored @Dependency(\.date.now)`, `@Dependency(\.calendar)`, and `@Dependency(\.continuousClock)`. Do not use `Date()`, `Calendar.current`, or `Timer` in a ViewModel. Keep elapsed-time math in a pure value that takes dates as parameters, such as `BrushingTimeline`
+- Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `BrushingActivityViewModelTimerTests.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
+- A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
+- `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency

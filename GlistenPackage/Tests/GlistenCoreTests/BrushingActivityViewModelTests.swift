@@ -6,10 +6,16 @@
 import Testing
 import Foundation
 import CoreGraphics
+import Dependencies
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.date.now = brushTestNow
+    $0.calendar = brushTestCalendar
+    $0.withRandomNumberGenerator = WithRandomNumberGenerator(FakeRandomNumberGenerator(state: 0))
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct BrushingActivityViewModelTests {
 
@@ -122,7 +128,7 @@ struct BrushingActivityViewModelTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: brushTestNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -194,13 +200,13 @@ struct BrushingActivityViewModelTests {
 
     @Test func summaryItemsIncludeDayCompleteAndStreakWhenApplicable() {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        let cal = brushTestCalendar
+        let yesterday = cal.date(byAdding: .day, value: -1, to: brushTestNow)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: brushTestNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -226,13 +232,13 @@ struct BrushingActivityViewModelTests {
 
     @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        let cal = brushTestCalendar
+        let yesterday = cal.date(byAdding: .day, value: -1, to: brushTestNow)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: brushTestNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -243,13 +249,13 @@ struct BrushingActivityViewModelTests {
 
     @Test func completionShowsStreakMessageWhenStreakExtended() {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())!
+        let cal = brushTestCalendar
+        let yesterday = cal.date(byAdding: .day, value: -1, to: brushTestNow)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-60)))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: brushTestNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
