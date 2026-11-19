@@ -80,6 +80,29 @@ enum ExportFile {
 enum ExportV2 {
     static let formatVersion = 2
 
+    /// The largest size of one ledger amount that an import accepts, as a credit or a debit.
+    /// Real entries are a few tokens. The limit keeps any per-profile sum far from `Int`
+    /// overflow.
+    static let maximumLedgerAmount = 1_000_000
+
+    /// Throws if a ledger amount is outside `maximumLedgerAmount`, or if a profile's running
+    /// sum overflows `Int`. A bad ledger would make each balance read fail.
+    static func validateLedger(_ file: File) throws {
+        for profile in file.profiles {
+            var sum = 0
+            for entry in profile.tokenLedgerEntries {
+                guard entry.amount.magnitude <= UInt(maximumLedgerAmount) else {
+                    throw ExportImportError.ledgerAmountOutOfRange(entry.amount)
+                }
+                let (next, overflow) = sum.addingReportingOverflow(entry.amount)
+                guard !overflow else {
+                    throw ExportImportError.ledgerBalanceOutOfRange(profile.id)
+                }
+                sum = next
+            }
+        }
+    }
+
     struct File: Codable, Equatable {
         var formatVersion: Int
         var profiles: [ProfileRecord]
@@ -182,11 +205,17 @@ enum ExportV2 {
 
 enum ExportImportError: Error, LocalizedError, Equatable {
     case unknownLedgerReason(String)
+    case ledgerAmountOutOfRange(Int)
+    case ledgerBalanceOutOfRange(UUID)
 
     var errorDescription: String? {
         switch self {
         case .unknownLedgerReason(let reason):
             "The file has an unknown token entry type: \(reason)."
+        case .ledgerAmountOutOfRange(let amount):
+            "The file has a token amount that is not valid: \(amount)."
+        case .ledgerBalanceOutOfRange(let profileID):
+            "The file has a token balance that is too large for profile \(profileID)."
         }
     }
 }
@@ -253,6 +282,9 @@ extension ExportFile {
     /// Each insert names its columns, so each column comes from a field of the frozen format.
     /// A column that the format does not have gets its database default.
     func replaceAll(in db: Database) throws {
+        if case .v2(let file) = self {
+            try ExportV2.validateLedger(file)
+        }
         try Profile.delete().execute(db)
         switch self {
         case .legacy(let profiles):
@@ -306,39 +338,22 @@ extension ExportFile {
     private static func insertProfile(_ profile: ExportV2.ProfileRecord, in db: Database) throws {
         try Profile.insert {
             (
-                $0.id,
-                $0.name,
-                $0.birthday,
-                $0.avatarImageData,
-                $0.selectedAlbumIdentifier,
-                $0.imageRevealStyle,
-                $0.tintColor,
-                $0.brushingReminder.morningEnabled,
-                $0.brushingReminder.morningHour,
-                $0.brushingReminder.morningMinute,
-                $0.brushingReminder.eveningEnabled,
-                $0.brushingReminder.eveningHour,
-                $0.brushingReminder.eveningMinute,
-                $0.lastCelebratedMilestone,
-                $0.celebratedStreakStart
+                $0.id, $0.name, $0.birthday, $0.avatarImageData, $0.selectedAlbumIdentifier,
+                $0.imageRevealStyle, $0.tintColor,
+                $0.brushingReminder.morningEnabled, $0.brushingReminder.morningHour,
+                $0.brushingReminder.morningMinute, $0.brushingReminder.eveningEnabled,
+                $0.brushingReminder.eveningHour, $0.brushingReminder.eveningMinute,
+                $0.lastCelebratedMilestone, $0.celebratedStreakStart
             )
         } values: {
             (
-                profile.id,
-                profile.name,
-                ExportV2.storedDate(profile.birthday),
-                profile.avatarImageData,
-                profile.selectedAlbumIdentifier,
+                profile.id, profile.name, ExportV2.storedDate(profile.birthday),
+                profile.avatarImageData, profile.selectedAlbumIdentifier,
                 ImageRevealStyle(rawValue: profile.imageRevealStyle) ?? .bubbles,
                 ProfileColor(rawValue: profile.tintColor) ?? .blue,
-                profile.morningEnabled,
-                profile.morningHour,
-                profile.morningMinute,
-                profile.eveningEnabled,
-                profile.eveningHour,
-                profile.eveningMinute,
-                profile.lastCelebratedMilestone,
-                profile.celebratedStreakStart.map(ExportV2.storedDate)
+                profile.morningEnabled, profile.morningHour, profile.morningMinute,
+                profile.eveningEnabled, profile.eveningHour, profile.eveningMinute,
+                profile.lastCelebratedMilestone, profile.celebratedStreakStart.map(ExportV2.storedDate)
             )
         }
         .execute(db)
@@ -350,35 +365,20 @@ extension ExportFile {
         let reminder = legacy.brushingReminder
         try Profile.insert {
             (
-                $0.id,
-                $0.name,
-                $0.birthday,
-                $0.avatarImageData,
-                $0.selectedAlbumIdentifier,
-                $0.imageRevealStyle,
-                $0.tintColor,
-                $0.brushingReminder.morningEnabled,
-                $0.brushingReminder.morningHour,
-                $0.brushingReminder.morningMinute,
-                $0.brushingReminder.eveningEnabled,
-                $0.brushingReminder.eveningHour,
-                $0.brushingReminder.eveningMinute
+                $0.id, $0.name, $0.birthday, $0.avatarImageData, $0.selectedAlbumIdentifier,
+                $0.imageRevealStyle, $0.tintColor,
+                $0.brushingReminder.morningEnabled, $0.brushingReminder.morningHour,
+                $0.brushingReminder.morningMinute, $0.brushingReminder.eveningEnabled,
+                $0.brushingReminder.eveningHour, $0.brushingReminder.eveningMinute
             )
         } values: {
             (
-                legacy.id,
-                legacy.name,
-                legacy.birthday,
-                legacy.avatarImageData,
-                legacy.selectedAlbumIdentifier,
+                legacy.id, legacy.name, legacy.birthday,
+                legacy.avatarImageData, legacy.selectedAlbumIdentifier,
                 ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
                 ProfileColor(rawValue: legacy.tintColor) ?? .blue,
-                reminder.morningEnabled,
-                reminder.morningHour,
-                reminder.morningMinute,
-                reminder.eveningEnabled,
-                reminder.eveningHour,
-                reminder.eveningMinute
+                reminder.morningEnabled, reminder.morningHour, reminder.morningMinute,
+                reminder.eveningEnabled, reminder.eveningHour, reminder.eveningMinute
             )
         }
         .execute(db)

@@ -110,8 +110,22 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        let entries = ledgerEntries(for: profileID)
-        return max(0, entries.reduce(0) { $0 + $1.amount })
+        Self.balance(of: ledgerEntries(for: profileID))
+    }
+
+    /// The sum of the amounts, and at least 0. If a sum overflows `Int`, the ledger is bad:
+    /// this reports an issue and gives 0, so nothing can be spent and the app does not stop.
+    nonisolated static func balance(of entries: [TokenLedgerEntry]) -> Int {
+        var sum = 0
+        for entry in entries {
+            let (next, overflow) = sum.addingReportingOverflow(entry.amount)
+            guard !overflow else {
+                reportIssue("Token ledger sum overflow for profile \(entry.profileID). Using a balance of 0.")
+                return 0
+            }
+            sum = next
+        }
+        return max(0, sum)
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
@@ -178,7 +192,7 @@ public final class ProfileManager {
             let entries = try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
                 .fetchAll(db)
-            let balance = max(0, entries.reduce(0) { $0 + $1.amount })
+            let balance = Self.balance(of: entries)
             guard balance >= cost else {
                 throw RewardError.insufficientTokens
             }
