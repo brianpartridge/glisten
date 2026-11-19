@@ -6,6 +6,7 @@
 import Testing
 import Foundation
 import DependenciesTestSupport
+import SQLiteData
 @testable import GlistenCore
 
 @Suite(.dependencies { try $0.bootstrapDatabase() })
@@ -63,9 +64,25 @@ struct ProfileTransferViewModelTests {
         #expect(vm.exportDocument != nil)
         #expect(vm.state.activeDialog == .fileExporter)
         if let data = vm.exportDocument?.data {
-            let decoded = try? JSONSerialization.jsonObject(with: data) as? [Any]
-            #expect(decoded?.isEmpty == true)
+            let decoded = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            #expect(decoded?["formatVersion"] as? Int == 2)
+            #expect((decoded?["profiles"] as? [Any])?.isEmpty == true)
         }
+    }
+
+    @Test(.dependencies { $0.defaultDatabase = try DatabaseQueue() })
+    func exportReadFailureShowsErrorAndNoDocument() {
+        var manager: ProfileManager?
+        withKnownIssue {
+            manager = ProfileManager()
+        }
+        guard let manager else { return }
+        let (vm, _) = makeVM(profileManager: manager)
+        vm.exportButtonTapped()
+        #expect(vm.exportDocument == nil)
+        #expect(vm.state.activeDialog == nil)
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Export failed:") == true)
     }
 
     // MARK: - Import
@@ -92,6 +109,28 @@ struct ProfileTransferViewModelTests {
         #expect(vm.state.importProfileCount == 3)
         #expect(vm.pendingImportData == data)
         #expect(vm.state.isError == false)
+    }
+
+    @Test func fileImportedWithVersionTwoFileShowsConfirmation() throws {
+        let source = ProfileManager()
+        source.addProfile(Profile(name: "Alice"))
+        source.addProfile(Profile(name: "Bob"))
+        let data = try source.exportData()
+        let (vm, _) = makeVM(readFile: { _ in data })
+        vm.fileImported(result: .success(importURL))
+        #expect(vm.state.activeDialog == .importConfirmation)
+        #expect(vm.state.importProfileCount == 2)
+        #expect(vm.pendingImportData == data)
+        #expect(vm.state.isError == false)
+    }
+
+    @Test func fileImportedWithNewerVersionShowsError() {
+        let (vm, _) = makeVM(readFile: { _ in Data(#"{"formatVersion": 99}"#.utf8) })
+        vm.fileImported(result: .success(importURL))
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.contains("version 99") == true)
+        #expect(vm.state.activeDialog == nil)
+        #expect(vm.pendingImportData == nil)
     }
 
     @Test func fileImportedWithInvalidDataShowsError() {

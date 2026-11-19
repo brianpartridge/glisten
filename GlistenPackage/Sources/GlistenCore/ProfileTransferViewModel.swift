@@ -116,9 +116,9 @@ public final class ProfileTransferViewModel {
         case .success(let url):
             do {
                 let data = try readFile(url)
-                let profiles = try JSONDecoder().decode([LegacyProfile].self, from: data)
+                let profileCount = try ProfileManager.exportProfileCount(in: data)
                 pendingImportData = data
-                state.importProfileCount = profiles.count
+                state.importProfileCount = profileCount
                 state.activeDialog = .importConfirmation
             } catch {
                 state.resultMessage = "Import failed: \(error.localizedDescription)"
