@@ -32,7 +32,14 @@ public final class ProfileManager {
         loadProfiles()
     }
 
+    /// Saves the profile. The stored `lastCelebratedMilestone` does not change, because callers
+    /// such as the edit screen build a new `Profile` value with the default. Use
+    /// `setLastCelebratedMilestone(_:for:)` to change it.
     public func updateProfile(_ profile: Profile) {
+        var profile = profile
+        if let stored = getProfile(by: profile.id) {
+            profile.lastCelebratedMilestone = stored.lastCelebratedMilestone
+        }
         withErrorReporting {
             try database.write { db in
                 try Profile.upsert { profile }.execute(db)
@@ -52,6 +59,26 @@ public final class ProfileManager {
 
     public func getProfile(by id: UUID) -> Profile? {
         profiles.first { $0.id == id }
+    }
+
+    // MARK: - Streak Milestones
+
+    /// The largest streak milestone already celebrated for the profile. 0 when there is none.
+    public func lastCelebratedMilestone(for profileID: UUID) -> Int {
+        getProfile(by: profileID)?.lastCelebratedMilestone ?? 0
+    }
+
+    /// Stores the largest streak milestone already celebrated for the profile.
+    public func setLastCelebratedMilestone(_ milestone: Int, for profileID: UUID) {
+        withErrorReporting {
+            try database.write { db in
+                try Profile
+                    .where { $0.id.eq(profileID) }
+                    .update { $0.lastCelebratedMilestone = milestone }
+                    .execute(db)
+            }
+        }
+        loadProfiles()
     }
 
     // MARK: - Event Management
