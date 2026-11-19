@@ -116,6 +116,9 @@ public final class ProfileDetailViewModel {
     private let notificationScheduler: any NotificationScheduler
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
+    /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
     /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
     @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
@@ -140,10 +143,15 @@ public final class ProfileDetailViewModel {
         refreshFromProfile()
     }
 
+    deinit {
+        refreshTask?.cancel()
+    }
+
     // MARK: - Actions
 
     public func viewAppeared() {
-        updateRecentEvents()
+        refreshFromProfile()
+        startRefreshListener()
         checkMuteState()
         updateTipParameters()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -498,4 +506,18 @@ public final class ProfileDetailViewModel {
         }
     }
     #endif
+}
+
+extension ProfileDetailViewModel {
+    /// Starts one listener for the life of the view model. Each signal refreshes the day-based state.
+    fileprivate func startRefreshListener() {
+        guard refreshTask == nil else { return }
+        let signals = refreshSignal.signals()
+        refreshTask = Task { [weak self] in
+            for await _ in signals {
+                guard let self else { return }
+                self.refreshFromProfile()
+            }
+        }
+    }
 }

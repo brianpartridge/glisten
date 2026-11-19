@@ -125,6 +125,8 @@ Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `s
 
 Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
+Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. A view model that keeps state from "today" for a long time must do the same.
+
 ### Persistence
 
 `ProfileManager` is the single source of truth. It stores data in SQLite through SQLiteData and reaches the database with `@Dependency(\.defaultDatabase)`.
