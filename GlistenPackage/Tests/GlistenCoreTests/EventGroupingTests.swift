@@ -58,6 +58,45 @@ struct EventGroupingTests {
         #expect(grouped[1].0 == "January 2025")
     }
 
+    @Test func japaneseCalendarSeparatesAndOrdersMonthsAcrossAnEraChange() throws {
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let gregorian = Calendar.fixed("Asia/Tokyo")
+        func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+            gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+        }
+        // Reiwa started on 1 May 2019. May 1989 and May 2019 are both "year 1" in the Japanese
+        // calendar (Heisei 1 and Reiwa 1).
+        let may1989 = BrushingEvent(timestamp: day(1989, 5, 10))
+        let april2019 = BrushingEvent(timestamp: day(2019, 4, 20))
+        let may2019 = BrushingEvent(timestamp: day(2019, 5, 10))
+        let june2019 = BrushingEvent(timestamp: day(2019, 6, 10))
+
+        let grouped = EventGrouping.groupedByMonth([may1989, april2019, may2019, june2019], calendar: japanese)
+
+        try #require(grouped.count == 4)
+        #expect(grouped.map(\.1).map { $0.map(\.id) } == [[june2019.id], [may2019.id], [april2019.id], [may1989.id]])
+        #expect(Set(grouped.map(\.0)).count == 4)
+        #expect(grouped[1].0 != grouped[3].0)
+    }
+
+    @Test func japaneseCalendarGivesUniqueLabelsForAnEraChangeInsideAMonth() throws {
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let gregorian = Calendar.fixed("Asia/Tokyo")
+        func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+            gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+        }
+        // Heisei started on 8 January 1989, inside a Gregorian month.
+        let events = [day(1988, 12, 20), day(1989, 1, 5), day(1989, 1, 20), day(1989, 2, 10)]
+            .map { BrushingEvent(timestamp: $0) }
+
+        let grouped = EventGrouping.groupedByMonth(events, calendar: japanese)
+
+        #expect(Set(grouped.map(\.0)).count == grouped.count)
+        #expect(grouped.flatMap(\.1).map(\.id) == events.reversed().map(\.id))
+    }
+
     @Test(arguments: ["Pacific/Kiritimati", "Pacific/Pago_Pago", "UTC"])
     func monthFollowsTheCalendarTimeZone(timeZone: String) throws {
         let calendar = Calendar.fixed(timeZone)
