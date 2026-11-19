@@ -82,7 +82,7 @@ struct ExportImportTests {
                 profileID: emmaID, amount: -12, reason: .streakKeeperRedemption,
                 timestamp: Fixed.redeem, brushingEventID: keeper.id
             ),
-            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2),
+            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
         return (brush, keeper)
     }
@@ -169,7 +169,8 @@ struct ExportImportTests {
         let date = Date(timeIntervalSince1970: 1_763_100_000.122_999_9)
         #expect(ExportV2.dateString(from: date) == "2025-11-14T06:00:00.123Z")
         #expect(ExportV2.dateString(from: Date(timeIntervalSince1970: 1_763_100_000)) == "2025-11-14T06:00:00.000Z")
-        #expect(ExportV2.dateString(from: Date(timeIntervalSince1970: 1_763_100_000.999_9)) == "2025-11-14T06:00:01.000Z")
+        let nextSecond = Date(timeIntervalSince1970: 1_763_100_000.999_9)
+        #expect(ExportV2.dateString(from: nextSecond) == "2025-11-14T06:00:01.000Z")
         let parsed = try #require(ExportV2.date(from: "2025-11-14T06:00:00.123Z"))
         #expect(ExportV2.dateString(from: parsed) == "2025-11-14T06:00:00.123Z")
         #expect(ExportV2.date(from: "2025-11-14") == nil)
@@ -192,7 +193,7 @@ struct ExportImportTests {
                     morningEnabled: true, morningHour: 8, morningMinute: 5,
                     eveningEnabled: false, eveningHour: 19, eveningMinute: 0
                 )
-            ),
+            )
         ]
         let data = try JSONEncoder().encode(legacy)
         #expect(try ProfileManager.exportProfileCount(in: data) == 1)
