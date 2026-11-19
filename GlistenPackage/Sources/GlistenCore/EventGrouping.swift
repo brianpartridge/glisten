@@ -12,10 +12,16 @@ public enum EventGrouping {
     }
 
     /// Groups events by month/year, returning tuples of (label, events) sorted newest-month first.
-    /// Uses explicit en_US locale for deterministic output in tests.
-    public static func groupedByMonth(_ events: [BrushingEvent]) -> [(String, [BrushingEvent])] {
+    /// Uses explicit en_US locale for deterministic output in tests. Months follow the time zone
+    /// of `calendar`.
+    public static func groupedByMonth(
+        _ events: [BrushingEvent],
+        calendar: Calendar = .current
+    ) -> [(String, [BrushingEvent])] {
         let sorted = sortedDescending(events)
         let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "MMMM yyyy"
         formatter.locale = Locale(identifier: "en_US")
 

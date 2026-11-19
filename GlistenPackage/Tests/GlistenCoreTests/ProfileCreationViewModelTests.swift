@@ -9,16 +9,6 @@ import Dependencies
 import DependenciesTestSupport
 @testable import GlistenCore
 
-extension Calendar {
-    /// A Gregorian calendar in a fixed time zone, so a test does not depend on the Mac's settings.
-    /// `ProfileCreationViewModel` reads `@Dependency(\.calendar)`, which has no default test value.
-    static func fixed(_ timeZoneIdentifier: String = "UTC") -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier)!
-        return calendar
-    }
-}
-
 @Suite(.dependencies {
     $0.calendar = .fixed()
     try $0.bootstrapDatabase()

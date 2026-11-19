@@ -10,10 +10,9 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
     try $0.bootstrapDatabase()
-    // These tests seed events from the wall clock, so the view model reads the same clock.
-    $0.date = DateGenerator { Date() }
-    $0.calendar = .current
 })
 @MainActor
 struct ProfileListViewModelTests {
