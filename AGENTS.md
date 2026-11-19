@@ -25,18 +25,31 @@ The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swif
 DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer swift test --package-path GlistenPackage
 ```
 
-### Xcode builds (simulator required — views and UIKit integration)
+### Xcode builds (views and UIKit integration)
 
-```bash
-xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
-```
+Use one rule for the `-destination` of each simulator command. Do not use a device name or an exact OS version. A Mac can have more than one simulator runtime, and then a name is ambiguous and an exact OS version fails.
+
+- Build with no run: use the generic destination. It needs no booted or named simulator.
+
+  ```bash
+  xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
+    -destination 'generic/platform=iOS Simulator' -quiet
+  ```
+
+- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID.
+
+  ```bash
+  xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
+    -destination 'platform=iOS Simulator,id=<UDID>' -quiet
+  ```
 
 `Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
 
 The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
 
-App target facts: bundle ID `net.brianpartridge.Glisten`, iOS deployment target 26.0, iPhone only. The package declares iOS 17 / macOS 14 so it can run tests on the Mac.
+Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
+
+App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only.
 
 Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
@@ -107,6 +120,7 @@ Service boundaries:
 
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
+- `KeyValueStore.swift` — `KeyValueStore` protocol + `RealKeyValueStore` (over `UserDefaults`) + `FakeKeyValueStore` (in memory), registered as `@Dependency(\.keyValueStore)`
 
 Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `swift-dependencies`.
 
@@ -132,11 +146,12 @@ Rules:
 
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
-- The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
+- The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
 - Export and import (`exportData`, `importProfiles`) use the `Legacy*` JSON shape. They carry profiles and events only — not the token ledger or `isStreakKeeper`. Import replaces all profiles.
 
-Still in `UserDefaults.standard`: `hasCompletedOnboarding` (`@AppStorage`) and `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`).
+Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The store holds `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`). The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
 
 ### Navigation
 
@@ -152,7 +167,13 @@ Deep links: the `glisten` URL scheme and reminder notifications (`userInfo["url"
 
 State: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
 
-On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The view model pauses itself when the app resigns active.
+`BrushingActivityViewModel` drives the countdown (1 s ticks) and the brush (0.1 s ticks) with a `Task` that iterates `clock.timer(interval:)` from `@Dependency(\.continuousClock)`. `viewDisappeared()` and completion cancel the task. The task holds the view model weakly, so it does not keep the view model alive.
+
+`BrushingTimeline` (pure value, in `ViewState.timeline`) holds all elapsed-time math: `start(at:)`, `pause(at:)`, `resume(at:)`, `elapsed(at:)`, `progress(at:)`. It never reads a clock. On each tick the view model reads `@Dependency(\.date.now)`, asks the timeline for the elapsed time, and publishes `.brushing(elapsed:)`. A view can call `state.timeline.progress(at:)` with a frame date for smooth progress. `ViewState.seed` is a random `UInt64` from `@Dependency(\.withRandomNumberGenerator)`. It is set one time when the countdown starts, for repeatable reveal layouts.
+
+The view model runs `handleBrushingStateChange` itself on each state change. A second call for `.completed` does nothing, so the view can still forward `onChange` without a duplicate save. Pause only has an effect during `.brushing`.
+
+On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
 
 Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
 
@@ -203,7 +224,12 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - **Swift Testing** framework (`@Test`, `#expect`), not XCTest
 - `ProfileManager` and all ViewModels are `@MainActor` — test structs must be `@MainActor` too
 - Test suites that touch `ProfileManager` use `@Suite(.dependencies { try $0.bootstrapDatabase() })`, which gives each test a fresh in-memory database with all migrations applied
+- Tests never touch real persistent state. Each test gets a fresh in-memory database and a fresh `FakeKeyValueStore`. To seed defaults, set `$0.keyValueStore` before `bootstrapDatabase()` in the `.dependencies` trait, because the legacy migration reads the store
 - Calculation enums accept `referenceDate` / `now` and `calendar` parameters for deterministic tests. Pass them through; do not call `Date()` inside new logic
+- ViewModels read time from `@ObservationIgnored @Dependency(\.date.now)`, `@Dependency(\.calendar)`, and `@Dependency(\.continuousClock)`. Do not use `Date()`, `Calendar.current`, or `Timer` in a ViewModel. Keep elapsed-time math in a pure value that takes dates as parameters, such as `BrushingTimeline`
+- Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `BrushingActivityViewModelTimerTests.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
+- A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
+- `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
