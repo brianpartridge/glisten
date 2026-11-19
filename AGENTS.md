@@ -2,6 +2,13 @@
 
 SwiftUI iOS app that gamifies tooth brushing for kids by revealing a photo as they brush.
 
+`CLAUDE.md` is a symlink to this file. Edit `AGENTS.md` only.
+
+Related docs:
+
+- `Rewards.md` — product rules for tokens, the Rewards Shop, and the Streak Keeper
+- `SwiftUI MVVM Architecture.md` — the MVVM pattern this app follows (ViewState, action naming, child ViewModels, testing)
+
 ## Build & Test
 
 ### Package tests (headless, no simulator needed — run this first)
@@ -10,32 +17,43 @@ SwiftUI iOS app that gamifies tooth brushing for kids by revealing a photo as th
 swift test --package-path GlistenPackage
 ```
 
-All models, ViewModels, calculations, and business logic live in `GlistenPackage` and run on macOS without a simulator.
+All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator.
 
-### Xcode tests (simulator required — views and UIKit integration)
+The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, the active developer directory is the Command Line Tools. Point at Xcode for that command:
 
 ```bash
-xcodebuild test -workspace Glisten.xcworkspace -scheme Glisten \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -only-testing:GlistenTests -quiet
+DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer swift test --package-path GlistenPackage
 ```
 
-The `GlistenTests` target is currently empty — all tests have moved to the package. The Xcode scheme still exists for future view-layer or UIKit integration tests.
+### Xcode builds (simulator required — views and UIKit integration)
+
+```bash
+xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
+```
+
+`Glisten.xcworkspace` is **not tracked in git** (`.gitignore` excludes `*.xcworkspace`). A new clone or a git worktree does not have it, and `Glisten.xcodeproj` alone cannot resolve `GlistenCore` because the project has no local package reference. To build in a worktree, copy the workspace from the main checkout or create `Glisten.xcworkspace/contents.xcworkspacedata` with two `FileRef`s: `group:Glisten.xcodeproj` and `group:GlistenPackage`.
+
+The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
+
+App target facts: bundle ID `net.brianpartridge.Glisten`, iOS deployment target 26.0, iPhone only. The package declares iOS 17 / macOS 14 so it can run tests on the Mac.
 
 Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
 ## Project Layout
 
 ```
-Glisten.xcworkspace          ← Open this, not the .xcodeproj
+Glisten.xcworkspace          ← Open this, not the .xcodeproj (untracked, see above)
 GlistenPackage/              ← Local SPM package; all logic and tests
-  Sources/GlistenCore/       ← Models, ViewModels, calculations, services
+  Sources/GlistenCore/       ← Models, schema, ViewModels, calculations, services
   Tests/GlistenCoreTests/    ← All unit tests (headless)
 Glisten/                     ← Xcode app target (views + UIKit glue only)
-  *View.swift                ← SwiftUI views
-  GlistenApp.swift           ← App entry point, wires real services into VMs
-  PhotoService.swift         ← RealPhotoService (UIKit/Photos)
-  SoundManager.swift         ← Conforms to SoundManagerProtocol from package
+  GlistenApp.swift           ← App entry point, AppDelegate, wires real services into VMs
+  *View.swift                ← SwiftUI views (one per screen, plus shared components)
+  PhotoService.swift         ← RealPhotoService (Photos framework)
+  SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
+  Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
+  GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
 ```
 
@@ -43,35 +61,105 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 
 ### GlistenCore (package) contains
 
-- `Models.swift` — `Profile`, `BrushingEvent`, `ImageRevealStyle`, `BrushingReminder`
+Data:
+
+- `Models.swift` — `@Table` structs `Profile`, `BrushingEvent`, `TokenLedgerEntry`; `@Selection` struct `BrushingReminder`; enums `ImageRevealStyle`, `TokenLedgerReason`, `RewardError`
+- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
-- `ProfileManager.swift` — `@MainActor @Observable`, UserDefaults JSON persistence
-- `BrushingState.swift` — `BrushingState` enum (`.none` → `.countdown` → `.brushing` → `.completed`)
-- `*ViewModel.swift` — `@MainActor @Observable` ViewModels (one per screen)
-  - `ProfileListViewModel.swift` — Root list, profile selection, child VM creation
-  - `ProfileDetailViewModel.swift` — Profile hub, recent events, edit/history navigation
-  - `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss
-  - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading
-  - `BrushingHistoryViewModel.swift` — Grouped brushing history display
-  - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
+
+Navigation:
+
+- `NavigationStore.swift` — `selectedProfileId` and the onboarding hand-off flag
+- `DeepLink.swift` — parses `glisten:/profile/<uuid-or-name>`
+- `AppRouter.swift` — turns URLs and notification `userInfo` into `NavigationStore` changes; holds a pending link until connected
+
+ViewModels (`@MainActor @Observable`, one per screen):
+
+- `ProfileListViewModel.swift` — Root list, profile selection, child VM creation
+- `ProfileDetailViewModel.swift` — Profile hub: today prompt, streak, token balance, Streak Keeper prompt, recent events, milestone celebration
+- `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss, reminder scheduling
+- `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
+- `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
+- `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
+- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (DEBUG builds only)
+
+Pure logic (enum namespaces, injectable dates and calendars):
+
+- `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
+- `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
+- `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
+- `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
+- `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
-- `*Calculations.swift`, `EventGrouping.swift`, `BirthdayCheck.swift` — Pure testable logic in enum namespaces
-- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService` for tests
-- `BrushingActivityViewModel.swift` also defines `SoundManager` protocol + `FakeSoundManager`
+- `TokenCalculations.swift` — Ledger entries to credit after a brush
+- `NotificationCalculations.swift` — reminder suppression window, identifiers, message copy
+- `ParentalGateCalculations.swift` — division challenge for the parental gate
+- `EventGrouping.swift`, `BirthdayCheck.swift`
+
+Service boundaries:
+
+- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
+
+Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `swift-dependencies`.
 
 ## Architecture
 
 **MVVM** with `@Observable` ViewModels and nested `ViewState` structs.
 
-`ProfileManager` is the single source of truth (UserDefaults JSON). Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
+Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
-Navigation: `ProfileListView` → `ProfilePagerView` (horizontal page `TabView`, one `ProfileDetailView` per profile, swipe to switch kids) → `BrushingActivityView`. The pager owns the per-profile `ProfileDetailViewModel`s, draws the single ambient background (pages pass `showsBackground: false`), and syncs the visible page to `NavigationStore` via `ProfileListViewModel.pageSelected(id:)`.
+### Persistence
 
-Brushing state: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
+`ProfileManager` is the single source of truth. It stores data in SQLite through SQLiteData and reaches the database with `@Dependency(\.defaultDatabase)`.
 
-Tokens and rewards: `TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`) and redemption (`redeemStreakKeeper`, transactional). The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules.
+Tables (all `STRICT`, UUID text primary keys):
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns |
+| `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
+| `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
+
+Rules:
+
+- `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
+- Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
+- The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
+- Export and import (`exportData`, `importProfiles`) use the `Legacy*` JSON shape. They carry profiles and events only — not the token ledger or `isStreakKeeper`. Import replaces all profiles.
+
+Still in `UserDefaults.standard`: `hasCompletedOnboarding` (`@AppStorage`) and `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`).
+
+### Navigation
+
+`WelcomeView` (first launch) → `ProfileListView` → `ProfilePagerView` (horizontal page `TabView`, one `ProfileDetailView` per profile, swipe to switch kids) → `BrushingActivityView`. The pager owns the per-profile `ProfileDetailViewModel`s, draws the single ambient background and the shared toolbar (pages pass `isEmbeddedInPager: true` so they draw neither), and syncs the visible page to `NavigationStore` via `ProfileListViewModel.pageSelected(id:)`.
+
+With exactly one profile, `ProfileListViewModel` selects it automatically at launch.
+
+Sheets from the profile detail screen: parental gate → edit profile, and the Rewards Shop. `BrushingHistoryView` is pushed from "view all activity".
+
+Deep links: the `glisten` URL scheme and reminder notifications (`userInfo["url"]`) both go through `AppRouter` and open a profile's detail screen. A notification that arrives before the router exists is held by `AppDelegate` and replayed.
+
+### Brushing flow
+
+State: `.none` → `.countdown(remaining:)` → `.brushing(elapsed:)` → `.completed`
+
+On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The view model pauses itself when the app resigns active.
+
+Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
+
+### Tokens and rewards
+
+`TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`) and redemption (`redeemStreakKeeper`, transactional). The balance is `max(0, SUM(amount))`. The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules. Only the Streak Keeper is implemented; badges are a design only.
+
+Events added by hand in history do not earn tokens. Deleting an event does not remove its ledger entries.
+
+### Reminders
+
+Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder, unless `NotificationCalculations.shouldSuppress` says the child already brushed near that time today. It runs when the app becomes active, after a brush completes, and after a profile save.
 
 ### Dependency injection at UIKit boundaries
 
@@ -80,11 +168,18 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `SoundManager` — injected into `BrushingActivityViewModel`; `RealSoundManager` conforms in the Xcode target; `FakeSoundManager` is the default (used in tests/previews)
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
-- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, etc. are injected as optional closures; views provide them, tests omit them
+- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, `onRegisterMuteCallback`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+
+The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler` (and the other injected services) through explicitly.
 
 ### UIImage boundary
 
 `Profile.avatarImageData: Data?` stores avatar image bytes. `Profile+UIKit.swift` (Xcode target only) adds `var avatarImage: UIImage?`. ViewModels work with `Data`; views convert with `UIImage(data:)`.
+
+### Debug-only affordances
+
+- `#if DEBUG`: triple-tap the profile list to open export/import; long-press an event row to delete it
+- `#if targetEnvironment(simulator)`: 5-second brushing, duplicate a profile from the list, triple-tap profile detail to fire a test notification
 
 ## Naming conventions
 
@@ -100,10 +195,10 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 
 - **Swift Testing** framework (`@Test`, `#expect`), not XCTest
 - `ProfileManager` and all ViewModels are `@MainActor` — test structs must be `@MainActor` too
-- ProfileManager and ViewModel tests use `UserDefaults(suiteName:)` for isolation
-- `BirthdayCheck` and `EventGrouping` accept injectable parameters for deterministic tests
-- `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`)
-- Profile decoding is backward-compatible — `birthday` uses `decodeIfPresent` with fallback
+- Test suites that touch `ProfileManager` use `@Suite(.dependencies { try $0.bootstrapDatabase() })`, which gives each test a fresh in-memory database with all migrations applied
+- Calculation enums accept `referenceDate` / `now` and `calendar` parameters for deterministic tests. Pass them through; do not call `Date()` inside new logic
+- `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
+- `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
 
 ## Adding a Reveal Style
@@ -113,9 +208,19 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 3. Add branch in `Glisten/BrushingActivityView.revealedImage(_:in:)`
 4. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`
 
+## Adding a Reward Item
+
+1. Add a case to `RewardItem` with title, description, icon, and cost
+2. Add its availability and purchase branches in `RewardsShopViewModel`
+3. Put the spend in one `database.write` transaction in `ProfileManager`, and re-check eligibility and balance inside it (see `redeemStreakKeeper`)
+4. Add a `TokenLedgerReason` case for the debit
+5. Update `Rewards.md`
+
 ## Pitfalls
 
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
 - Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
+- `ProfileManager` writes report errors with `withErrorReporting` and reads return an empty result on failure. A failed query looks like "no data", so check the query first when a screen is unexpectedly empty
+- `bootstrapGlisten()` uses `try!`. A migration that fails on a device crashes the app at launch
