@@ -17,6 +17,7 @@ build/
 # Don't ignore Xcode projects required by CocoaPods
 *.xcworkspace
 !default.xcworkspace
+!Glisten.xcworkspace
 xcuserdata
 *.moved-aside
 DerivedData
