@@ -87,13 +87,14 @@ extension DependencyValues {
                 try Profile.insert { profile }.execute(db)
 
                 for event in legacy.brushingEvents {
-                    let brushingEvent = BrushingEvent(
-                        id: event.id,
-                        profileID: legacy.id,
-                        timestamp: event.timestamp,
-                        photoLocalIdentifier: event.photoLocalIdentifier
-                    )
-                    try BrushingEvent.insert { brushingEvent }.execute(db)
+                    // Name only the columns that exist at this migration. A full-row insert
+                    // also names columns that later migrations add, and then fails.
+                    try BrushingEvent.insert {
+                        ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier)
+                    } values: {
+                        (event.id, legacy.id, event.timestamp, event.photoLocalIdentifier)
+                    }
+                    .execute(db)
                 }
             }
         }
