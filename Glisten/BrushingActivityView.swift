@@ -11,60 +11,28 @@ import GlistenCore
 
 struct BrushingActivityView: View {
     @State var viewModel: BrushingActivityViewModel
+    /// The photo, decoded one time when the view model loads it.
+    @State private var backgroundImage: UIImage?
+    /// Constant for one brush. A later phase of issue #22 moves the seed to the view model.
+    @State private var revealSeed = UInt64.random(in: .min ... .max)
 
     private var tintColor: Color {
         (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
     }
 
-    @ViewBuilder
     private func revealedImage(_ image: UIImage, in size: CGSize) -> some View {
-        let baseImage = Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(width: size.width, height: size.height)
-            .clipped()
-
-        switch viewModel.state.imageRevealStyle {
-        case .fade:
-            let result = RevealEffectCalculations.fade(progress: viewModel.brushingProgress)
-            baseImage.opacity(result.opacity)
-
-        case .blur:
-            let result = RevealEffectCalculations.blur(progress: viewModel.brushingProgress)
-            baseImage.blur(radius: result.blurRadius)
-
-        case .pixelate:
-            let result = RevealEffectCalculations.pixelate(progress: viewModel.brushingProgress)
-            baseImage.scaleEffect(result.scale, anchor: .center).blur(radius: result.blurRadius)
-
-        case .zoom:
-            let result = RevealEffectCalculations.zoom(progress: viewModel.brushingProgress)
-            baseImage.scaleEffect(result.scale)
-
-        case .slideUp:
-            let result = RevealEffectCalculations.slideUp(progress: viewModel.brushingProgress, height: size.height)
-            baseImage.offset(y: result.offsetY)
-
-        case .slideDown:
-            let result = RevealEffectCalculations.slideDown(progress: viewModel.brushingProgress, height: size.height)
-            baseImage.offset(y: result.offsetY)
-
-        case .bubbles:
-            ZStack {
-                let blurRadius = (1.0 - viewModel.brushingProgress) * 50.0
-                baseImage.blur(radius: blurRadius)
-                BubbleOverlayView(progress: viewModel.brushingProgress, size: size)
-            }
-
-        case .flip:
-            FlipGridOverlayView(
-                image: image,
-                progress: viewModel.brushingProgress,
+        RevealView(
+            style: viewModel.state.imageRevealStyle,
+            configuration: RevealConfiguration(
+                image: Image(uiImage: image),
                 size: size,
-                totalTiles: Int(viewModel.brushingDuration),
-                onAllTilesRevealed: { viewModel.imageRevealed() }
+                progress: viewModel.brushingProgress,
+                duration: viewModel.brushingDuration,
+                seed: revealSeed
             )
-        }
+        )
+        // TEMPORARY: Flip reports the end of its last tile animation. Phase 4 of issue #22 removes this.
+        .environment(\.flipRevealCompleted, FlipRevealCompletedAction { viewModel.imageRevealed() })
     }
 
     @ViewBuilder
@@ -83,7 +51,7 @@ struct BrushingActivityView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea()
 
-            if let backgroundImageData = viewModel.backgroundImageData, let backgroundImage = UIImage(data: backgroundImageData) {
+            if let backgroundImage {
                 switch viewModel.state.imagePresentation {
                 case .zoomedFullImage:
                     ZoomableImageView(
@@ -165,6 +133,9 @@ struct BrushingActivityView: View {
         }
         .onDisappear {
             viewModel.viewDisappeared()
+        }
+        .onChange(of: viewModel.backgroundImageData, initial: true) { _, data in
+            backgroundImage = data.flatMap(UIImage.init(data:))
         }
         .onChange(of: viewModel.state.brushingState) { oldValue, newValue in
             viewModel.handleBrushingStateChange(oldValue: oldValue, newValue: newValue)
@@ -357,277 +328,6 @@ struct ConfettiPiece: Identifiable {
     let size: CGFloat
     var rotation: Double
     var opacity: Double
-}
-
-// MARK: - Bubble Overlay View
-
-struct BubbleOverlayView: View {
-    let progress: Double
-    let size: CGSize
-
-    @State private var bubbles: [BubbleItem] = []
-
-    var body: some View {
-        ZStack {
-            ForEach(bubbles) { bubble in
-                Text("🫧")
-                    .font(.system(size: bubble.size))
-                    .position(x: bubble.x, y: bubble.y)
-                    .scaleEffect(bubble.scale)
-                    .opacity(bubble.opacity)
-            }
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            generateBubbles()
-        }
-        .onChange(of: progress) { oldValue, newValue in
-            updateBubbles(for: newValue)
-        }
-    }
-
-    private func generateBubbles() {
-        var newBubbles: [BubbleItem] = []
-        let bubbleSize: CGFloat = 60
-
-        let columns = Int(ceil(size.width / bubbleSize)) + 1
-        let rows = Int(ceil(size.height / bubbleSize)) + 1
-
-        var id = 0
-        for row in 0..<rows {
-            for col in 0..<columns {
-                let baseX = CGFloat(col) * bubbleSize + bubbleSize / 2
-                let baseY = CGFloat(row) * bubbleSize + bubbleSize / 2
-                let randomOffsetX = CGFloat.random(in: -15...15)
-                let randomOffsetY = CGFloat.random(in: -15...15)
-
-                let bubble = BubbleItem(
-                    id: id,
-                    x: baseX + randomOffsetX,
-                    y: baseY + randomOffsetY,
-                    size: CGFloat.random(in: 50...70),
-                    popThreshold: Double.random(in: 0...1),
-                    scale: 1.0,
-                    opacity: 1.0
-                )
-                newBubbles.append(bubble)
-                id += 1
-            }
-        }
-
-        bubbles = newBubbles
-    }
-
-    private func updateBubbles(for progress: Double) {
-        for index in bubbles.indices {
-            if progress >= 1.0 {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    bubbles[index].scale = 0.0
-                    bubbles[index].opacity = 0.0
-                }
-            }
-            else if progress >= bubbles[index].popThreshold {
-                let popWindow = 0.05
-                let popProgress = min(1.0, (progress - bubbles[index].popThreshold) / popWindow)
-
-                withAnimation(.easeOut(duration: 0.3)) {
-                    bubbles[index].scale = 1.0 - popProgress
-                    bubbles[index].opacity = 1.0 - popProgress
-                }
-            }
-        }
-    }
-}
-
-struct BubbleItem: Identifiable {
-    let id: Int
-    var x: CGFloat
-    var y: CGFloat
-    let size: CGFloat
-    let popThreshold: Double
-    var scale: CGFloat
-    var opacity: Double
-}
-
-// MARK: - Flip Grid Overlay View
-
-struct FlipGridOverlayView: View {
-    let image: UIImage
-    let progress: Double
-    let size: CGSize
-    let totalTiles: Int
-    let onAllTilesRevealed: () -> Void
-
-    private var gridDimensions: (columns: Int, rows: Int) {
-        let aspectRatio = size.width / size.height
-        return GridCalculations.gridDimensions(totalTiles: totalTiles, aspectRatio: aspectRatio)
-    }
-
-    @State private var tiles: [FlipTile] = []
-    @State private var revealOrder: [Int] = []
-    @State private var lastRevealedCount: Int = 0
-    @State private var completedFlipCount: Int = 0
-
-    var body: some View {
-        let columns = gridDimensions.columns
-        let rows = gridDimensions.rows
-        let tileWidth = size.width / CGFloat(columns)
-        let tileHeight = size.height / CGFloat(rows)
-
-        ZStack {
-            ForEach(tiles) { tile in
-                FlipTileView(
-                    tile: tile,
-                    tileWidth: tileWidth,
-                    tileHeight: tileHeight,
-                    fullImage: image,
-                    fullSize: size,
-                    onFlipComplete: tileFlipCompleted
-                )
-                .position(
-                    x: CGFloat(tile.column) * tileWidth + tileWidth / 2,
-                    y: CGFloat(tile.row) * tileHeight + tileHeight / 2
-                )
-            }
-        }
-        .onAppear {
-            generateTiles()
-        }
-        .onChange(of: progress) { oldValue, newValue in
-            updateRevealedTiles(for: newValue)
-        }
-    }
-
-    private func tileFlipCompleted() {
-        completedFlipCount += 1
-        if completedFlipCount == tiles.count {
-            onAllTilesRevealed()
-        }
-    }
-
-    private func generateTiles() {
-        let columns = gridDimensions.columns
-        let rows = gridDimensions.rows
-
-        var newTiles: [FlipTile] = []
-        var id = 0
-
-        for row in 0..<rows {
-            for col in 0..<columns {
-                let tile = FlipTile(
-                    id: id,
-                    row: row,
-                    column: col,
-                    isRevealed: false
-                )
-                newTiles.append(tile)
-                id += 1
-            }
-        }
-
-        tiles = newTiles
-        revealOrder = Array(0..<tiles.count).shuffled()
-        lastRevealedCount = 0
-        completedFlipCount = 0
-    }
-
-    private func updateRevealedTiles(for progress: Double) {
-        let totalTiles = tiles.count
-        let targetRevealedCount = Int(Double(totalTiles) * progress)
-
-        if progress >= 1.0 {
-            for i in lastRevealedCount..<totalTiles {
-                let tileIndex = revealOrder[i]
-                if !tiles[tileIndex].isRevealed {
-                    tiles[tileIndex].isRevealed = true
-                }
-            }
-            lastRevealedCount = totalTiles
-            return
-        }
-
-        while lastRevealedCount < targetRevealedCount && lastRevealedCount < totalTiles {
-            let tileIndex = revealOrder[lastRevealedCount]
-            tiles[tileIndex].isRevealed = true
-            lastRevealedCount += 1
-        }
-    }
-}
-
-struct FlipTile: Identifiable {
-    let id: Int
-    let row: Int
-    let column: Int
-    var isRevealed: Bool
-}
-
-struct FlipTileView: View {
-    let tile: FlipTile
-    let tileWidth: CGFloat
-    let tileHeight: CGFloat
-    let fullImage: UIImage
-    let fullSize: CGSize
-    let onFlipComplete: () -> Void
-
-    @State private var rotation: Double = 0
-    @State private var showingImage: Bool = false
-
-    var body: some View {
-        ZStack {
-            Rectangle()
-                .fill(Color.black)
-                .frame(width: tileWidth, height: tileHeight)
-
-            ZStack {
-                Rectangle()
-                    .fill(Color.black)
-                    .frame(width: tileWidth, height: tileHeight)
-                    .opacity(showingImage ? 0 : 1)
-
-                if showingImage {
-                    imageTile
-                        .frame(width: tileWidth, height: tileHeight)
-                        .clipped()
-                        .scaleEffect(x: -1, y: 1)
-                }
-            }
-            .rotation3DEffect(
-                .degrees(rotation),
-                axis: (x: 0, y: 1, z: 0),
-                perspective: 0.5
-            )
-        }
-        .onChange(of: tile.isRevealed) { oldValue, newValue in
-            if newValue && !oldValue {
-                flipTile()
-            }
-        }
-    }
-
-    private var imageTile: some View {
-        let xOffset = -CGFloat(tile.column) * tileWidth
-        let yOffset = -CGFloat(tile.row) * tileHeight
-
-        return Image(uiImage: fullImage)
-            .resizable()
-            .scaledToFill()
-            .frame(width: fullSize.width, height: fullSize.height)
-            .offset(x: xOffset + (fullSize.width - tileWidth) / 2,
-                    y: yOffset + (fullSize.height - tileHeight) / 2)
-    }
-
-    private func flipTile() {
-        withAnimation(.easeInOut(duration: 0.4)) {
-            rotation = 90
-        } completion: {
-            showingImage = true
-            withAnimation(.easeInOut(duration: 0.4)) {
-                rotation = 180
-            } completion: {
-                onFlipComplete()
-            }
-        }
-    }
 }
 
 #Preview {

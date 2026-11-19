@@ -55,6 +55,11 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
+  Reveals/                   ← One file per reveal effect, plus the shared pieces:
+    RevealEffect.swift       ← RevealEffect protocol, RevealConfiguration, RevealCadence,
+                               the ImageRevealStyle.effect registry, and RevealView
+    *RevealEffect.swift      ← One effect type per style
+    RevealPreviewHarness.swift ← DEBUG previews: scrub, play, reseed, and compare styles
 ```
 
 The Xcode project uses file-system-synchronized groups — adding `.swift` files to `Glisten/` auto-includes them in the app target.
@@ -205,10 +210,16 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 
 ## Adding a Reveal Style
 
-1. Add case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenCore/Models.swift`
-2. Add calculation to `GlistenPackage/Sources/GlistenCore/RevealEffectCalculations.swift`
-3. Add branch in `Glisten/BrushingActivityView.revealedImage(_:in:)`
-4. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`
+A reveal is a pure function of the image, size, progress, duration, and seed in `RevealConfiguration`. It owns no clock, no timer, and no `withAnimation`. At progress 0 the image is hidden. At progress 1 it is fully visible. See issue #22 for the full design.
+
+1. Add a case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenCore/Models.swift`. Do not rename existing raw values.
+2. Put the math in a calculation enum in `GlistenCore`, for example `RevealEffectCalculations`. Pass the seed in for any randomness.
+3. Add `Glisten/Reveals/<Name>RevealEffect.swift` with a type that conforms to `RevealEffect`. Set `cadence` to `.everyFrame` only when the style needs smooth motion. The brush screen does not read `cadence` until phase 2 of issue #22.
+4. Add one line to the `ImageRevealStyle.effect` registry in `Glisten/Reveals/RevealEffect.swift`. This is the only `switch` on the style.
+5. Add a `#Preview` that uses `RevealPreviewHarness(style:)` in `RevealPreviewHarness.swift`. Move the slider forward and backward to check it.
+6. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
+
+The Bubbles and Flip effects are temporary adapters around the old stateful views. They only move forward, and Flip reports its end through the `flipRevealCompleted` environment value. Do not copy them for a new style.
 
 ## Adding a Reward Item
 
