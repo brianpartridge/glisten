@@ -93,7 +93,8 @@ public final class ProfileListViewModel {
             },
             onUpdateTipParameters: onUpdateTipParameters,
             onRegisterMuteCallback: onRegisterMuteCallback,
-            albumTitleProvider: albumTitleProvider
+            albumTitleProvider: albumTitleProvider,
+            notificationScheduler: notificationScheduler
         )
     }
 

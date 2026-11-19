@@ -13,12 +13,31 @@ public protocol NotificationScheduler: AnyObject {
     func requestPermissionIfNeeded() async -> Bool
 }
 
+/// Test and preview scheduler. It schedules nothing and records each call.
 @MainActor
 public final class FakeNotificationScheduler: NotificationScheduler {
-    public init() {}
-    public func rescheduleAll(profiles: [Profile], events: [BrushingEvent]) {}
-    public func removeNotifications(for profileId: UUID) {}
-    public func requestPermissionIfNeeded() async -> Bool { false }
+    /// The value that `requestPermissionIfNeeded()` returns.
+    public var permissionGranted: Bool
+    public private(set) var rescheduleAllCallCount = 0
+    public private(set) var removedProfileIds: [UUID] = []
+    public private(set) var permissionRequestCount = 0
+
+    public init(permissionGranted: Bool = false) {
+        self.permissionGranted = permissionGranted
+    }
+
+    public func rescheduleAll(profiles: [Profile], events: [BrushingEvent]) {
+        rescheduleAllCallCount += 1
+    }
+
+    public func removeNotifications(for profileId: UUID) {
+        removedProfileIds.append(profileId)
+    }
+
+    public func requestPermissionIfNeeded() async -> Bool {
+        permissionRequestCount += 1
+        return permissionGranted
+    }
 }
 
 @MainActor
@@ -45,11 +64,14 @@ public final class RealNotificationScheduler {
 
     // MARK: - Scheduling
 
+    /// Replaces all pending reminders with one repeating request per enabled reminder.
+    ///
+    /// `events` is not used. A reminder is always scheduled, because a repeating trigger
+    /// that is not added does not come back until the next call.
     public func rescheduleAll(profiles: [Profile], events: [BrushingEvent]) {
         center.removeAllPendingNotificationRequests()
         for profile in profiles {
-            let profileEvents = events.filter { $0.profileID == profile.id }
-            scheduleReminders(for: profile, events: profileEvents)
+            scheduleReminders(for: profile)
         }
     }
 
@@ -63,7 +85,7 @@ public final class RealNotificationScheduler {
 
     // MARK: - Private
 
-    private func scheduleReminders(for profile: Profile, events: [BrushingEvent]) {
+    private func scheduleReminders(for profile: Profile) {
         let reminder = profile.brushingReminder
         if reminder.morningEnabled {
             scheduleRepeating(
@@ -71,8 +93,7 @@ public final class RealNotificationScheduler {
                 profileName: profile.name,
                 period: "morning",
                 hour: reminder.morningHour,
-                minute: reminder.morningMinute,
-                events: events
+                minute: reminder.morningMinute
             )
         }
         if reminder.eveningEnabled {
@@ -81,8 +102,7 @@ public final class RealNotificationScheduler {
                 profileName: profile.name,
                 period: "evening",
                 hour: reminder.eveningHour,
-                minute: reminder.eveningMinute,
-                events: events
+                minute: reminder.eveningMinute
             )
         }
     }
@@ -92,13 +112,8 @@ public final class RealNotificationScheduler {
         profileName: String,
         period: String,
         hour: Int,
-        minute: Int,
-        events: [BrushingEvent]
+        minute: Int
     ) {
-        if NotificationCalculations.shouldSuppress(scheduledHour: hour, scheduledMinute: minute, events: events) {
-            return
-        }
-
         let content = UNMutableNotificationContent()
         let message = NotificationCalculations.randomMessage(for: period, profileName: profileName)
         content.title = message.title

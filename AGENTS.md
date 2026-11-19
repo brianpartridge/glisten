@@ -32,7 +32,7 @@ xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet
 ```
 
-`Glisten.xcworkspace` is **not tracked in git** (`.gitignore` excludes `*.xcworkspace`). A new clone or a git worktree does not have it, and `Glisten.xcodeproj` alone cannot resolve `GlistenCore` because the project has no local package reference. To build in a worktree, copy the workspace from the main checkout or create `Glisten.xcworkspace/contents.xcworkspacedata` with two `FileRef`s: `group:Glisten.xcodeproj` and `group:GlistenPackage`.
+`Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
 
 The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
 
@@ -43,7 +43,7 @@ Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushin
 ## Project Layout
 
 ```
-Glisten.xcworkspace          ← Open this, not the .xcodeproj (untracked, see above)
+Glisten.xcworkspace          ← Open this, not the .xcodeproj
 GlistenPackage/              ← Local SPM package; all logic and tests
   Sources/GlistenCore/       ← Models, schema, ViewModels, calculations, services
   Tests/GlistenCoreTests/    ← All unit tests (headless)
@@ -94,7 +94,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
 - `TokenCalculations.swift` — Ledger entries to credit after a brush
-- `NotificationCalculations.swift` — reminder suppression window, identifiers, message copy
+- `NotificationCalculations.swift` — reminder identifiers, time-of-day helpers, message copy
 - `ParentalGateCalculations.swift` — division challenge for the parental gate
 - `EventGrouping.swift`, `BirthdayCheck.swift`
 
@@ -159,7 +159,9 @@ Events added by hand in history do not earn tokens. Deleting an event does not r
 
 ### Reminders
 
-Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder, unless `NotificationCalculations.shouldSuppress` says the child already brushed near that time today. It runs when the app becomes active, after a brush completes, and after a profile save.
+Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active, after a brush completes, and after a profile save. A reminder is never skipped because of a recent brush.
+
+`FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`), so tests can check that a view model uses the injected scheduler.
 
 ### Dependency injection at UIKit boundaries
 

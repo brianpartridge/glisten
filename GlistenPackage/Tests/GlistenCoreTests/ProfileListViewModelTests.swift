@@ -107,4 +107,51 @@ struct ProfileListViewModelTests {
 
         #expect(vm.navigationStore.selectedProfileId == a.id)
     }
+
+    // MARK: - Notification scheduler pass-through
+
+    private func makeVM(manager: ProfileManager, scheduler: FakeNotificationScheduler) -> ProfileListViewModel {
+        ProfileListViewModel(
+            profileManager: manager,
+            navigationStore: NavigationStore(),
+            makePhotoService: { FakePhotoService() },
+            notificationScheduler: scheduler
+        )
+    }
+
+    @Test func detailEditSheetRemovesNotificationsWithInjectedScheduler() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let scheduler = FakeNotificationScheduler()
+        let vm = makeVM(manager: manager, scheduler: scheduler)
+
+        let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
+        detailVM.editButtonTapped()
+        detailVM.editProfileViewModel?.deleteConfirmed()
+
+        #expect(scheduler.removedProfileIds == [profile.id])
+    }
+
+    @Test func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let scheduler = FakeNotificationScheduler(permissionGranted: true)
+        let vm = makeVM(manager: manager, scheduler: scheduler)
+
+        let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
+        detailVM.editButtonTapped()
+        let editVM = try? #require(detailVM.editProfileViewModel)
+        editVM?.state.brushingReminder.morningEnabled = true
+        editVM?.saveButtonTapped()
+
+        // The save starts an unstructured task on the main actor. Let it run.
+        for _ in 0..<1_000 where scheduler.rescheduleAllCallCount == 0 {
+            await Task.yield()
+        }
+
+        #expect(scheduler.permissionRequestCount == 1)
+        #expect(scheduler.rescheduleAllCallCount == 1)
+    }
 }
