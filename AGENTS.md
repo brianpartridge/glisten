@@ -96,9 +96,9 @@ Debug builds (`#if DEBUG`, simulator and device):
 - Triple-tap the profile list screen to open the export and import sheet. In the simulator, tap outside a row, because a triple-tap on a row duplicates the profile.
 - Long-press a brushing event row for 0.8 seconds to delete that event. This works on the profile detail screen and in the history.
 
-### Warning: the simulator erases the database on a schema change
+### Warning: when the simulator erases the database
 
-In the simulator, `bootstrapDatabase()` sets `eraseDatabaseOnSchemaChange = true` (`Schema.swift`). When the migrations change, the database is erased. A branch with a new or changed migration therefore removes all profiles and events in that simulator. The same happens when you switch back to a branch without that migration. Export the data first with the export sheet if you need it. A device build never erases the database.
+In the simulator, `bootstrapDatabase()` sets `eraseDatabaseOnSchemaChange = true` (`Schema.swift`). A migration that is only appended at the end keeps the simulator data. The database is erased when you run an older branch after a branch with a newer migration ran, or when an applied migration was edited, renamed, or removed.
 
 ## Project Layout
 
