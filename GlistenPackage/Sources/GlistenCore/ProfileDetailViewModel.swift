@@ -114,6 +114,10 @@ public final class ProfileDetailViewModel {
     private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
     private let notificationScheduler: any NotificationScheduler
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
+    /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
+    @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
     public init(
         profileManager: ProfileManager,
@@ -198,9 +202,20 @@ public final class ProfileDetailViewModel {
     }
 
     public func rewardPurchased() {
+        let opportunity = streakKeeperOpportunity
         refreshFromProfile()
         updateTipParameters()
-        checkStreakMilestone()
+        // When the purchase repaired the gap, the broken streak before it already celebrated
+        // each milestone up to its length.
+        var restoredStreakLength = 0
+        if let opportunity, StreakCalculations.isDayComplete(
+            opportunity.gapDay,
+            events: profileManager.events(for: profileId),
+            calendar: calendar
+        ) {
+            restoredStreakLength = opportunity.brokenStreakLength
+        }
+        checkStreakMilestone(restoredStreakLength: restoredStreakLength)
     }
 
     public func brushingCompleted() {
@@ -259,9 +274,14 @@ public final class ProfileDetailViewModel {
         state.avatarImageData = profile.avatarImageData
         let profileEvents = profileManager.events(for: profileId)
         state.brushingEventCount = profileEvents.count
-        state.isBirthday = BirthdayCheck.isBirthday(profile.birthday)
-        state.todayBrushCount = StreakCalculations.todayBrushCount(from: profileEvents)
-        let streak = StreakCalculations.currentStreak(from: profileEvents)
+        let now = self.now
+        state.isBirthday = BirthdayCheck.isBirthday(profile.birthday, referenceDate: now, calendar: calendar)
+        state.todayBrushCount = StreakCalculations.todayBrushCount(
+            from: profileEvents,
+            referenceDate: now,
+            calendar: calendar
+        )
+        let streak = StreakCalculations.currentStreak(from: profileEvents, referenceDate: now, calendar: calendar)
         state.currentStreak = streak
         state.tokenBalance = profileManager.tokenBalance(for: profileId)
         state.showsTokenBalance = profileEvents.count > 0
@@ -275,23 +295,26 @@ public final class ProfileDetailViewModel {
             todayBrushCount: state.todayBrushCount,
             currentStreak: streak
         )
-        state.streakKeeperPrompt = makeStreakKeeperPrompt(
+        let opportunity = StreakKeeperCalculations.opportunity(
             events: profileEvents,
-            tokenBalance: state.tokenBalance
+            referenceDate: now,
+            calendar: calendar
         )
-        if streak == 0 {
-            saveCelebratedMilestone(0, for: profileId)
-        }
+        streakKeeperOpportunity = opportunity
+        state.streakKeeperPrompt = makeStreakKeeperPrompt(
+            opportunity: opportunity,
+            tokenBalance: state.tokenBalance,
+            now: now
+        )
         updateRecentEvents()
     }
 
     private func makeStreakKeeperPrompt(
-        events: [BrushingEvent],
-        tokenBalance: Int
+        opportunity: StreakKeeperCalculations.Opportunity?,
+        tokenBalance: Int,
+        now: Date
     ) -> ViewState.StreakKeeperPromptModel? {
-        let now = Date()
-        let calendar = Calendar.current
-        guard let opportunity = StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar),
+        guard let opportunity,
               StreakKeeperCalculations.isRecent(opportunity, referenceDate: now, calendar: calendar)
         else { return nil }
 
@@ -323,9 +346,11 @@ public final class ProfileDetailViewModel {
     private func updateRecentEvents() {
         guard profileManager.getProfile(by: profileId) != nil else { return }
         let sorted = profileManager.events(for: profileId)
-        todayBrushingEvents = sorted.filter { Calendar.current.isDateInToday($0.timestamp) }
+        let now = self.now
+        let calendar = self.calendar
+        todayBrushingEvents = sorted.filter { calendar.isDate($0.timestamp, inSameDayAs: now) }
         previousBrushingEvents = Array(
-            sorted.filter { !Calendar.current.isDateInToday($0.timestamp) }
+            sorted.filter { !calendar.isDate($0.timestamp, inSameDayAs: now) }
                 .prefix(Constants.recentBrushingEventsLimit)
         )
     }
@@ -336,12 +361,26 @@ public final class ProfileDetailViewModel {
         onUpdateTipParameters?(profileManager.events(for: profileId).count, hasReminders)
     }
 
-    private func checkStreakMilestone() {
+    private func checkStreakMilestone(restoredStreakLength: Int = 0) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
-        let streak = StreakCalculations.currentStreak(from: profileManager.events(for: profileId))
-        let lastCelebrated = lastCelebratedMilestone(for: profileId)
-        if let milestone = StreakMilestoneCalculations.milestoneToShow(currentStreak: streak, lastCelebratedMilestone: lastCelebrated) {
-            saveCelebratedMilestone(milestone.days, for: profileId)
+        let events = profileManager.events(for: profileId)
+        let now = self.now
+        let record = profileManager.milestoneRecord(for: profileId)
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: StreakCalculations.currentStreak(from: events, referenceDate: now, calendar: calendar),
+            currentStreakStart: StreakMilestoneCalculations.streakStart(
+                events: events,
+                referenceDate: now,
+                calendar: calendar
+            ),
+            record: record,
+            restoredStreakLength: restoredStreakLength,
+            calendar: calendar
+        )
+        if evaluation.record != record {
+            profileManager.setMilestoneRecord(evaluation.record, for: profileId)
+        }
+        if let milestone = evaluation.milestone {
             state.streakMilestoneMessage = milestone.message
             withAnimation {
                 state.showStreakMilestone = true
@@ -351,16 +390,6 @@ public final class ProfileDetailViewModel {
                 self?.state.showConfetti = false
             }
         }
-    }
-
-    private func lastCelebratedMilestone(for profileId: UUID) -> Int {
-        @Dependency(\.keyValueStore) var keyValueStore
-        return keyValueStore.integer(forKey: "streakMilestone.\(profileId.uuidString)")
-    }
-
-    private func saveCelebratedMilestone(_ milestone: Int, for profileId: UUID) {
-        @Dependency(\.keyValueStore) var keyValueStore
-        keyValueStore.set(milestone, forKey: "streakMilestone.\(profileId.uuidString)")
     }
 
     private func checkMuteState() {

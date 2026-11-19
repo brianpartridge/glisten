@@ -133,7 +133,7 @@ Tables (all `STRICT`, UUID text primary keys):
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns |
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
 | `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
 
@@ -141,12 +141,14 @@ Rules:
 
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column.
+- Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. `updateProfile` keeps the stored record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import do not carry the record (see #18).
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
 - Export and import (`exportData`, `importProfiles`) use the `Legacy*` JSON shape. They carry profiles and events only — not the token ledger or `isStreakKeeper`. Import replaces all profiles.
 
-Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The store holds `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`). The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
+Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The package now only reads old keys from the store, in migrations. The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
 
 ### Navigation
 
@@ -225,6 +227,9 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `BrushingActivityViewModelTimerTests.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
 - A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
+- Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
+- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass `SeededRandomNumberGenerator`
+- File reads: package code reads user files only through an injected seam with a real default (see the `readFile` parameter of `ProfileTransferViewModel`). Tests give the data in memory and never write to the temporary folder
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency

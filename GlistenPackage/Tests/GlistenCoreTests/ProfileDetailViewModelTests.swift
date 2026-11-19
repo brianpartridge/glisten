@@ -5,10 +5,16 @@
 
 import Testing
 import Foundation
+import Dependencies
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    try $0.bootstrapDatabase()
+    // These tests seed events from the wall clock, so the view model reads the same clock.
+    $0.date = DateGenerator { Date() }
+    $0.calendar = .current
+})
 @MainActor
 struct ProfileDetailViewModelTests {
 
@@ -277,7 +283,12 @@ struct ProfileDetailViewModelTests {
 
 // MARK: - Rewards Shop
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    try $0.bootstrapDatabase()
+    // These tests seed events from the wall clock, so the view model reads the same clock.
+    $0.date = DateGenerator { Date() }
+    $0.calendar = .current
+})
 @MainActor
 struct ProfileDetailViewModelRewardsShopTests {
     @Test func tokensTappedPresentsRewardsShop() {

@@ -12,8 +12,14 @@ public enum NotificationCalculations {
     }
 
     /// Returns a Date for a given hour/minute from a BrushingReminder, useful for DatePicker binding.
-    public static func timeOfDay(hour: Int, minute: Int, calendar: Calendar = .current) -> Date {
-        let today = calendar.startOfDay(for: Date())
+    /// The date is on the same day as `referenceDate`, in `calendar`.
+    public static func timeOfDay(
+        hour: Int,
+        minute: Int,
+        referenceDate: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Date {
+        let today = calendar.startOfDay(for: referenceDate)
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) ?? today
     }
 
@@ -46,12 +52,23 @@ public enum NotificationCalculations {
         NotificationMessage(title: "Last thing before bed!", body: "{name}, time to brush!"),
     ]
 
-    public static func randomMessage(for period: String, profileName: String) -> NotificationMessage {
+    /// Picks a message for `period` with `generator`, and puts `profileName` in the body.
+    public static func randomMessage(
+        for period: String,
+        profileName: String,
+        using generator: inout some RandomNumberGenerator
+    ) -> NotificationMessage {
         let messages = period == "morning" ? morningMessages : eveningMessages
-        let template = messages.randomElement() ?? messages[0]
+        let template = messages.randomElement(using: &generator) ?? messages[0]
         return NotificationMessage(
             title: template.title,
             body: template.body.replacingOccurrences(of: "{name}", with: profileName)
         )
+    }
+
+    /// Picks a message using the system random number generator.
+    public static func randomMessage(for period: String, profileName: String) -> NotificationMessage {
+        var generator = SystemRandomNumberGenerator()
+        return randomMessage(for: period, profileName: profileName, using: &generator)
     }
 }
