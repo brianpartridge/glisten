@@ -50,6 +50,11 @@ final class BrushTime: Sendable {
             await clock.advance(by: .milliseconds(100))
         }
     }
+
+    /// Moves only the date, with no clock tick. This is the gap between two timer ticks.
+    func advanceDateOnly(seconds: Double) {
+        elapsedMilliseconds.withValue { $0 += Int((seconds * 1_000).rounded()) }
+    }
 }
 
 // The suite does not set `date` or `continuousClock`. Each view model captures them from
@@ -61,7 +66,7 @@ final class BrushTime: Sendable {
 })
 @MainActor
 struct BrushingActivityViewModelTimerTests {
-    private func makeVM(
+    func makeVM(
         time: BrushTime,
         manager: ProfileManager? = nil,
         profile: Profile = Profile(name: "Test"),
