@@ -8,7 +8,10 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.calendar = .fixed()
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct ProfileListViewModelTests {
 
