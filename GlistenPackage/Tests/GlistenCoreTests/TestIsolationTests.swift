@@ -107,9 +107,14 @@ struct LegacyMigrationTests {
 // MARK: - Key-value store
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    try $0.bootstrapDatabase()
+    // This test seeds events from the wall clock, so the view model reads the same clock.
+    $0.date = DateGenerator { Date() }
+    $0.calendar = .current
+})
 struct KeyValueStoreIsolationTests {
-    @Test func milestoneWriteGoesToFakeStore() throws {
+    @Test func milestoneWriteGoesToDatabaseAndNotToAnyStore() throws {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
@@ -137,7 +142,8 @@ struct KeyValueStoreIsolationTests {
 
         let key = "streakMilestone.\(profile.id.uuidString)"
         #expect(viewModel.state.streakMilestoneMessage != nil)
-        #expect(store.integer(forKey: key) == 3)
+        #expect(manager.lastCelebratedMilestone(for: profile.id) == 3)
+        #expect(store.keys.isEmpty)
         #expect(UserDefaults.standard.object(forKey: key) == nil)
     }
 
