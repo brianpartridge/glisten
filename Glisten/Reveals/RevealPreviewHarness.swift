@@ -22,6 +22,8 @@ struct RevealPreviewHarness: View {
     @State private var speed = PlaybackSpeed.normal
     @State private var duration = PreviewDuration.simulator
     @State private var seed: UInt64 = 1
+    /// The last timeline date that playback used. `nil` until the first frame after Play.
+    @State private var playbackBaseline: Date?
 
     /// Shows one style.
     init(style: ImageRevealStyle) {
@@ -49,19 +51,25 @@ struct RevealPreviewHarness: View {
                             seed: seed
                         )
                     )
-                    .id(ResetIdentity(style: style, duration: duration, seed: seed))
-                    .onChange(of: context.date) { oldDate, newDate in
-                        timelineAdvanced(by: newDate.timeIntervalSince(oldDate))
+                    .id(resetIdentity)
+                    .onChange(of: context.date) { _, newDate in
+                        timelineAdvanced(to: newDate)
                     }
                 }
             }
             .clipped()
             .background(Color.black)
+            // The stateful adapters start again at a new identity, so progress starts again too.
+            .onChange(of: resetIdentity) { progress = 0 }
 
             controls
                 .padding()
                 .background(.bar)
         }
+    }
+
+    private var resetIdentity: ResetIdentity {
+        ResetIdentity(style: style, duration: duration, seed: seed)
     }
 
     private var controls: some View {
@@ -119,11 +127,20 @@ struct RevealPreviewHarness: View {
         if !isPlaying && progress >= 1 {
             progress = 0
         }
+        playbackBaseline = nil
         isPlaying.toggle()
     }
 
-    private func timelineAdvanced(by interval: TimeInterval) {
-        guard isPlaying, interval > 0 else { return }
+    private func timelineAdvanced(to date: Date) {
+        guard isPlaying else { return }
+        // Measure from the first frame after Play, so paused time does not move progress.
+        guard let baseline = playbackBaseline else {
+            playbackBaseline = date
+            return
+        }
+        playbackBaseline = date
+        let interval = date.timeIntervalSince(baseline)
+        guard interval > 0 else { return }
         progress = min(1, progress + interval * speed.multiplier / duration.seconds)
         if progress >= 1 {
             isPlaying = false
