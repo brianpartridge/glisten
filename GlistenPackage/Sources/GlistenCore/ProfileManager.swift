@@ -32,21 +32,11 @@ public final class ProfileManager {
         loadProfiles()
     }
 
-    /// Saves the profile. The stored milestone record does not change, because callers such as
-    /// the edit screen build a new `Profile` value with the defaults. Use
-    /// `setMilestoneRecord(_:for:)` to change it.
+    /// Saves the fields that the edit screen owns. See `updateProfile(id:with:)`.
+    /// Other columns, such as the milestone record, do not change. The value in the argument is
+    /// ignored for them. A profile that is not in the database is not created.
     public func updateProfile(_ profile: Profile) {
-        var profile = profile
-        if let stored = getProfile(by: profile.id) {
-            profile.lastCelebratedMilestone = stored.lastCelebratedMilestone
-            profile.celebratedStreakStart = stored.celebratedStreakStart
-        }
-        withErrorReporting {
-            try database.write { db in
-                try Profile.upsert { profile }.execute(db)
-            }
-        }
-        loadProfiles()
+        updateProfile(id: profile.id, with: ProfileEdit(profile))
     }
 
     public func deleteProfile(_ profile: Profile) {
@@ -265,6 +255,79 @@ public final class ProfileManager {
                 try Profile.fetchAll(db)
             }
         }
+    }
+}
+
+// MARK: - Profile Edits
+
+/// The profile fields that the edit screen owns. `ProfileManager.updateProfile(id:with:)` writes
+/// only these columns.
+public struct ProfileEdit: Equatable, Sendable {
+    public var name: String
+    public var birthday: Date
+    public var avatarImageData: Data?
+    public var selectedAlbumIdentifier: String?
+    public var imageRevealStyle: ImageRevealStyle
+    public var tintColor: ProfileColor
+    public var brushingReminder: BrushingReminder
+
+    public init(
+        name: String,
+        birthday: Date,
+        avatarImageData: Data?,
+        selectedAlbumIdentifier: String?,
+        imageRevealStyle: ImageRevealStyle,
+        tintColor: ProfileColor,
+        brushingReminder: BrushingReminder
+    ) {
+        self.name = name
+        self.birthday = birthday
+        self.avatarImageData = avatarImageData
+        self.selectedAlbumIdentifier = selectedAlbumIdentifier
+        self.imageRevealStyle = imageRevealStyle
+        self.tintColor = tintColor
+        self.brushingReminder = brushingReminder
+    }
+
+    public init(_ profile: Profile) {
+        self.init(
+            name: profile.name,
+            birthday: profile.birthday,
+            avatarImageData: profile.avatarImageData,
+            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+            imageRevealStyle: profile.imageRevealStyle,
+            tintColor: profile.tintColor,
+            brushingReminder: profile.brushingReminder
+        )
+    }
+}
+
+extension ProfileManager {
+    /// Writes the edited fields with one `UPDATE` of only those columns. Each other column keeps
+    /// its stored value, also a value that changed after the edit screen opened.
+    /// Returns the stored profile after the update, or nil when the profile is not in the
+    /// database. A deleted profile is not created again.
+    @discardableResult
+    public func updateProfile(id: UUID, with edit: ProfileEdit) -> Profile? {
+        let updated = withErrorReporting {
+            try database.write { db in
+                try Profile
+                    .find(id)
+                    .update {
+                        $0.name = edit.name
+                        $0.birthday = edit.birthday
+                        $0.avatarImageData = edit.avatarImageData
+                        $0.selectedAlbumIdentifier = edit.selectedAlbumIdentifier
+                        $0.imageRevealStyle = edit.imageRevealStyle
+                        $0.tintColor = edit.tintColor
+                        $0.brushingReminder = edit.brushingReminder
+                    }
+                    .returning(\.self)
+                    .fetchOne(db)
+            }
+        } ?? nil
+        loadProfiles()
+        return updated
     }
 }
 
