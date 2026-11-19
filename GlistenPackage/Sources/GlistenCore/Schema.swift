@@ -10,8 +10,14 @@ import SQLiteData
 // MARK: - Bootstrap
 
 extension DependencyValues {
+    /// Opens the database, runs all migrations, and sets `defaultDatabase`.
+    ///
+    /// The live app uses a file. Tests and previews use an in-memory database, so a test run
+    /// leaves no file behind. The legacy import reads from `keyValueStore`, so set that
+    /// dependency before you call this function if a test needs legacy data.
     public mutating func bootstrapDatabase() throws {
-        let database = try SQLiteData.defaultDatabase()
+        let database = try makeDatabase()
+        let keyValueStore = self.keyValueStore
         var migrator = DatabaseMigrator()
         #if targetEnvironment(simulator)
         migrator.eraseDatabaseOnSchemaChange = true
@@ -55,7 +61,7 @@ extension DependencyValues {
         }
 
         migrator.registerMigration("Migrate UserDefaults JSON to SQLite") { db in
-            guard let data = UserDefaults.standard.data(forKey: "brushing.profiles"),
+            guard let data = keyValueStore.data(forKey: "brushing.profiles"),
                   let legacyProfiles = try? JSONDecoder().decode([LegacyProfile].self, from: data),
                   !legacyProfiles.isEmpty
             else { return }
@@ -127,6 +133,16 @@ extension DependencyValues {
 
         try migrator.migrate(database)
         defaultDatabase = database
+    }
+
+    /// A file database in the live app, and an in-memory database in tests and previews.
+    private func makeDatabase() throws -> any DatabaseWriter {
+        switch context {
+        case .live:
+            try SQLiteData.defaultDatabase()
+        case .preview, .test:
+            try DatabaseQueue()
+        }
     }
 }
 

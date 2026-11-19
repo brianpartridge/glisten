@@ -115,6 +115,7 @@ Service boundaries:
 
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
+- `KeyValueStore.swift` — `KeyValueStore` protocol + `RealKeyValueStore` (over `UserDefaults`) + `FakeKeyValueStore` (in memory), registered as `@Dependency(\.keyValueStore)`
 
 Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `swift-dependencies`.
 
@@ -140,11 +141,12 @@ Rules:
 
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
-- The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
+- The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
 - Export and import (`exportData`, `importProfiles`) use the `Legacy*` JSON shape. They carry profiles and events only — not the token ledger or `isStreakKeeper`. Import replaces all profiles.
 
-Still in `UserDefaults.standard`: `hasCompletedOnboarding` (`@AppStorage`) and `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`).
+Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The store holds `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`). The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
 
 ### Navigation
 
@@ -211,6 +213,7 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - **Swift Testing** framework (`@Test`, `#expect`), not XCTest
 - `ProfileManager` and all ViewModels are `@MainActor` — test structs must be `@MainActor` too
 - Test suites that touch `ProfileManager` use `@Suite(.dependencies { try $0.bootstrapDatabase() })`, which gives each test a fresh in-memory database with all migrations applied
+- Tests never touch real persistent state. Each test gets a fresh in-memory database and a fresh `FakeKeyValueStore`. To seed defaults, set `$0.keyValueStore` before `bootstrapDatabase()` in the `.dependencies` trait, because the legacy migration reads the store
 - Calculation enums accept `referenceDate` / `now` and `calendar` parameters for deterministic tests. Pass them through; do not call `Date()` inside new logic
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
