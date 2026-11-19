@@ -18,6 +18,8 @@ extension DependencyValues {
     public mutating func bootstrapDatabase() throws {
         let database = try makeDatabase()
         let keyValueStore = self.keyValueStore
+        // Read lazily: only the milestone carry-over needs the calendar.
+        let dependencies = self
         var migrator = DatabaseMigrator()
         #if targetEnvironment(simulator)
         migrator.eraseDatabaseOnSchemaChange = true
@@ -158,15 +160,33 @@ extension DependencyValues {
                 """)
                 .execute(db)
 
+            try #sql("""
+                ALTER TABLE "profiles"
+                ADD COLUMN "celebratedStreakStart" TEXT
+                """)
+                .execute(db)
+
             // Carry over the old record from the key-value store one time, so a current user
-            // does not see old celebrations again. Name the columns: see the legacy import.
+            // does not see old celebrations again. The old record has no streak, so it goes to
+            // the most recent run of complete days. Name the columns: see the legacy import.
             let profileIDs = try Profile.select(\.id).fetchAll(db)
             for profileID in profileIDs {
                 let milestone = keyValueStore.integer(forKey: "streakMilestone.\(profileID.uuidString)")
                 guard milestone > 0 else { continue }
+                let timestamps = try BrushingEvent
+                    .where { $0.profileID.eq(profileID) }
+                    .select(\.timestamp)
+                    .fetchAll(db)
+                let streakStart = StreakMilestoneCalculations.latestRunStart(
+                    events: timestamps.map { BrushingEvent(profileID: profileID, timestamp: $0) },
+                    calendar: dependencies.calendar
+                )
                 try Profile
                     .where { $0.id.eq(profileID) }
-                    .update { $0.lastCelebratedMilestone = milestone }
+                    .update {
+                        $0.lastCelebratedMilestone = milestone
+                        $0.celebratedStreakStart = streakStart
+                    }
                     .execute(db)
             }
         }

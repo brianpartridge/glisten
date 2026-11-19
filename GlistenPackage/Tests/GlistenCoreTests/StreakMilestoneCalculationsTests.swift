@@ -53,63 +53,99 @@ struct StreakMilestoneCalculationsTests {
         #expect(result == nil)
     }
 
-    // MARK: - Current streak and Streak Keeper rule
+    // MARK: - Record with a streak start, and Streak Keeper restores
 
-    @Test func recordFromABrokenStreakDoesNotBlockARebuiltStreak() {
-        // The record is 7, but the streak is only 3, so the 7 is from an earlier streak.
-        let result = StreakMilestoneCalculations.milestoneToShow(currentStreak: 3, lastCelebratedMilestone: 7)
-        #expect(result?.days == 3)
-        #expect(StreakMilestoneCalculations.celebratedMilestone(currentStreak: 1, lastCelebratedMilestone: 30) == 0)
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+
+    /// 2026-06-15 12:00 UTC.
+    private static let now = Date(timeIntervalSince1970: 1_781_524_800)
+
+    private func day(_ offset: Int) -> Date {
+        Self.calendar.date(byAdding: .day, value: offset, to: Self.calendar.startOfDay(for: Self.now))!
     }
 
-    @Test func recordAtTheStreakLengthStillCounts() {
-        #expect(StreakMilestoneCalculations.milestoneToShow(currentStreak: 3, lastCelebratedMilestone: 3) == nil)
-        #expect(StreakMilestoneCalculations.celebratedMilestone(currentStreak: 3, lastCelebratedMilestone: 3) == 3)
+    private func record(_ milestone: Int, _ offset: Int) -> StreakMilestoneCalculations.Record {
+        StreakMilestoneCalculations.Record(milestone: milestone, streakStart: day(offset))
+    }
+
+    @Test func recordFromAnEarlierStreakDoesNotCount() {
+        // The record started on day -10. The current streak started on day -2.
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: 3,
+            currentStreakStart: day(-2),
+            record: record(3, -10),
+            calendar: Self.calendar
+        )
+        #expect(evaluation.milestone?.days == 3)
+        #expect(evaluation.record == record(3, -2))
+    }
+
+    @Test func recordInsideTheCurrentStreakCounts() {
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: 5,
+            currentStreakStart: day(-4),
+            record: record(3, -4),
+            calendar: Self.calendar
+        )
+        #expect(evaluation.milestone == nil)
+        #expect(evaluation.record == record(3, -4))
+    }
+
+    @Test func brokenStreakKeepsTheRecord() {
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: 0,
+            currentStreakStart: nil,
+            record: record(30, -40),
+            calendar: Self.calendar
+        )
+        #expect(evaluation.milestone == nil)
+        #expect(evaluation.record == record(30, -40))
     }
 
     @Test func restoredStreakCountsItsMilestonesAsCelebrated() {
-        let result = StreakMilestoneCalculations.milestoneToShow(
-            currentStreak: 80,
-            lastCelebratedMilestone: 0,
-            restoredStreakLength: 79
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: 44,
+            currentStreakStart: day(-44),
+            record: record(3, -3),
+            restoredStreakLength: 40,
+            calendar: Self.calendar
         )
-        #expect(result == nil)
-        #expect(StreakMilestoneCalculations.celebratedMilestone(
-            currentStreak: 80,
-            lastCelebratedMilestone: 3,
-            restoredStreakLength: 79
-        ) == 30)
+        #expect(evaluation.milestone == nil)
+        #expect(evaluation.record == record(30, -44))
     }
 
     @Test func restoreThatReachesANewMilestoneShowsIt() {
-        let result = StreakMilestoneCalculations.milestoneToShow(
-            currentStreak: 7,
-            lastCelebratedMilestone: 0,
-            restoredStreakLength: 5
+        let evaluation = StreakMilestoneCalculations.evaluate(
+            currentStreak: 9,
+            currentStreakStart: day(-9),
+            record: record(3, -3),
+            restoredStreakLength: 5,
+            calendar: Self.calendar
         )
-        #expect(result?.days == 7)
+        #expect(evaluation.milestone?.days == 7)
+        #expect(evaluation.record == record(7, -9))
     }
 
-    @Test func restoredStreakLengthIsTheRunBeforeTheLatestKeeperDay() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let now = Date(timeIntervalSince1970: 1_781_524_800)
-        func at(_ offset: Int, _ hour: Int, keeper: Bool = false) -> BrushingEvent {
-            let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now))!
-            return BrushingEvent(
-                timestamp: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!,
-                isStreakKeeper: keeper
-            )
+    @Test func streakStartAndLatestRunStart() {
+        func at(_ offset: Int, _ hour: Int) -> BrushingEvent {
+            BrushingEvent(timestamp: Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(offset))!)
         }
         var events = (-10 ... -3).flatMap { [at($0, 8), at($0, 20)] }
-        #expect(StreakMilestoneCalculations.restoredStreakLength(
-            events: events, referenceDate: now, calendar: calendar
-        ) == 0)
+        #expect(StreakMilestoneCalculations.streakStart(
+            events: events, referenceDate: Self.now, calendar: Self.calendar
+        ) == nil)
+        #expect(StreakMilestoneCalculations.latestRunStart(events: events, calendar: Self.calendar) == day(-10))
 
-        events += [at(-2, 8, keeper: true), at(-2, 20, keeper: true), at(-1, 8), at(-1, 20)]
-        #expect(StreakMilestoneCalculations.restoredStreakLength(
-            events: events, referenceDate: now, calendar: calendar
-        ) == 8)
+        events += [at(-1, 8), at(-1, 20), at(0, 8), at(0, 20)]
+        #expect(StreakMilestoneCalculations.streakStart(
+            events: events, referenceDate: Self.now, calendar: Self.calendar
+        ) == day(-1))
+        #expect(StreakMilestoneCalculations.latestRunStart(events: events, calendar: Self.calendar) == day(-1))
+        #expect(StreakMilestoneCalculations.latestRunStart(events: [at(0, 8)], calendar: Self.calendar) == nil)
     }
 
     @Test func messageContainsStreakDays() {

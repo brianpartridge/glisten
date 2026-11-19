@@ -32,13 +32,14 @@ public final class ProfileManager {
         loadProfiles()
     }
 
-    /// Saves the profile. The stored `lastCelebratedMilestone` does not change, because callers
-    /// such as the edit screen build a new `Profile` value with the default. Use
-    /// `setLastCelebratedMilestone(_:for:)` to change it.
+    /// Saves the profile. The stored milestone record does not change, because callers such as
+    /// the edit screen build a new `Profile` value with the defaults. Use
+    /// `setMilestoneRecord(_:for:)` to change it.
     public func updateProfile(_ profile: Profile) {
         var profile = profile
         if let stored = getProfile(by: profile.id) {
             profile.lastCelebratedMilestone = stored.lastCelebratedMilestone
+            profile.celebratedStreakStart = stored.celebratedStreakStart
         }
         withErrorReporting {
             try database.write { db in
@@ -59,26 +60,6 @@ public final class ProfileManager {
 
     public func getProfile(by id: UUID) -> Profile? {
         profiles.first { $0.id == id }
-    }
-
-    // MARK: - Streak Milestones
-
-    /// The largest streak milestone already celebrated for the profile. 0 when there is none.
-    public func lastCelebratedMilestone(for profileID: UUID) -> Int {
-        getProfile(by: profileID)?.lastCelebratedMilestone ?? 0
-    }
-
-    /// Stores the largest streak milestone already celebrated for the profile.
-    public func setLastCelebratedMilestone(_ milestone: Int, for profileID: UUID) {
-        withErrorReporting {
-            try database.write { db in
-                try Profile
-                    .where { $0.id.eq(profileID) }
-                    .update { $0.lastCelebratedMilestone = milestone }
-                    .execute(db)
-            }
-        }
-        loadProfiles()
     }
 
     // MARK: - Event Management
@@ -319,5 +300,39 @@ public final class ProfileManager {
                 try Profile.fetchAll(db)
             }
         }
+    }
+}
+
+// MARK: - Streak Milestones
+
+extension ProfileManager {
+    /// The largest celebrated streak milestone for the profile, and the start day of its streak.
+    public func milestoneRecord(for profileID: UUID) -> StreakMilestoneCalculations.Record {
+        guard let profile = getProfile(by: profileID) else { return .none }
+        return StreakMilestoneCalculations.Record(
+            milestone: profile.lastCelebratedMilestone,
+            streakStart: profile.celebratedStreakStart
+        )
+    }
+
+    /// The largest celebrated streak milestone for the profile. 0 when there is none.
+    public func lastCelebratedMilestone(for profileID: UUID) -> Int {
+        milestoneRecord(for: profileID).milestone
+    }
+
+    /// Stores the milestone record for the profile.
+    public func setMilestoneRecord(_ record: StreakMilestoneCalculations.Record, for profileID: UUID) {
+        withErrorReporting {
+            try database.write { db in
+                try Profile
+                    .where { $0.id.eq(profileID) }
+                    .update {
+                        $0.lastCelebratedMilestone = record.milestone
+                        $0.celebratedStreakStart = record.streakStart
+                    }
+                    .execute(db)
+            }
+        }
+        loadProfiles()
     }
 }
