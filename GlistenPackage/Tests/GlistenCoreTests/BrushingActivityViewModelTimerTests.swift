@@ -291,6 +291,37 @@ struct BrushingActivityViewModelTimerTests {
         }
     }
 
+    @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async {
+        await withMainSerialExecutor {
+            let time = BrushTime()
+            let manager = ProfileManager()
+            let profile = Profile(name: "Test", imageRevealStyle: .flip)
+            manager.addProfile(profile)
+            var completedCount = 0
+            let vm = makeVM(
+                time: time,
+                manager: manager,
+                profile: profile,
+                onBrushingCompleted: { completedCount += 1 }
+            )
+
+            vm.viewAppeared()
+            await time.advance(seconds: 3)
+            await time.advance(seconds: 5)
+
+            #expect(vm.state.brushingState == .completed)
+            #expect(vm.state.imagePresentation == .scaledFullScreenImage)
+            #expect(completedCount == 1)
+            #expect(manager.events(for: profile.id).count == 1)
+
+            await time.advance(seconds: 5)
+            #expect(completedCount == 1)
+            #expect(manager.events(for: profile.id).count == 1)
+
+            vm.viewDisappeared()
+        }
+    }
+
     @Test func viewDisappearedStopsTheTimer() async {
         await withMainSerialExecutor {
             let time = BrushTime()

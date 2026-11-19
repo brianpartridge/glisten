@@ -149,7 +149,7 @@ struct BrushingActivityViewModelTests {
         #expect(vm.state.tokensEarnedThisSession >= 1)
     }
 
-    @Test func completionTransitionsToRevealedImageForNonFlipStyle() {
+    @Test func completionTransitionsToRevealedImageForDefaultStyle() {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -160,19 +160,20 @@ struct BrushingActivityViewModelTests {
         #expect(vm.state.imagePresentation == .scaledFullScreenImage)
     }
 
-    @Test func completionWaitsForGridCallbackForFlipStyle() {
+    @Test(arguments: ImageRevealStyle.allCases)
+    func completionTransitionsToRevealedImageForEveryStyle(style: ImageRevealStyle) {
         let manager = ProfileManager()
-        let profile = Profile(name: "Test", imageRevealStyle: .flip)
+        let profile = Profile(name: "Test", imageRevealStyle: style)
         manager.addProfile(profile)
         let vm = makeVM(profile: profile, manager: manager)
 
+        // Every reveal is complete at progress 1, so no style waits for a view callback.
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+        #expect(vm.state.imagePresentation == .scaledFullScreenImage)
 
-        // For .flip the grid view will call imageRevealed() when its last tile flips;
-        // until then the presentation stays on the grid.
-        #expect(vm.state.imagePresentation == .scaledFullScreenGrid)
-
-        vm.imageRevealed()
+        // A second completion does not save again or change the presentation.
+        vm.handleBrushingStateChange(oldValue: .completed, newValue: .completed)
+        #expect(manager.events(for: profile.id).count == 1)
         #expect(vm.state.imagePresentation == .scaledFullScreenImage)
     }
 

@@ -110,6 +110,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
+- `FlipRevealLayout.swift` — Flip reveal: a fixed grid near 120 tiles (`targetTileCount`, through `GridCalculations`) and a seeded reveal order from (aspect ratio, seed), the flip phase of each tile for (progress, duration), and the tile pose (rotation, face) for a phase. The tile count does not depend on the brush duration
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
@@ -177,7 +178,7 @@ The view model runs `handleBrushingStateChange` itself on each state change. The
 
 `BrushingActivityView` draws the reveal with `TimelineRevealView` (`Glisten/Reveals/`). It passes `state.seed`, `state.brushingState`, and `state.timeline`. A `.tick` effect gets the 10 Hz progress from `.brushing(elapsed:)` and no `TimelineView` runs. An `.everyFrame` effect gets `state.timeline.progress(at: context.date)` from `TimelineView(.animation(paused:))`. The schedule is paused when the brush is paused or not in `.brushing`. The progress is 0 before the brush starts and 1 after completion. The view reads `context.date` directly because in the app it and `@Dependency(\.date.now)` are both the real clock.
 
-On completion `BrushingActivityViewModel` saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
+Every reveal is complete at progress 1, so no style reports its end from a view. On completion `BrushingActivityViewModel` shows the full image (`imagePresentation = .scaledFullScreenImage`) for every style, saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
 
 Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
 
@@ -252,14 +253,13 @@ A reveal is a pure function of the image, size, progress, duration, and seed in 
 5. Add a `#Preview` that uses `RevealPreviewHarness(style:)` in `RevealPreviewHarness.swift`. Move the slider forward and backward to check it.
 6. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
 
-For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `BubblesRevealEffect`):
+For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `BubblesRevealEffect`) or Flip (`FlipRevealLayout` and `FlipRevealEffect`):
 
 - Put a layout value in `GlistenCore`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
 - Give each part a pop or move start from 0 to 1. Add a pure phase function of (progress, duration). Express the motion length in seconds and divide it by the duration to get the window. Spread the starts over `0 ... (1 - window)`, so all motion is complete at progress 1. Apply the easing curve in the phase function.
-- In the effect, build the layout in `makeBody`, skip parts that are done, and give each part view `Equatable` inputs. Use `.everyFrame` when one motion is shorter than about 1 s.
+- In the effect, build the layout in `makeBody`. Keep the per-frame view work in proportion to the parts in motion, not to all parts. Skip parts that are done, and give each part view `Equatable` inputs. When many parts are idle, draw them in one `Canvas` inside an `Equatable` view, and make real views only for the parts in motion. Flip does this. Use `.everyFrame` when one motion is shorter than about 1 s.
+- Do not report the end of the reveal from the view. The view model shows the full image at completion for every style.
 - Test in a new test file: the same seed gives the same layout, the layout covers the full size, all parts are in their start state at 0 and done at 1, the phase is monotonic, and the window scales with the duration.
-
-The Flip effect is a temporary adapter around the old stateful view. It only moves forward, and it reports its end through the `flipRevealCompleted` environment value. Do not copy it for a new style.
 
 ## Adding a Reward Item
 

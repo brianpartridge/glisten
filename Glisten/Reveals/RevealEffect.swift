@@ -46,8 +46,6 @@ enum RevealCadence {
 ///   and all motion is complete.
 /// - The same configuration always gives the same output.
 /// - `@State` is permitted only as a cache of values derived from the configuration.
-///
-/// The Flip adapter does not obey this contract yet. Phase 4 of issue #22 replaces it.
 @MainActor
 protocol RevealEffect {
     associatedtype Body: View
@@ -75,7 +73,7 @@ extension ImageRevealStyle {
         case .slideUp: SlideUpRevealEffect()
         case .slideDown: SlideDownRevealEffect()
         case .bubbles: BubblesRevealEffect()
-        case .flip: FlipAdapterRevealEffect()
+        case .flip: FlipRevealEffect()
         }
     }
 }
@@ -93,22 +91,5 @@ struct RevealView: View {
 
     private func body(for effect: some RevealEffect) -> AnyView {
         AnyView(effect.makeBody(configuration: configuration))
-    }
-}
-
-// MARK: - Temporary Flip completion
-
-extension EnvironmentValues {
-    /// TEMPORARY: The Flip adapter calls this when its last tile animation ends.
-    /// Phase 4 of issue #22 makes Flip a pure function of progress and removes this value.
-    @Entry var flipRevealCompleted: FlipRevealCompletedAction?
-}
-
-/// TEMPORARY: The action for `flipRevealCompleted`. Phase 4 of issue #22 removes it.
-struct FlipRevealCompletedAction {
-    let action: @MainActor () -> Void
-
-    @MainActor func callAsFunction() {
-        action()
     }
 }
