@@ -10,9 +10,9 @@ import GlistenCore
 
 /// A preview tool to scrub and play a reveal.
 ///
-/// The slider moves the six simple styles forward and backward.
-/// TEMPORARY: The Bubbles and Flip adapters keep their own state, so they only move forward.
-/// A new seed, a new duration, or a new style resets them. Phases 3 and 4 of issue #22 remove this limit.
+/// The slider moves every style forward and backward, except Flip.
+/// TEMPORARY: The Flip adapter keeps its own state, so it only moves forward.
+/// A new seed, a new duration, or a new style resets it. Phase 4 of issue #22 removes this limit.
 struct RevealPreviewHarness: View {
     private let isStylePickerVisible: Bool
 
@@ -61,7 +61,7 @@ struct RevealPreviewHarness: View {
             }
             .clipped()
             .background(Color.black)
-            // The stateful adapters start again at a new identity, so progress starts again too.
+            // The stateful Flip adapter starts again at a new identity, so progress starts again too.
             .onChange(of: resetIdentity) { progress = 0 }
 
             controls
