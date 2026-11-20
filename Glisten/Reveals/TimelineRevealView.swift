@@ -144,6 +144,9 @@ private struct TimelineRevealPreview: View {
     @State private var choice = Choice.frameClock
     @State private var brushingState = BrushingState.none
     @State private var timeline = BrushingTimeline(duration: 5)
+    /// Changes on each Start, so an effect that keeps view state starts fresh. Pause and resume
+    /// do not change it.
+    @State private var runID = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -157,6 +160,7 @@ private struct TimelineRevealPreview: View {
                     timeline: timeline
                 )
                 .id(choice)
+                .id(runID)
             }
             .clipped()
             .background(Color.black)
@@ -214,6 +218,7 @@ private struct TimelineRevealPreview: View {
     }
 
     private func startButtonTapped() {
+        runID += 1
         timeline = BrushingTimeline(duration: 5)
         timeline.start(at: Date())
         brushingState = .brushing(elapsed: 0)
