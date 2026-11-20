@@ -77,7 +77,7 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 Data:
 
 - `Models.swift` — `@Table` structs `Profile`, `BrushingEvent`, `TokenLedgerEntry`; `@Selection` struct `BrushingReminder`; enums `ImageRevealStyle`, `TokenLedgerReason`, `RewardError`
-- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (throwing app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
@@ -143,6 +143,7 @@ Rules:
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
 - A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column.
 - Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. `updateProfile` keeps the stored record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import do not carry the record (see #18).
+- `bootstrapGlisten()` and `bootstrapDatabase()` throw when the database cannot be opened or a migration fails. `defaultDatabase` is set only after all migrations succeed. Each migration runs in its own transaction, so a failed migration changes nothing. The internal `bootstrapDatabase(_:)` takes the database to migrate, so a test can force a failure.
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
@@ -256,5 +257,5 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
 - Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
-- `ProfileManager` writes report errors with `withErrorReporting` and reads return an empty result on failure. A failed query looks like "no data", so check the query first when a screen is unexpectedly empty
-- `bootstrapGlisten()` uses `try!`. A migration that fails on a device crashes the app at launch
+- `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
+- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`
