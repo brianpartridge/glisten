@@ -3,6 +3,8 @@
 //  Glisten
 //
 
+import Clocks
+import Dependencies
 import Foundation
 import SwiftUI
 
@@ -25,15 +27,35 @@ public enum SoundEffect: String, Sendable {
     case completed = "completed"
 }
 
+/// A `SoundManager` that plays nothing and records each call, for tests and previews.
 @MainActor
 public final class FakeSoundManager: SoundManager {
+    public enum Call: Equatable, Sendable {
+        case preloadSounds
+        case playSound(SoundEffect)
+        case startBackgroundMusic
+        case stopBackgroundMusic
+        case pauseBackgroundMusic
+        case resumeBackgroundMusic
+    }
+
+    public private(set) var calls: [Call] = []
+
+    /// The sound effects played, in order.
+    public var playedSounds: [SoundEffect] {
+        calls.compactMap {
+            if case .playSound(let sound) = $0 { return sound }
+            return nil
+        }
+    }
+
     public init() {}
-    public func preloadSounds() {}
-    public func playSound(_ sound: SoundEffect) {}
-    public func startBackgroundMusic() {}
-    public func stopBackgroundMusic() {}
-    public func pauseBackgroundMusic() {}
-    public func resumeBackgroundMusic() {}
+    public func preloadSounds() { calls.append(.preloadSounds) }
+    public func playSound(_ sound: SoundEffect) { calls.append(.playSound(sound)) }
+    public func startBackgroundMusic() { calls.append(.startBackgroundMusic) }
+    public func stopBackgroundMusic() { calls.append(.stopBackgroundMusic) }
+    public func pauseBackgroundMusic() { calls.append(.pauseBackgroundMusic) }
+    public func resumeBackgroundMusic() { calls.append(.resumeBackgroundMusic) }
 }
 
 @MainActor @Observable
@@ -83,6 +105,12 @@ public final class BrushingActivityViewModel {
         public var completionStreakMessage: String?
         public var tokensEarnedThisSession: Int = 0
         public var completionSummaryItems: [CompletionSummaryItem] = []
+        /// The elapsed-time model of the brush. A view can compute progress for each frame
+        /// with `timeline.progress(at:)`.
+        public var timeline = BrushingTimeline(duration: 0)
+        /// A random value that is constant for one brush session. Reveal effects use it to
+        /// build repeatable layouts.
+        public var seed: UInt64 = 0
 
         public init() {}
     }
@@ -102,12 +130,19 @@ public final class BrushingActivityViewModel {
     private let onRemoveBackgroundObserver: ((Any) -> Void)?
     private var backgroundObserver: Any?
 
-    private var timer: Timer?
+    @ObservationIgnored @Dependency(\.continuousClock) private var clock
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
+
+    private var timerTask: Task<Void, Never>?
     private var milestonesReached: Set<Int> = []
-    private var pausedElapsedTime: TimeInterval = 0
     private var selectedPhotoLocalIdentifier: String?
+    private var handledBrushingState: BrushingState = .none
 
     private let countdownDuration = 3
+    private static let countdownInterval: Duration = .seconds(1)
+    private static let brushingTickInterval: Duration = .milliseconds(100)
     public let brushingDuration: TimeInterval
 
     public var brushingProgress: Double {
@@ -144,6 +179,7 @@ public final class BrushingActivityViewModel {
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
         state.profileTintColorRawValue = profile.tintColor.rawValue
         state.imageRevealStyle = profile.imageRevealStyle
+        state.timeline = BrushingTimeline(duration: self.brushingDuration)
     }
 
     // MARK: - Actions
@@ -214,7 +250,14 @@ public final class BrushingActivityViewModel {
         }
     }
 
+    /// Runs the side effects of a change of `state.brushingState`.
+    ///
+    /// The view model calls this itself each time it changes the brushing state. A view can
+    /// still forward `onChange(of: state.brushingState)` here: a call for a state that is
+    /// already handled as `.completed` does nothing, so a brush is never saved two times.
     public func handleBrushingStateChange(oldValue: BrushingState, newValue: BrushingState) {
+        if newValue == .completed, handledBrushingState == .completed { return }
+        handledBrushingState = newValue
         if case .completed = newValue {
             onSetIdleTimerDisabled?(false)
             saveBrushingEvent()
@@ -267,122 +310,11 @@ public final class BrushingActivityViewModel {
 
     // MARK: - Private
 
-    private func startCountdown() {
-        state.brushingState = .countdown(remaining: countdownDuration)
-        soundManager.playSound(.countdownTick)
-
-        var remaining = countdownDuration
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            MainActor.assumeIsolated {
-                withAnimation {
-                    remaining -= 1
-                    if remaining > 0 {
-                        self.state.brushingState = .countdown(remaining: remaining)
-                        self.soundManager.playSound(.countdownTick)
-                    } else {
-                        self.stopTimer()
-                        self.startBrushing()
-                    }
-                }
-            }
-        }
-    }
-
-    private func startBrushing() {
-        state.brushingState = .brushing(elapsed: 0)
-        milestonesReached = []
-        state.isPaused = false
-        pausedElapsedTime = 0
-
-        soundManager.playSound(.brushingStart)
-        soundManager.startBackgroundMusic()
-
-        let startTime = Date()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.state.isPaused else { return }
-
-                let elapsed = self.pausedElapsedTime + Date().timeIntervalSince(startTime)
-
-                if elapsed >= self.brushingDuration {
-                    withAnimation {
-                        self.stopTimer()
-                        self.state.brushingState = .completed
-                    }
-                    self.soundManager.stopBackgroundMusic()
-                    self.soundManager.playSound(.completed)
-                } else {
-                    self.state.brushingState = .brushing(elapsed: elapsed)
-                    self.checkMilestones(elapsed: elapsed)
-                }
-            }
-        }
-    }
-
-    private func togglePause() {
-        state.isPaused.toggle()
-
-        if state.isPaused {
-            if case .brushing(let elapsed) = state.brushingState {
-                pausedElapsedTime = elapsed
-            }
-            onSetIdleTimerDisabled?(false)
-            soundManager.pauseBackgroundMusic()
-        } else {
-            onSetIdleTimerDisabled?(true)
-            soundManager.resumeBackgroundMusic()
-            resumeBrushing()
-        }
-    }
-
-    private func resumeBrushing() {
-        let resumeStartTime = Date()
-        let accumulatedTime = pausedElapsedTime
-
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.state.isPaused else { return }
-
-                let elapsed = accumulatedTime + Date().timeIntervalSince(resumeStartTime)
-
-                if elapsed >= self.brushingDuration {
-                    withAnimation {
-                        self.stopTimer()
-                        self.state.brushingState = .completed
-                    }
-                    self.soundManager.stopBackgroundMusic()
-                    self.soundManager.playSound(.completed)
-                } else {
-                    self.state.brushingState = .brushing(elapsed: elapsed)
-                    self.checkMilestones(elapsed: elapsed)
-                }
-            }
-        }
-    }
-
-    private func checkMilestones(elapsed: TimeInterval) {
-        let new = BrushingCalculations.newMilestones(elapsed: elapsed, brushingDuration: brushingDuration, alreadyReached: milestonesReached)
-        for milestone in new.sorted() {
-            milestonesReached.insert(milestone)
-            switch milestone {
-            case 25: soundManager.playSound(.quarterComplete)
-            case 50: soundManager.playSound(.halfComplete)
-            case 75: soundManager.playSound(.threeQuarterComplete)
-            default: break
-            }
-        }
-    }
-
-    private func stopTimer() {
-        timer?.invalidate()
-        timer = nil
-    }
-
     private func saveBrushingEvent() {
+        let date = now
         let newEvent = BrushingEvent(
             profileID: profile.id,
+            timestamp: date,
             photoLocalIdentifier: selectedPhotoLocalIdentifier
         )
         profileManager.addEvent(newEvent)
@@ -391,12 +323,14 @@ public final class BrushingActivityViewModel {
         let tokenEntries = TokenCalculations.entries(
             profileID: profile.id,
             brushingEventID: newEvent.id,
-            allEventsAfterSave: allEvents
+            allEventsAfterSave: allEvents,
+            now: date,
+            calendar: calendar
         )
         profileManager.addLedgerEntries(tokenEntries)
         state.tokensEarnedThisSession = tokenEntries.reduce(0) { $0 + $1.amount }
-        let streak = StreakCalculations.currentStreak(from: allEvents)
-        let todayCount = StreakCalculations.todayBrushCount(from: allEvents)
+        let streak = StreakCalculations.currentStreak(from: allEvents, referenceDate: date, calendar: calendar)
+        let todayCount = StreakCalculations.todayBrushCount(from: allEvents, referenceDate: date, calendar: calendar)
         if todayCount >= StreakCalculations.dailyGoal {
             state.isDayComplete = true
             if streak >= 2 {
@@ -444,5 +378,139 @@ public final class BrushingActivityViewModel {
             ))
         }
         return items
+    }
+}
+
+// MARK: - Timer
+
+extension BrushingActivityViewModel {
+    private func setBrushingState(_ newValue: BrushingState) {
+        let oldValue = state.brushingState
+        state.brushingState = newValue
+        handleBrushingStateChange(oldValue: oldValue, newValue: newValue)
+    }
+
+    private func startCountdown() {
+        stopTimer()
+        state.seed = withRandomNumberGenerator { UInt64.random(in: .min ... .max, using: &$0) }
+        state.timeline = BrushingTimeline(duration: brushingDuration)
+        setBrushingState(.countdown(remaining: countdownDuration))
+        soundManager.playSound(.countdownTick)
+
+        timerTask = Task { [weak self, clock] in
+            for await _ in clock.timer(interval: Self.countdownInterval) {
+                guard let self, !Task.isCancelled else { return }
+                if self.countdownTicked() { return }
+            }
+        }
+    }
+
+    /// Moves the countdown one step. Returns `true` when the countdown is over.
+    private func countdownTicked() -> Bool {
+        guard case .countdown(let remaining) = state.brushingState else { return true }
+        let next = remaining - 1
+        if next > 0 {
+            withAnimation {
+                setBrushingState(.countdown(remaining: next))
+            }
+            soundManager.playSound(.countdownTick)
+            return false
+        }
+        withAnimation {
+            startBrushing()
+        }
+        return true
+    }
+
+    private func startBrushing() {
+        stopTimer()
+        milestonesReached = []
+        state.isPaused = false
+        state.timeline.start(at: now)
+        setBrushingState(.brushing(elapsed: 0))
+
+        soundManager.playSound(.brushingStart)
+        soundManager.startBackgroundMusic()
+
+        startBrushingTimer()
+    }
+
+    private func startBrushingTimer() {
+        stopTimer()
+        timerTask = Task { [weak self, clock] in
+            for await _ in clock.timer(interval: Self.brushingTickInterval) {
+                guard let self, !Task.isCancelled else { return }
+                if self.brushingTicked() { return }
+            }
+        }
+    }
+
+    /// Publishes the elapsed time and plays cues. Returns `true` when the brush is complete.
+    private func brushingTicked() -> Bool {
+        guard case .brushing = state.brushingState, !state.timeline.isPaused else { return true }
+        let date = now
+        let elapsed = state.timeline.elapsed(at: date)
+
+        if state.timeline.isComplete(at: date) {
+            completeBrushing()
+            return true
+        }
+        setBrushingState(.brushing(elapsed: elapsed))
+        checkMilestones(elapsed: elapsed)
+        return false
+    }
+
+    private func completeBrushing() {
+        stopTimer()
+        withAnimation {
+            setBrushingState(.completed)
+        }
+        soundManager.stopBackgroundMusic()
+        soundManager.playSound(.completed)
+    }
+
+    private func togglePause() {
+        guard case .brushing = state.brushingState else { return }
+        let date = now
+
+        // The duration can end between two timer ticks. Complete the brush instead of
+        // freezing it at the full duration, so the event is saved.
+        if !state.isPaused, state.timeline.isComplete(at: date) {
+            completeBrushing()
+            return
+        }
+
+        if state.isPaused {
+            state.isPaused = false
+            state.timeline.resume(at: date)
+            onSetIdleTimerDisabled?(true)
+            soundManager.resumeBackgroundMusic()
+            startBrushingTimer()
+        } else {
+            state.isPaused = true
+            state.timeline.pause(at: date)
+            stopTimer()
+            setBrushingState(.brushing(elapsed: state.timeline.elapsed(at: date)))
+            onSetIdleTimerDisabled?(false)
+            soundManager.pauseBackgroundMusic()
+        }
+    }
+
+    private func checkMilestones(elapsed: TimeInterval) {
+        let new = BrushingCalculations.newMilestones(elapsed: elapsed, brushingDuration: brushingDuration, alreadyReached: milestonesReached)
+        for milestone in new.sorted() {
+            milestonesReached.insert(milestone)
+            switch milestone {
+            case 25: soundManager.playSound(.quarterComplete)
+            case 50: soundManager.playSound(.halfComplete)
+            case 75: soundManager.playSound(.threeQuarterComplete)
+            default: break
+            }
+        }
+    }
+
+    private func stopTimer() {
+        timerTask?.cancel()
+        timerTask = nil
     }
 }
