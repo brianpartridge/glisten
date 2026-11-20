@@ -248,21 +248,6 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.todayPrompt?.title == "Brush to continue your 2-day streak")
     }
 
-    @Test func mutedStatusMessageUpdatesWhenMuteCallbackFires() {
-        let (manager, profile) = makeManagerWithProfile()
-        var muteCallback: ((Bool) -> Void)?
-        let vm = ProfileDetailViewModel(
-            profileManager: manager,
-            profileId: profile.id,
-            photoService: FakePhotoService(),
-            onRegisterMuteCallback: { callback in muteCallback = callback }
-        )
-        vm.viewAppeared()
-        muteCallback?(true)
-        #expect(vm.state.isMuted == true)
-        #expect(vm.state.statusMessages.contains(where: { $0.id == "muted" }))
-    }
-
     @Test func onProfileDeletedCallbackInvoked() async {
         let (manager, profile) = makeManagerWithProfile()
         var deleteCalled = false

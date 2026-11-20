@@ -51,6 +51,7 @@ struct ProfilePagerView: View {
         .tint(selectedTintColor)
         .toolbar {
             ProfileDetailToolbarItems(
+                muteWarningViewModel: viewModel.muteWarningViewModel,
                 onShowProfiles: { dismiss() },
                 onEdit: { detailViewModels[selection]?.state.activeSheet = .parentalGate }
             )

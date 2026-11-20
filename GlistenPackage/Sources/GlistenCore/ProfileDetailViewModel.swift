@@ -70,7 +70,6 @@ public final class ProfileDetailViewModel {
         public var avatarImageData: Data?
         public var brushingEventCount: Int = 0
         public var isBirthday: Bool = false
-        public var isMuted: Bool = false
         public var showConfetti: Bool = false
         public var hasShownBirthdayConfetti: Bool = false
         public var shouldLoadThumbnails: Bool = false
@@ -103,6 +102,7 @@ public final class ProfileDetailViewModel {
     public var state = ViewState()
     public var editProfileViewModel: ProfileCreationViewModel?
     public var rewardsShopViewModel: RewardsShopViewModel?
+    public let muteWarningViewModel: MuteWarningViewModel
     public var todayBrushingEvents: [BrushingEvent] = []
     public var previousBrushingEvents: [BrushingEvent] = []
 
@@ -111,7 +111,8 @@ public final class ProfileDetailViewModel {
     private let profileId: UUID
     private let onProfileDeleted: (() -> Void)?
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
-    private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
+    /// Shared with every screen. Pass it to the brushing screen's view model.
+    public let deviceMuteMonitor: DeviceMuteMonitor
     private let albumTitleProvider: ((String) -> String?)?
     private let notificationScheduler: any NotificationScheduler
     @ObservationIgnored @Dependency(\.date.now) private var now
@@ -128,7 +129,7 @@ public final class ProfileDetailViewModel {
         photoService: any PhotoService,
         onProfileDeleted: (() -> Void)? = nil,
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
-        onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
+        deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         albumTitleProvider: ((String) -> String?)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
@@ -137,7 +138,8 @@ public final class ProfileDetailViewModel {
         self.photoService = photoService
         self.onProfileDeleted = onProfileDeleted
         self.onUpdateTipParameters = onUpdateTipParameters
-        self.onRegisterMuteCallback = onRegisterMuteCallback
+        self.deviceMuteMonitor = deviceMuteMonitor
+        self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         self.albumTitleProvider = albumTitleProvider
         self.notificationScheduler = notificationScheduler
         refreshFromProfile()
@@ -152,7 +154,7 @@ public final class ProfileDetailViewModel {
     public func viewAppeared() {
         refreshFromProfile()
         startRefreshListener()
-        checkMuteState()
+        deviceMuteMonitor.start()
         updateTipParameters()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.state.shouldLoadThumbnails = true
@@ -296,8 +298,7 @@ public final class ProfileDetailViewModel {
         state.showsViewAllActivity = profileEvents.count > 0
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
-            isBirthday: state.isBirthday,
-            isMuted: state.isMuted
+            isBirthday: state.isBirthday
         )
         state.todayPrompt = makeTodayPrompt(
             todayBrushCount: state.todayBrushCount,
@@ -400,21 +401,9 @@ public final class ProfileDetailViewModel {
         }
     }
 
-    private func checkMuteState() {
-        onRegisterMuteCallback?({ [weak self] muted in
-            self?.state.isMuted = muted
-            self?.state.statusMessages = self?.makeStatusMessages(
-                profileName: self?.state.profileName ?? "",
-                isBirthday: self?.state.isBirthday ?? false,
-                isMuted: muted
-            ) ?? []
-        })
-    }
-
     private func makeStatusMessages(
         profileName: String,
-        isBirthday: Bool,
-        isMuted: Bool
+        isBirthday: Bool
     ) -> [ViewState.StatusMessageModel] {
         var messages: [ViewState.StatusMessageModel] = []
 
@@ -425,17 +414,6 @@ public final class ProfileDetailViewModel {
                     text: "Happy Birthday, \(profileName)!",
                     systemImage: "birthday.cake",
                     tone: .success
-                )
-            )
-        }
-
-        if isMuted {
-            messages.append(
-                ViewState.StatusMessageModel(
-                    id: "muted",
-                    text: "Your device is muted",
-                    systemImage: "speaker.slash.fill",
-                    tone: .warning
                 )
             )
         }

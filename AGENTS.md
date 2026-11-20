@@ -113,6 +113,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   PhotoService.swift         ← RealPhotoService (Photos framework)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
+  MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -149,6 +150,7 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
 - `ProfileTransferViewModel.swift` — JSON export/import of all profiles (DEBUG builds only)
+- `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
 Pure logic (enum namespaces, injectable dates and calendars):
 
@@ -217,6 +219,10 @@ Key-value data: package code reads and writes defaults only through `@Dependency
 
 `WelcomeView` (first launch) → `ProfileListView` → `ProfilePagerView` (horizontal page `TabView`, one `ProfileDetailView` per profile, swipe to switch kids) → `BrushingActivityView`. The pager owns the per-profile `ProfileDetailViewModel`s, draws the single ambient background and the shared toolbar (pages pass `isEmbeddedInPager: true` so they draw neither), and syncs the visible page to `NavigationStore` via `ProfileListViewModel.pageSelected(id:)`.
 
+Toolbar: `ProfileDetailToolbarItems` holds the profiles, mute, and edit buttons. Declare it only once, in the view that owns the navigation bar. The pager declares it. An embedded page must not, or the buttons show two times while you swipe. The pager's mute button reads `ProfileListViewModel.muteWarningViewModel`. A stand-alone `ProfileDetailView` reads its own `muteWarningViewModel`.
+
+Mute warning: the yellow `speaker.slash.fill` button is in the top right of the pager and of `BrushingActivityView`, only while the device is muted. A tap opens a popover that says how to turn sound on. `GlistenApp` makes one `DeviceMuteMonitor` with the `Mute.shared` callback and passes it to `ProfileListViewModel`. `ProfileDetailViewModel.viewAppeared()` calls `start()`, which registers only one time. Each screen has its own `MuteWarningViewModel`, so a popover opens only on its own screen. Mute is not a status message, so the profile layout does not shift.
+
 With exactly one profile, `ProfileListViewModel` selects it automatically at launch.
 
 Sheets from the profile detail screen: parental gate → edit profile, and the Rewards Shop. `BrushingHistoryView` is pushed from "view all activity".
@@ -258,9 +264,10 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `SoundManager` — injected into `BrushingActivityViewModel`; `RealSoundManager` conforms in the Xcode target; `FakeSoundManager` is the default (used in tests/previews)
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
-- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, `onRegisterMuteCallback`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+- `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
 
-The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler` (and the other injected services) through explicitly.
+The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler`, `deviceMuteMonitor`, and the other injected services through explicitly.
 
 ### UIImage boundary
 

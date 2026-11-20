@@ -20,6 +20,11 @@ struct GlistenApp: App {
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var databaseErrorDescription: String?
+    /// Made one time, so `Mute.shared` gets one callback for the whole app.
+    @State private var deviceMuteMonitor = DeviceMuteMonitor { callback in
+        Mute.shared.notify = callback
+        Mute.shared.check()
+    }
 
     init() {
         // Do not create ProfileManager or a view model when the bootstrap fails. They would
@@ -57,10 +62,7 @@ struct GlistenApp: App {
                             SetUpRemindersTip.brushingEventCount = count
                             SetUpRemindersTip.hasRemindersEnabled = hasReminders
                         },
-                        onRegisterMuteCallback: { callback in
-                            Mute.shared.notify = callback
-                            Mute.shared.check()
-                        },
+                        deviceMuteMonitor: deviceMuteMonitor,
                         notificationScheduler: RealNotificationScheduler.shared
                     ))
                 } else {
