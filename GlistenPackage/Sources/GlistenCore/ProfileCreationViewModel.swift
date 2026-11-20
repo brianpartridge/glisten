@@ -97,8 +97,7 @@ public final class ProfileCreationViewModel: Identifiable {
         let birthday = birthdayDate()
 
         if let existing = existingProfile {
-            let updatedProfile = Profile(
-                id: existing.id,
+            let edit = ProfileEdit(
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
@@ -107,7 +106,10 @@ public final class ProfileCreationViewModel: Identifiable {
                 tintColor: state.tintColor,
                 brushingReminder: state.brushingReminder
             )
-            profileManager.updateProfile(updatedProfile)
+            guard let updatedProfile = profileManager.updateProfile(id: existing.id, with: edit) else {
+                dismiss()
+                return
+            }
             onProfileCreated?(updatedProfile)
         } else {
             let profile = Profile(
