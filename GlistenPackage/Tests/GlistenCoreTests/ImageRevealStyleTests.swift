@@ -19,6 +19,7 @@ struct ImageRevealStyleTests {
         #expect(ImageRevealStyle.bubbles.rawValue == "Bubbles")
         #expect(ImageRevealStyle.flip.rawValue == "Flip")
         #expect(ImageRevealStyle.slidingTiles.rawValue == "Sliding Tiles")
+        #expect(ImageRevealStyle.puzzlePieces.rawValue == "Puzzle Pieces")
     }
 
     @Test func slidingTilesDecodesFromItsStoredValue() throws {
@@ -26,6 +27,13 @@ struct ImageRevealStyleTests {
         #expect(decoded == .slidingTiles)
         #expect(ImageRevealStyle(rawValue: "Sliding Tiles") == .slidingTiles)
         #expect(ImageRevealStyle.slidingTiles.description.isEmpty == false)
+    }
+
+    @Test func puzzlePiecesDecodesFromItsStoredValue() throws {
+        let decoded = try JSONDecoder().decode(ImageRevealStyle.self, from: Data(#""Puzzle Pieces""#.utf8))
+        #expect(decoded == .puzzlePieces)
+        #expect(ImageRevealStyle(rawValue: "Puzzle Pieces") == .puzzlePieces)
+        #expect(ImageRevealStyle.puzzlePieces.description.isEmpty == false)
     }
 
     @Test func codableRoundtrip() throws {
