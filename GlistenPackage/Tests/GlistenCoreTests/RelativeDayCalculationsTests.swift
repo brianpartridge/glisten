@@ -66,4 +66,33 @@ struct RelativeDayCalculationsTests {
         #expect(RelativeDayCalculations.dayName(for: date, now: testNow, calendar: utc) == "Yesterday")
         #expect(RelativeDayCalculations.dayName(for: date, now: testNow, calendar: tokyo) == "Today")
     }
+
+    // MARK: - Middle of a sentence
+
+    private func phrase(_ dayOffset: Int, calendar: Calendar) -> String {
+        let day = calendar.date(byAdding: .day, value: dayOffset, to: testNow)!
+        let date = calendar.date(bySettingHour: 1, minute: 0, second: 0, of: day)!
+        return RelativeDayCalculations.dayPhrase(for: date, now: testNow, calendar: calendar)
+    }
+
+    @Test func dayPhraseUsesForWithANamedDay() {
+        #expect(phrase(0, calendar: testCalendar) == "for today")
+        #expect(phrase(-1, calendar: testCalendar) == "for yesterday")
+    }
+
+    @Test func dayPhraseUsesOnWithADate() {
+        #expect(phrase(-2, calendar: testCalendar) == "on Nov 8, 2026")
+        #expect(phrase(-6, calendar: testCalendar) == "on Nov 4, 2026")
+    }
+
+    @Test func middleOfSentenceNamesAreLocalized() {
+        let french = calendar("fr_FR")
+        let day = french.date(byAdding: .day, value: -1, to: testNow)!
+        #expect(RelativeDayCalculations.dayName(
+            for: day, now: testNow, calendar: french, context: .middleOfSentence
+        ) == "hier")
+        #expect(RelativeDayCalculations.dayName(
+            for: testNow, now: testNow, calendar: french, context: .middleOfSentence
+        ) == "aujourd’hui")
+    }
 }

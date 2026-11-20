@@ -213,10 +213,10 @@ public final class RewardsShopViewModel {
         now: Date,
         calendar: Calendar
     ) -> String {
-        let dayName = RelativeDayCalculations.dayName(
+        let dayPhrase = RelativeDayCalculations.dayPhrase(
             for: opportunity.gapDay, now: now, calendar: calendar
         )
         let brushes = opportunity.syntheticEventsNeeded == 1 ? "1 brush" : "\(opportunity.syntheticEventsNeeded) brushes"
-        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) on \(dayName)."
+        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) \(dayPhrase)."
     }
 }

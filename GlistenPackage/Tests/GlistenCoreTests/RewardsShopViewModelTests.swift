@@ -87,7 +87,18 @@ struct RewardsShopViewModelTests {
             Issue.record("Expected available")
             return
         }
-        #expect(summary == "Save your 3-day streak by adding 2 brushes on Yesterday.")
+        #expect(summary == "Save your 3-day streak by adding 2 brushes for yesterday.")
+    }
+
+    @Test func summaryNamesAnOlderGapDayWithItsDate() throws {
+        // Today and yesterday count, so the current run is 2 days and the gap is 2 days ago.
+        let (manager, profile) = makeManager(completedDayOffsets: [-5, -4, -3, -1, 0], tokens: 50)
+        let vm = makeVM(manager, profile)
+        guard case .available(let summary) = try #require(vm.state.items.first).availability else {
+            Issue.record("Expected available")
+            return
+        }
+        #expect(summary == "Save your 3-day streak by adding 2 brushes on Oct 9, 2026.")
     }
 
     @Test func summaryUsesSingularForOneBrush() throws {
@@ -99,7 +110,7 @@ struct RewardsShopViewModelTests {
             Issue.record("Expected available")
             return
         }
-        #expect(summary.contains("adding 1 brush on"))
+        #expect(summary == "Save your 3-day streak by adding 1 brush for yesterday.")
     }
 
     // MARK: - Confirmation
@@ -120,7 +131,9 @@ struct RewardsShopViewModelTests {
         #expect(confirmation.title == "Save your 3-day streak?")
         #expect(confirmation.cost == 50)
         #expect(confirmation.balanceAfter == 10)
-        #expect(confirmation.message.hasSuffix("This costs 50 tokens."))
+        #expect(
+            confirmation.message == "Save your 3-day streak by adding 2 brushes for yesterday. This costs 50 tokens."
+        )
     }
 
     @Test func cancelConfirmationClearsIt() {

@@ -161,7 +161,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
-- `RelativeDayCalculations.swift` — Localized "Today", "Yesterday", or medium date for a day, relative to an injected `now` in a calendar. The words come from the calendar's locale
+- `RelativeDayCalculations.swift` — Localized "Today", "Yesterday", or medium date for a day, relative to an injected `now` in a calendar. The words come from the calendar's locale. `dayPhrase` gives the middle-of-sentence form with its English preposition: "for today", "for yesterday", or "on Nov 8, 2026"
 - `TokenCalculations.swift` — Ledger entries to credit after a brush
 - `NotificationCalculations.swift` — reminder identifiers, time-of-day helpers, message copy
 - `ParentalGateCalculations.swift` — division challenge for the parental gate
