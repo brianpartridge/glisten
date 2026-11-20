@@ -18,6 +18,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     case slideDown = "Slide Down"
     case bubbles = "Bubbles"
     case flip = "Flip"
+    case slidingTiles = "Sliding Tiles"
 
     public var description: String {
         switch self {
@@ -29,6 +30,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
         case .slideDown: return "Image slides down from top to reveal"
         case .bubbles: return "Bubbles pop to reveal the image"
         case .flip: return "Tiles flip to reveal the image"
+        case .slidingTiles: return "A sliding tile puzzle solves itself"
         }
     }
 }

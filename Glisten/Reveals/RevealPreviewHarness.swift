@@ -239,4 +239,5 @@ extension RevealPreviewHarness {
 #Preview("Slide Down") { RevealPreviewHarness(style: .slideDown) }
 #Preview("Bubbles") { RevealPreviewHarness(style: .bubbles) }
 #Preview("Flip") { RevealPreviewHarness(style: .flip) }
+#Preview("Sliding Tiles") { RevealPreviewHarness(style: .slidingTiles) }
 #endif

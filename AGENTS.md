@@ -158,6 +158,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
 - `FlipRevealLayout.swift` — Flip reveal: a fixed grid near 120 tiles (`targetTileCount`, through `GridCalculations`) and a seeded reveal order from (aspect ratio, seed), the flip phase of each tile for (progress, duration), and the tile pose (rotation, face) for a phase. The tile count does not depend on the brush duration
+- `SlidingTileRevealLayout.swift` — Sliding Tiles reveal: a grid near 18 cells (3 x 6 on a phone, at least 3 x 3), a seeded solvable start with no tile at home and no home neighbors side by side, and the move list that solves it (breadth-first search one region at a time). Maps (progress, duration) to the board, the sliding tile, and the last-tile fade. The effect caches the layout, because the solver is too slow to run on each frame
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
@@ -319,6 +320,7 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 - Put a layout value in `GlistenCore`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
 - Give each part a pop or move start from 0 to 1. Add a pure phase function of (progress, duration). Express the motion length in seconds and divide it by the duration to get the window. Spread the starts over `0 ... (1 - window)`, so all motion is complete at progress 1. Apply the easing curve in the phase function.
 - In the effect, build the layout in `makeBody`. Keep the per-frame view work in proportion to the parts in motion, not to all parts. Skip parts that are done, and give each part view `Equatable` inputs. When many parts are idle, draw them in one `Canvas` inside an `Equatable` view, and make real views only for the parts in motion. Flip does this. Use `.everyFrame` when one motion is shorter than about 1 s.
+- When a layout is too slow to build on each frame (for example a search), keep the last layout in a `@MainActor` cache keyed by the grid and the seed. Sliding Tiles (`SlidingTileRevealEffect`) does this.
 - Do not report the end of the reveal from the view. The view model shows the full image at completion for every style.
 - Test in a new test file: the same seed gives the same layout, the layout covers the full size, all parts are in their start state at 0 and done at 1, the phase is monotonic, and the window scales with the duration.
 
