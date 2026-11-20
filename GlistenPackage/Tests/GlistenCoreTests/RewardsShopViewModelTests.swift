@@ -8,20 +8,25 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+/// The fixed "now" for the shop tests: 2026-10-11 15:00 UTC.
+private let shopNow = testCalendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
+
+@Suite(.dependencies {
+    $0.date.now = shopNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct RewardsShopViewModelTests {
     private let calendar = testCalendar
-    private var now: Date {
-        calendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
-    }
+    private let now = shopNow
 
     private func makeManager(
         completedDayOffsets: [Int] = [],
         tokens: Int = 0
     ) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", tintColor: .pink)
+        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
         let today = calendar.startOfDay(for: now)
         for offset in completedDayOffsets {
@@ -30,7 +35,7 @@ struct RewardsShopViewModelTests {
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
         if tokens > 0 {
-            manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession)])
+            manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession, timestamp: now)])
         }
         return (manager, profile)
     }
@@ -45,9 +50,7 @@ struct RewardsShopViewModelTests {
             profileManager: manager,
             profileId: profile.id,
             onPurchaseCompleted: onPurchaseCompleted,
-            onDismiss: onDismiss,
-            now: { [now] in now },
-            calendar: calendar
+            onDismiss: onDismiss
         )
     }
 
@@ -179,7 +182,7 @@ struct RewardsShopViewModelTests {
         let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
         vm.itemTapped(.streakKeeper)
         // Balance drops after confirmation was shown.
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: -40, reason: .streakKeeperRedemption)])
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: -40, reason: .streakKeeperRedemption, timestamp: testNow)])
 
         vm.confirmPurchase()
 

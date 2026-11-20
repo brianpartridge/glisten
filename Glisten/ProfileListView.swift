@@ -166,7 +166,9 @@ struct ProfileRowView: View {
                     .font(.headline)
 
                 HStack(spacing: 4) {
-                    let streak = StreakCalculations.currentStreak(from: events)
+                    let streak = StreakCalculations.currentStreak(
+                        from: events, referenceDate: Date(), calendar: .current
+                    )
                     if streak > 1 {
                         Image(systemName: "flame.fill")
                             .foregroundStyle(.orange)

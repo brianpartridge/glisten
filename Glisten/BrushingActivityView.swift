@@ -327,7 +327,7 @@ struct ConfettiPiece: Identifiable {
     NavigationStack {
         BrushingActivityView(viewModel: BrushingActivityViewModel(
             profileManager: manager,
-            profile: Profile(name: "Emma", avatarImageData: nil),
+            profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil),
             photoService: FakePhotoService(),
             dismiss: {}
         ))

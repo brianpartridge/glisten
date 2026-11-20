@@ -257,7 +257,9 @@ struct LegacyProfile: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        birthday = try container.decodeIfPresent(Date.self, forKey: .birthday) ?? Date()
+        // Old files have no birthday. The fallback is "now" from the date dependency, so a test controls it.
+        @Dependency(\.date.now) var now
+        birthday = try container.decodeIfPresent(Date.self, forKey: .birthday) ?? now
         avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
         selectedAlbumIdentifier = try container.decodeIfPresent(String.self, forKey: .selectedAlbumIdentifier)
         imageRevealStyle = try container.decode(String.self, forKey: .imageRevealStyle)

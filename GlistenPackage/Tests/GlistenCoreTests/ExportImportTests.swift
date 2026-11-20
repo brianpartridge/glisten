@@ -101,7 +101,7 @@ struct ExportImportTests {
         let data = try manager.exportData()
 
         // Change the database, so the import must replace everything.
-        manager.addProfile(Profile(name: "Extra"))
+        manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
         manager.deleteEvent(seeded.keeper)
         manager.setMilestoneRecord(.none, for: emmaID)
 
@@ -214,6 +214,16 @@ struct ExportImportTests {
         #expect(profile.brushingReminder.morningHour == 8)
         #expect(profile.lastCelebratedMilestone == 0)
         #expect(profile.celebratedStreakStart == nil)
+    }
+
+    @Test(.dependencies { $0.date.now = testNow })
+    func legacyProfileWithoutBirthdayUsesTheDateDependency() throws {
+        let json = """
+        {"id": "00000000-0000-0000-0000-0000000000D0", "name": "No Birthday",
+         "imageRevealStyle": "Bubbles", "tintColor": "Blue", "brushingEvents": []}
+        """
+        let profile = try JSONDecoder().decode(LegacyProfile.self, from: Data(json.utf8))
+        #expect(profile.birthday == testNow)
     }
 
     // MARK: - Failures change nothing

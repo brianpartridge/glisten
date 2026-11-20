@@ -30,7 +30,7 @@ struct BootstrapDatabaseIsolationTests {
             #expect(database.path == ":memory:")
 
             let manager = ProfileManager()
-            manager.addProfile(Profile(name: "Emma"))
+            manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
             #expect(manager.profiles.map(\.name) == ["Emma"])
         }
 
@@ -118,7 +118,7 @@ struct KeyValueStoreIsolationTests {
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let calendar = testCalendar
         let now = testNow
