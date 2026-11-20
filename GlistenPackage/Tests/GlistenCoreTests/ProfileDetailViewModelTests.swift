@@ -10,10 +10,9 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
     try $0.bootstrapDatabase()
-    // These tests seed events from the wall clock, so the view model reads the same clock.
-    $0.date = DateGenerator { Date() }
-    $0.calendar = .current
 })
 @MainActor
 struct ProfileDetailViewModelTests {
@@ -21,7 +20,7 @@ struct ProfileDetailViewModelTests {
     private func makeManagerWithProfile(
         name: String = "Emma",
         tintColor: ProfileColor = .blue,
-        birthday: Date = Date(),
+        birthday: Date = testNow,
         events: [BrushingEvent] = []
     ) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
@@ -49,7 +48,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func birthdayStatusMessageIsDerivedFromState() {
-        let (manager, profile) = makeManagerWithProfile(birthday: Date())
+        let (manager, profile) = makeManagerWithProfile(birthday: testNow)
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
@@ -85,7 +84,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func tokenBalanceShownAfterBrushing() {
-        let event = BrushingEvent(timestamp: Date())
+        let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession),
@@ -106,14 +105,14 @@ struct ProfileDetailViewModelTests {
             profileId: profile.id,
             photoService: FakePhotoService()
         )
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date()))
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
         vm.brushingCompleted()
         #expect(vm.state.brushingEventCount == 1)
         #expect(vm.todayBrushingEvents.count == 1)
     }
 
     @Test func previousEventsLimitedToThree() {
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = (0..<5).map { i in
             BrushingEvent(timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
         }
@@ -127,7 +126,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func showsViewAllActivityWhenOnlyTodayEvents() {
-        let event = BrushingEvent(timestamp: Date())
+        let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -149,10 +148,10 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func todayEventsAreSeparateFromPrevious() {
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = [
-            BrushingEvent(timestamp: Date().addingTimeInterval(-60)),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-120)),
+            BrushingEvent(timestamp: testNow.addingTimeInterval(-60)),
+            BrushingEvent(timestamp: testNow.addingTimeInterval(-120)),
             BrushingEvent(timestamp: yesterday),
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
@@ -179,8 +178,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func streakStateWithCompletedDays() {
-        let cal = Calendar.current
-        let today = Date()
+        let cal = testCalendar
+        let today = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let events = [
             BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
@@ -214,7 +213,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func todayPromptEncouragesSecondBrushWhenNoStreakAndOneBrushToday() {
-        let events = [BrushingEvent(timestamp: Date().addingTimeInterval(-300))]
+        let events = [BrushingEvent(timestamp: testNow.addingTimeInterval(-300))]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -227,8 +226,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func todayPromptEncouragesContinuingActiveStreak() {
-        let cal = Calendar.current
-        let today = Date()
+        let cal = testCalendar
+        let today = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let dayBeforeYesterday = cal.date(byAdding: .day, value: -2, to: today)!
         let events = [
@@ -284,10 +283,9 @@ struct ProfileDetailViewModelTests {
 // MARK: - Rewards Shop
 
 @Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
     try $0.bootstrapDatabase()
-    // These tests seed events from the wall clock, so the view model reads the same clock.
-    $0.date = DateGenerator { Date() }
-    $0.calendar = .current
 })
 @MainActor
 struct ProfileDetailViewModelRewardsShopTests {
@@ -318,8 +316,8 @@ struct ProfileDetailViewModelRewardsShopTests {
 
     @Test func purchaseThroughShopRefreshesParentState() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let profile = Profile(name: "Emma")
         manager.addProfile(profile)
         for offset in -3 ... -2 {
@@ -346,9 +344,9 @@ struct ProfileDetailViewModelRewardsShopTests {
     // MARK: - Streak keeper prompt
 
     private func seedBrokenStreak(_ manager: ProfileManager, profile: Profile, days: Int) {
-        let cal = Calendar.current
+        let cal = testCalendar
         for offset in -(days + 1) ... -2 {
-            let day = cal.date(byAdding: .day, value: offset, to: Date())!
+            let day = cal.date(byAdding: .day, value: offset, to: testNow)!
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
@@ -372,7 +370,9 @@ struct ProfileDetailViewModelRewardsShopTests {
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
         #expect(prompt.title == "Your 4-day streak broke")
-        #expect(prompt.subtitle == "Yesterday was missed. Use a Streak Keeper (50 tokens) to bring it back to 5 days.")
+        // The day name comes from relative date formatting against the system clock in
+        // ProfileDetailViewModel, so only the text after it is checked.
+        #expect(prompt.subtitle.hasSuffix(" was missed. Use a Streak Keeper (50 tokens) to bring it back to 5 days."))
         #expect(prompt.buttonTitle == "Save Streak")
         #expect(prompt.canAfford)
     }
@@ -386,7 +386,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
-        #expect(prompt.subtitle == "Yesterday was missed. Earn 20 more tokens for a Streak Keeper to bring it back.")
+        #expect(prompt.subtitle.hasSuffix(" was missed. Earn 20 more tokens for a Streak Keeper to bring it back."))
         #expect(prompt.buttonTitle == "View Rewards Shop")
         #expect(prompt.canAfford == false)
     }

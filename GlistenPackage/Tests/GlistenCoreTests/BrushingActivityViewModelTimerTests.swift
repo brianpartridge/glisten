@@ -11,56 +11,10 @@ import Foundation
 import Testing
 @testable import GlistenCore
 
-/// A fixed "now" for brush tests. It is a whole number of seconds, so date math is exact.
-let brushTestNow = Date(timeIntervalSinceReferenceDate: 816_000_000)
-
-let brushTestCalendar: Calendar = {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC")!
-    return calendar
-}()
-
-/// A deterministic random number generator (SplitMix64) for the brush seed.
-struct FakeRandomNumberGenerator: RandomNumberGenerator, Sendable {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-}
-
-/// Drives the brush timer in tests. Moves the test clock and the date dependency together,
-/// in 0.1 s steps, which is the interval of the brush timer.
-final class BrushTime: Sendable {
-    let clock = TestClock()
-    private let elapsedMilliseconds = LockIsolated(0)
-
-    var now: Date {
-        brushTestNow.addingTimeInterval(Double(elapsedMilliseconds.value) / 1_000)
-    }
-
-    func advance(seconds: Double) async {
-        let steps = Int((seconds * 10).rounded())
-        for _ in 0..<steps {
-            elapsedMilliseconds.withValue { $0 += 100 }
-            await clock.advance(by: .milliseconds(100))
-        }
-    }
-
-    /// Moves only the date, with no clock tick. This is the gap between two timer ticks.
-    func advanceDateOnly(seconds: Double) {
-        elapsedMilliseconds.withValue { $0 += Int((seconds * 1_000).rounded()) }
-    }
-}
-
 // The suite does not set `date` or `continuousClock`. Each view model captures them from
 // `BrushTime` at init. A value set here would override the captured value inside the timer task.
 @Suite(.serialized, .dependencies {
-    $0.calendar = brushTestCalendar
+    $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(FakeRandomNumberGenerator(state: 0))
     try $0.bootstrapDatabase()
 })

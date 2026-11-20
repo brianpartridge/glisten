@@ -108,10 +108,9 @@ struct LegacyMigrationTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
     try $0.bootstrapDatabase()
-    // This test seeds events from the wall clock, so the view model reads the same clock.
-    $0.date = DateGenerator { Date() }
-    $0.calendar = .current
 })
 struct KeyValueStoreIsolationTests {
     @Test func milestoneWriteGoesToDatabaseAndNotToAnyStore() throws {
@@ -121,8 +120,8 @@ struct KeyValueStoreIsolationTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma")
         manager.addProfile(profile)
-        let calendar = Calendar.current
-        let now = Date()
+        let calendar = testCalendar
+        let now = testNow
         for offset in -3 ... -1 {
             let day = calendar.date(byAdding: .day, value: offset, to: now)!
             for hour in [8, 20] {

@@ -9,7 +9,7 @@ import Foundation
 
 struct StreakCalculationsTests {
 
-    private let calendar = Calendar.current
+    private let calendar = testCalendar
 
     private func date(year: Int, month: Int, day: Int, hour: Int = 12) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
@@ -52,7 +52,7 @@ struct StreakCalculationsTests {
     // MARK: - currentStreak
 
     @Test func currentStreakEmptyEvents() {
-        let streak = StreakCalculations.currentStreak(from: [], referenceDate: Date(), calendar: calendar)
+        let streak = StreakCalculations.currentStreak(from: [], referenceDate: testNow, calendar: calendar)
         #expect(streak == 0)
     }
 

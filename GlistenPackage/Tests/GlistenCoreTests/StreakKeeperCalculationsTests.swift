@@ -8,8 +8,8 @@ import Foundation
 @testable import GlistenCore
 
 struct StreakKeeperCalculationsTests {
-    private let calendar = Calendar(identifier: .gregorian)
-    // Fixed reference: 2026-10-11 at 15:00 local
+    private let calendar = testCalendar
+    // Fixed reference: 2026-10-11 at 15:00 UTC
     private var now: Date {
         calendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
     }
@@ -148,7 +148,7 @@ struct StreakKeeperCalculationsTests {
         let events = completeDays(-4 ... -2) + [event(dayOffset: -1, hour: 7)]
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
         let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(), for: opp, existingEvents: events, calendar: calendar)
-        #expect(synthetic.count == 1)
+        try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.eveningHour)
     }
 
@@ -156,7 +156,7 @@ struct StreakKeeperCalculationsTests {
         let events = completeDays(-4 ... -2) + [event(dayOffset: -1, hour: 21)]
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
         let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(), for: opp, existingEvents: events, calendar: calendar)
-        #expect(synthetic.count == 1)
+        try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.morningHour)
     }
 

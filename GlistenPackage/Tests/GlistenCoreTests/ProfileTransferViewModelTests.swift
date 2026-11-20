@@ -21,7 +21,12 @@ struct ProfileTransferViewModelTests {
         }
     ) -> (ProfileTransferViewModel, ProfileManager) {
         let manager = profileManager ?? ProfileManager()
-        let vm = ProfileTransferViewModel(profileManager: manager, dismiss: dismiss, readFile: readFile)
+        let vm = ProfileTransferViewModel(
+            profileManager: manager,
+            dismiss: dismiss,
+            currentDate: { testNow },
+            readFile: readFile
+        )
         return (vm, manager)
     }
 

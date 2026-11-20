@@ -57,7 +57,7 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: Date())
+        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, brushingEventID: event.id),
@@ -71,7 +71,7 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: Date())
+        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, brushingEventID: event.id),
@@ -106,13 +106,13 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
-        #expect(manager.streakKeeperOpportunity(for: profile.id) == nil)
+        #expect(manager.streakKeeperOpportunity(for: profile.id, now: testNow, calendar: testCalendar) == nil)
     }
 
     @Test func noOpportunityWhenYesterdayComplete() {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -123,8 +123,8 @@ struct TokenLedgerTests {
 
     @Test func opportunityWhenYesterdayMissedAfterStreak() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal, days: 3)
@@ -141,14 +141,14 @@ struct TokenLedgerTests {
         manager.addProfile(profile)
         manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession)])
         #expect(throws: RewardError.streakKeeperNotEligible) {
-            try manager.redeemStreakKeeper(for: profile.id)
+            try manager.redeemStreakKeeper(for: profile.id, now: testNow, calendar: testCalendar)
         }
     }
 
     @Test func redeemStreakKeeperFailsWithInsufficientTokens() {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
@@ -163,8 +163,8 @@ struct TokenLedgerTests {
 
     @Test func redeemStreakKeeperDeductsTokensAndRestoresStreak() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -182,8 +182,8 @@ struct TokenLedgerTests {
 
     @Test func redeemStreakKeeperInsertsStreakKeeperEventsAndLinksDebit() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -204,8 +204,8 @@ struct TokenLedgerTests {
 
     @Test func redeemStreakKeeperInsertsOnlyOneEventForPartialDay() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
@@ -222,8 +222,8 @@ struct TokenLedgerTests {
 
     @Test func redeemStreakKeeperCannotBeRepeated() throws {
         let manager = ProfileManager()
-        let cal = Calendar.current
-        let now = Date()
+        let cal = testCalendar
+        let now = testNow
         let profile = Profile(name: "Test")
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
