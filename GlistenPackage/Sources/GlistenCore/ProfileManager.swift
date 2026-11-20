@@ -110,8 +110,22 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        let entries = ledgerEntries(for: profileID)
-        return max(0, entries.reduce(0) { $0 + $1.amount })
+        Self.balance(of: ledgerEntries(for: profileID))
+    }
+
+    /// The sum of the amounts, and at least 0. If a sum overflows `Int`, the ledger is bad:
+    /// this reports an issue and gives 0, so nothing can be spent and the app does not stop.
+    nonisolated static func balance(of entries: [TokenLedgerEntry]) -> Int {
+        var sum = 0
+        for entry in entries {
+            let (next, overflow) = sum.addingReportingOverflow(entry.amount)
+            guard !overflow else {
+                reportIssue("Token ledger sum overflow for profile \(entry.profileID). Using a balance of 0.")
+                return 0
+            }
+            sum = next
+        }
+        return max(0, sum)
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
@@ -178,7 +192,7 @@ public final class ProfileManager {
             let entries = try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
                 .fetchAll(db)
-            let balance = max(0, entries.reduce(0) { $0 + $1.amount })
+            let balance = Self.balance(of: entries)
             guard balance >= cost else {
                 throw RewardError.insufficientTokens
             }
@@ -227,73 +241,32 @@ public final class ProfileManager {
 
     // MARK: - Import / Export
 
+    /// Exports all profiles, events, and token ledger entries in export format version 2.
+    ///
+    /// The reads run in one transaction, so the file is a consistent snapshot. A read error is
+    /// thrown, so a failed read never gives a file with missing data.
     public func exportData() throws -> Data {
-        let allProfiles = profiles
-        let allEvts = allEvents()
-
-        let exports = allProfiles.map { profile -> LegacyProfile in
-            let profileEvents = allEvts
-                .filter { $0.profileID == profile.id }
-                .map { LegacyBrushingEvent(id: $0.id, timestamp: $0.timestamp, photoLocalIdentifier: $0.photoLocalIdentifier) }
-            return LegacyProfile(
-                id: profile.id,
-                name: profile.name,
-                birthday: profile.birthday,
-                avatarImageData: profile.avatarImageData,
-                selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-                imageRevealStyle: profile.imageRevealStyle.rawValue,
-                tintColor: profile.tintColor.rawValue,
-                brushingEvents: profileEvents,
-                brushingReminder: LegacyBrushingReminder(
-                    morningEnabled: profile.brushingReminder.morningEnabled,
-                    morningHour: profile.brushingReminder.morningHour,
-                    morningMinute: profile.brushingReminder.morningMinute,
-                    eveningEnabled: profile.brushingReminder.eveningEnabled,
-                    eveningHour: profile.brushingReminder.eveningHour,
-                    eveningMinute: profile.brushingReminder.eveningMinute
-                )
-            )
+        let file = try database.read { db in
+            try ExportV2.File.snapshot(db)
         }
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .prettyPrinted
-        return try encoder.encode(exports)
+        return try ExportV2.encoder().encode(file)
     }
 
-    public func importProfiles(from data: Data) throws {
-        let imported = try JSONDecoder().decode([LegacyProfile].self, from: data)
+    /// The number of profiles in an export file of any supported format. Throws if the file
+    /// is not a valid export.
+    public nonisolated static func exportProfileCount(in data: Data) throws -> Int {
+        try ExportFile.decode(data).profileCount
+    }
 
+    /// Replaces all profiles, events, and token ledger entries with the contents of the file.
+    ///
+    /// Reads export format version 2 and the legacy format (a bare array of profiles). The
+    /// file is decoded before the write, and the write is one transaction, so an error leaves
+    /// the database unchanged.
+    public func importProfiles(from data: Data) throws {
+        let file = try ExportFile.decode(data)
         try database.write { db in
-            try Profile.delete().execute(db)
-            for legacy in imported {
-                let profile = Profile(
-                    id: legacy.id,
-                    name: legacy.name,
-                    birthday: legacy.birthday,
-                    avatarImageData: legacy.avatarImageData,
-                    selectedAlbumIdentifier: legacy.selectedAlbumIdentifier,
-                    imageRevealStyle: ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
-                    tintColor: ProfileColor(rawValue: legacy.tintColor) ?? .blue,
-                    brushingReminder: BrushingReminder(
-                        morningEnabled: legacy.brushingReminder.morningEnabled,
-                        morningHour: legacy.brushingReminder.morningHour,
-                        morningMinute: legacy.brushingReminder.morningMinute,
-                        eveningEnabled: legacy.brushingReminder.eveningEnabled,
-                        eveningHour: legacy.brushingReminder.eveningHour,
-                        eveningMinute: legacy.brushingReminder.eveningMinute
-                    )
-                )
-                try Profile.insert { profile }.execute(db)
-                for event in legacy.brushingEvents {
-                    let brushingEvent = BrushingEvent(
-                        id: event.id,
-                        profileID: legacy.id,
-                        timestamp: event.timestamp,
-                        photoLocalIdentifier: event.photoLocalIdentifier
-                    )
-                    try BrushingEvent.insert { brushingEvent }.execute(db)
-                }
-            }
+            try file.replaceAll(in: db)
         }
         loadProfiles()
     }
