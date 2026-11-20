@@ -326,36 +326,44 @@ struct ConfettiPiece: Identifiable {
     var opacity: Double
 }
 
+/// Creates a brushing view model whose profile is saved in the preview database, so a
+/// completed brush can save its event.
+@MainActor
+private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel {
+    // swiftlint:disable:next force_try
+    try! bootstrapGlisten()
+    let manager = ProfileManager()
+    manager.addProfile(profile)
+    return BrushingActivityViewModel(
+        profileManager: manager,
+        profile: profile,
+        photoService: FakePhotoService(),
+        dismiss: {}
+    )
+}
+
 #Preview {
+    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", avatarImageData: nil))
     NavigationStack {
-        BrushingActivityView(viewModel: BrushingActivityViewModel(
-            profileManager: ProfileManager(),
-            profile: Profile(name: "Emma", avatarImageData: nil),
-            photoService: FakePhotoService(),
-            dismiss: {}
-        ))
+        BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo") {
+    @Previewable @State var viewModel = makePreviewViewModel(
+        profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink)
+    )
     NavigationStack {
-        BrushingActivityView(viewModel: BrushingActivityViewModel(
-            profileManager: ProfileManager(),
-            profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink),
-            photoService: FakePhotoService(),
-            dismiss: {}
-        ))
+        BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo, dark") {
+    @Previewable @State var viewModel = makePreviewViewModel(
+        profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink)
+    )
     NavigationStack {
-        BrushingActivityView(viewModel: BrushingActivityViewModel(
-            profileManager: ProfileManager(),
-            profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink),
-            photoService: FakePhotoService(),
-            dismiss: {}
-        ))
+        BrushingActivityView(viewModel: viewModel)
     }
     .preferredColorScheme(.dark)
 }
