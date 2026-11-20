@@ -261,12 +261,8 @@ public final class BrushingActivityViewModel {
         if case .completed = newValue {
             onSetIdleTimerDisabled?(false)
             saveBrushingEvent()
-            // Non-flip styles fully reveal the image at progress=1.0, so transition immediately.
-            // The .flip style waits for `imageRevealed()` to be called from the grid when its
-            // last tile animation completes.
-            if state.imageRevealStyle != .flip {
-                imageRevealed()
-            }
+            // Every reveal style is fully visible with all motion complete at progress 1.
+            imageRevealed()
         } else {
             state.imagePresentation = .scaledFullScreenGrid
             state.showConfetti = false
@@ -277,10 +273,8 @@ public final class BrushingActivityViewModel {
         }
     }
 
-    /// Called when the reveal effect finishes and the full image is visible — for `.flip`
-    /// this is wired from the grid's last-tile animation completion; for other styles it's
-    /// called immediately when brushing completes.
-    public func imageRevealed() {
+    /// Shows the full image after the reveal. Brushing completion calls it for every style.
+    private func imageRevealed() {
         guard state.imagePresentation == .scaledFullScreenGrid else { return }
         withAnimation(.easeInOut(duration: 0.4)) {
             state.imagePresentation = .scaledFullScreenImage

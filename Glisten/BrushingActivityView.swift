@@ -27,8 +27,6 @@ struct BrushingActivityView: View {
             brushingState: viewModel.state.brushingState,
             timeline: viewModel.state.timeline
         )
-        // TEMPORARY: Flip reports the end of its last tile animation. Phase 4 of issue #22 removes this.
-        .environment(\.flipRevealCompleted, FlipRevealCompletedAction { viewModel.imageRevealed() })
     }
 
     @ViewBuilder
