@@ -24,6 +24,8 @@ struct RevealPreviewHarness: View {
     @State private var seed: UInt64 = 1
     /// The last timeline date that playback used. `nil` until the first frame after Play.
     @State private var playbackBaseline: Date?
+    /// Changes when Play starts again from the end, so a stateful adapter starts fresh.
+    @State private var replayCount = 0
 
     /// Shows one style.
     init(style: ImageRevealStyle) {
@@ -69,7 +71,7 @@ struct RevealPreviewHarness: View {
     }
 
     private var resetIdentity: ResetIdentity {
-        ResetIdentity(style: style, duration: duration, seed: seed)
+        ResetIdentity(style: style, duration: duration, seed: seed, replayCount: replayCount)
     }
 
     private var controls: some View {
@@ -126,6 +128,7 @@ struct RevealPreviewHarness: View {
     private func playButtonTapped() {
         if !isPlaying && progress >= 1 {
             progress = 0
+            replayCount += 1
         }
         playbackBaseline = nil
         isPlaying.toggle()
@@ -152,6 +155,7 @@ private struct ResetIdentity: Hashable {
     let style: ImageRevealStyle
     let duration: PreviewDuration
     let seed: UInt64
+    let replayCount: Int
 }
 
 private enum PlaybackSpeed: CaseIterable {
