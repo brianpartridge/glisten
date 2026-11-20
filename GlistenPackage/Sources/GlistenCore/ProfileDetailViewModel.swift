@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SwiftUI
 import UserNotifications
@@ -353,11 +354,13 @@ public final class ProfileDetailViewModel {
     }
 
     private func lastCelebratedMilestone(for profileId: UUID) -> Int {
-        UserDefaults.standard.integer(forKey: "streakMilestone.\(profileId.uuidString)")
+        @Dependency(\.keyValueStore) var keyValueStore
+        return keyValueStore.integer(forKey: "streakMilestone.\(profileId.uuidString)")
     }
 
     private func saveCelebratedMilestone(_ milestone: Int, for profileId: UUID) {
-        UserDefaults.standard.set(milestone, forKey: "streakMilestone.\(profileId.uuidString)")
+        @Dependency(\.keyValueStore) var keyValueStore
+        keyValueStore.set(milestone, forKey: "streakMilestone.\(profileId.uuidString)")
     }
 
     private func checkMuteState() {
