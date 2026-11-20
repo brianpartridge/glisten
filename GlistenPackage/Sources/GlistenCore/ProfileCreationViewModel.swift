@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SwiftUI
 
@@ -45,6 +46,9 @@ public final class ProfileCreationViewModel: Identifiable {
     private let albumTitleProvider: ((String) -> String?)?
     private let notificationScheduler: any NotificationScheduler
 
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
+
     public var canSave: Bool {
         !state.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && avatarImageData != nil
     }
@@ -68,7 +72,7 @@ public final class ProfileCreationViewModel: Identifiable {
 
         if let profile = existingProfile {
             state.name = profile.name
-            let comps = Calendar.current.dateComponents([.month, .day], from: profile.birthday)
+            let comps = calendar.dateComponents([.month, .day], from: profile.birthday)
             state.birthdayMonth = comps.month ?? 1
             state.birthdayDay = comps.day ?? 1
             state.avatarImageData = profile.avatarImageData
@@ -158,7 +162,7 @@ public final class ProfileCreationViewModel: Identifiable {
         comps.year = 2000
         comps.month = state.birthdayMonth
         comps.day = state.birthdayDay
-        return Calendar.current.date(from: comps) ?? Date()
+        return calendar.date(from: comps) ?? now
     }
 
     // MARK: - Notifications
@@ -178,9 +182,16 @@ public final class ProfileCreationViewModel: Identifiable {
 
     public var morningTimeBinding: Binding<Date> {
         Binding(
-            get: { NotificationCalculations.timeOfDay(hour: self.state.brushingReminder.morningHour, minute: self.state.brushingReminder.morningMinute) },
+            get: {
+                NotificationCalculations.timeOfDay(
+                    hour: self.state.brushingReminder.morningHour,
+                    minute: self.state.brushingReminder.morningMinute,
+                    referenceDate: self.now,
+                    calendar: self.calendar
+                )
+            },
             set: { newDate in
-                let comps = NotificationCalculations.components(from: newDate)
+                let comps = NotificationCalculations.components(from: newDate, calendar: self.calendar)
                 self.state.brushingReminder.morningHour = comps.hour
                 self.state.brushingReminder.morningMinute = comps.minute
             }
@@ -189,9 +200,16 @@ public final class ProfileCreationViewModel: Identifiable {
 
     public var eveningTimeBinding: Binding<Date> {
         Binding(
-            get: { NotificationCalculations.timeOfDay(hour: self.state.brushingReminder.eveningHour, minute: self.state.brushingReminder.eveningMinute) },
+            get: {
+                NotificationCalculations.timeOfDay(
+                    hour: self.state.brushingReminder.eveningHour,
+                    minute: self.state.brushingReminder.eveningMinute,
+                    referenceDate: self.now,
+                    calendar: self.calendar
+                )
+            },
             set: { newDate in
-                let comps = NotificationCalculations.components(from: newDate)
+                let comps = NotificationCalculations.components(from: newDate, calendar: self.calendar)
                 self.state.brushingReminder.eveningHour = comps.hour
                 self.state.brushingReminder.eveningMinute = comps.minute
             }
