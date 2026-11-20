@@ -42,8 +42,13 @@ struct BrushingActivityView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground)
-                .ignoresSafeArea()
+            if viewModel.state.photoStatus == .unavailable {
+                // No photo to reveal: show the same background as the profile screen.
+                AmbientBackgroundView(accentColor: tintColor)
+            } else {
+                Color(uiColor: .systemBackground)
+                    .ignoresSafeArea()
+            }
 
             if let backgroundImage {
                 switch viewModel.state.imagePresentation {
@@ -330,4 +335,27 @@ struct ConfettiPiece: Identifiable {
             dismiss: {}
         ))
     }
+}
+
+#Preview("No photo") {
+    NavigationStack {
+        BrushingActivityView(viewModel: BrushingActivityViewModel(
+            profileManager: ProfileManager(),
+            profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink),
+            photoService: FakePhotoService(),
+            dismiss: {}
+        ))
+    }
+}
+
+#Preview("No photo, dark") {
+    NavigationStack {
+        BrushingActivityView(viewModel: BrushingActivityViewModel(
+            profileManager: ProfileManager(),
+            profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink),
+            photoService: FakePhotoService(),
+            dismiss: {}
+        ))
+    }
+    .preferredColorScheme(.dark)
 }
