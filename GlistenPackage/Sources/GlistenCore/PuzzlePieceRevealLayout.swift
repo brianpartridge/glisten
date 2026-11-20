@@ -171,31 +171,42 @@ public struct PuzzlePieceRevealLayout: Equatable, Sendable {
 
     /// Picks pieces until all are placed. Each pick is one random piece, or a run.
     ///
-    /// If half the pieces are placed and no run of `runLengthRange.lowerBound` or more exists yet,
-    /// the picks are runs until one is that long. So every brush shows at least one run.
+    /// Every brush shows at least one run of 3 or more, on every grid down to the 2 x 2 minimum.
+    /// To make sure, the planner first reserves 3 connected pieces. Other picks skip them. When a
+    /// run of 3 or more happens by chance, the reserve is released. Otherwise, when half the pieces
+    /// are placed or only reserved pieces are left, the next pick is a run that starts with the reserve.
     private static func placementPlan(
         columns: Int,
         rows: Int,
         using generator: inout SeededRandomNumberGenerator
     ) -> (order: [Int], runs: [Run]) {
         var planner = PlacementPlanner(columns: columns, rows: rows)
+        let reserve = planner.reserveConnectedTriple(using: &generator)
         var runs: [Run] = []
         var hasLongRun = false
         while !planner.remaining.isEmpty {
-            let mustRun = !hasLongRun && planner.remaining.count <= columns * rows / 2
-            let first = planner.remaining[generator.nextIndex(below: planner.remaining.count)]
-            guard mustRun || generator.nextUnitInterval() < runChance else {
-                planner.place(first)
-                continue
+            let available = planner.available
+            let mustUseReserve = !hasLongRun && (available.isEmpty || planner.remaining.count <= columns * rows / 2)
+            var start = reserve
+            if !mustUseReserve {
+                start = [available[generator.nextIndex(below: available.count)]]
+                guard generator.nextUnitInterval() < runChance else {
+                    planner.place(start[0])
+                    continue
+                }
             }
             let length = runLengthRange.lowerBound + generator.nextIndex(below: runLengthRange.count)
             let kind: RunKind = generator.nextIndex(below: 2) == 0 ? .edge : .cluster
-            let run = planner.placeRun(from: first, kind: kind, length: length, using: &generator)
+            if mustUseReserve {
+                planner.releaseReserve()
+            }
+            let run = planner.placeRun(from: start, kind: kind, length: length, using: &generator)
             if run.count >= 2 {
                 runs.append(Run(kind: kind, pieces: run))
             }
-            if run.count >= runLengthRange.lowerBound {
+            if run.count >= runLengthRange.lowerBound, !hasLongRun {
                 hasLongRun = true
+                planner.releaseReserve()
             }
         }
         return (planner.order, runs)
@@ -208,6 +219,8 @@ public struct PuzzlePieceRevealLayout: Equatable, Sendable {
         /// The unplaced piece IDs in ID order, so a random index picks the same piece on every device.
         var remaining: [Int]
         var isPlaced: [Bool]
+        /// Pieces that other picks skip until the reserve is released.
+        var isReserved: [Bool]
         var order: [Int] = []
 
         init(columns: Int, rows: Int) {
@@ -215,6 +228,33 @@ public struct PuzzlePieceRevealLayout: Equatable, Sendable {
             self.rows = rows
             remaining = Array(0 ..< columns * rows)
             isPlaced = [Bool](repeating: false, count: columns * rows)
+            isReserved = [Bool](repeating: false, count: columns * rows)
+        }
+
+        /// The unplaced pieces that are not reserved, in ID order.
+        var available: [Int] {
+            remaining.filter { !isReserved[$0] }
+        }
+
+        /// Reserves 3 random connected pieces, ordered so each shares an edge with the one before.
+        /// Every grid of at least 2 x 2 has such a group.
+        mutating func reserveConnectedTriple(using generator: inout SeededRandomNumberGenerator) -> [Int] {
+            let first = remaining[generator.nextIndex(below: remaining.count)]
+            let firstNeighbors = unplacedNeighbors(of: first)
+            let second = firstNeighbors[generator.nextIndex(below: firstNeighbors.count)]
+            let secondNeighbors = unplacedNeighbors(of: second).filter { $0 != first }
+            let thirdCandidates = secondNeighbors + firstNeighbors.filter { $0 != second }
+            let third = thirdCandidates[generator.nextIndex(below: thirdCandidates.count)]
+            // A third piece next to the first goes at the front, so the order stays an edge path.
+            let triple = secondNeighbors.contains(third) ? [first, second, third] : [third, first, second]
+            for id in triple {
+                isReserved[id] = true
+            }
+            return triple
+        }
+
+        mutating func releaseReserve() {
+            isReserved = [Bool](repeating: false, count: isReserved.count)
         }
 
         mutating func place(_ id: Int) {
@@ -223,15 +263,18 @@ public struct PuzzlePieceRevealLayout: Equatable, Sendable {
             order.append(id)
         }
 
-        /// Places `first`, then connected pieces until the run has `length` pieces or no piece connects.
+        /// Places `start`, then connected pieces until the run has `length` pieces or no piece connects.
+        /// `start` must be an edge path of unplaced pieces.
         mutating func placeRun(
-            from first: Int,
+            from start: [Int],
             kind: RunKind,
             length: Int,
             using generator: inout SeededRandomNumberGenerator
         ) -> [Int] {
-            place(first)
-            var run = [first]
+            for id in start {
+                place(id)
+            }
+            var run = start
             while run.count < length {
                 let candidates: [Int]
                 switch kind {
@@ -257,7 +300,7 @@ public struct PuzzlePieceRevealLayout: Equatable, Sendable {
             if column > 0 { result.append(id - 1) }
             if column < columns - 1 { result.append(id + 1) }
             if row < rows - 1 { result.append(id + columns) }
-            return result.filter { !isPlaced[$0] }
+            return result.filter { !isPlaced[$0] && !isReserved[$0] }
         }
     }
 

@@ -267,3 +267,45 @@ struct PuzzlePieceRevealLayoutTests {
         return rowDistance + columnDistance == 1
     }
 }
+
+// MARK: - Small grids
+
+extension PuzzlePieceRevealLayoutTests {
+    /// Small grids, down to the 2 x 2 minimum, as (aspect ratio, target piece count).
+    private static let smallGrids: [(Double, Int)] = [(1, 4), (1, 6), (1.5, 6), (0.5, 8), (1, 9), (0.3, 10), (3, 10)]
+
+    @Test func minimumGridIsTwoByTwo() {
+        let layout = PuzzlePieceRevealLayout(aspectRatio: 1, seed: 0, targetPieceCount: 1)
+        #expect(layout.columns == 2)
+        #expect(layout.rows == 2)
+    }
+
+    @Test(arguments: smallGrids)
+    func everySmallGridHasALongRun(aspectRatio: Double, targetPieceCount: Int) {
+        for seed in UInt64(0) ..< 500 {
+            let layout = PuzzlePieceRevealLayout(
+                aspectRatio: aspectRatio,
+                seed: seed,
+                targetPieceCount: targetPieceCount
+            )
+            #expect(
+                layout.runs.contains { $0.pieces.count >= PuzzlePieceRevealLayout.runLengthRange.lowerBound },
+                "\(layout.columns) x \(layout.rows), seed \(seed): \(layout.runs)"
+            )
+            #expect(layout.placementOrder.sorted() == Array(0 ..< layout.pieces.count))
+            for run in layout.runs {
+                let places = run.pieces.map { layout.pieces[$0].order }
+                #expect(places == Array(places[0] ..< places[0] + places.count))
+                for index in 1 ..< run.pieces.count {
+                    let earlier = run.pieces.prefix(index)
+                    #expect(earlier.contains { Self.areNeighbors($0, run.pieces[index], layout: layout) })
+                }
+                if run.kind == .edge {
+                    for (previous, piece) in zip(run.pieces, run.pieces.dropFirst()) {
+                        #expect(Self.areNeighbors(previous, piece, layout: layout))
+                    }
+                }
+            }
+        }
+    }
+}
