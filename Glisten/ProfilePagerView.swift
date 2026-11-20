@@ -44,6 +44,8 @@ struct ProfilePagerView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            // Outside the pages: a destination inside a paged `TabView` can push for the wrong page.
+            .brushingActivityDestination(detailViewModel: $detailViewModels[selection])
         }
         .navigationBarBackButtonHidden(true)
         .tint(selectedTintColor)

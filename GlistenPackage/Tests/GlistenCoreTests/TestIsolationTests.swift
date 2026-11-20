@@ -107,17 +107,21 @@ struct LegacyMigrationTests {
 // MARK: - Key-value store
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 struct KeyValueStoreIsolationTests {
-    @Test func milestoneWriteGoesToFakeStore() throws {
+    @Test func milestoneWriteGoesToDatabaseAndNotToAnyStore() throws {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
         let manager = ProfileManager()
         let profile = Profile(name: "Emma")
         manager.addProfile(profile)
-        let calendar = Calendar.current
-        let now = Date()
+        let calendar = testCalendar
+        let now = testNow
         for offset in -3 ... -1 {
             let day = calendar.date(byAdding: .day, value: offset, to: now)!
             for hour in [8, 20] {
@@ -137,7 +141,8 @@ struct KeyValueStoreIsolationTests {
 
         let key = "streakMilestone.\(profile.id.uuidString)"
         #expect(viewModel.state.streakMilestoneMessage != nil)
-        #expect(store.integer(forKey: key) == 3)
+        #expect(manager.lastCelebratedMilestone(for: profile.id) == 3)
+        #expect(store.keys.isEmpty)
         #expect(UserDefaults.standard.object(forKey: key) == nil)
     }
 

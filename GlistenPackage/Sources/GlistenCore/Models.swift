@@ -139,6 +139,13 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var imageRevealStyle: ImageRevealStyle
     public var tintColor: ProfileColor
     public var brushingReminder: BrushingReminder
+    /// The largest celebrated streak milestone. 0 means none. It counts only for the streak that
+    /// starts on `celebratedStreakStart`. See `StreakMilestoneCalculations`.
+    /// `ProfileManager.updateProfile` keeps both values; write them with
+    /// `ProfileManager.setMilestoneRecord(_:for:)`.
+    public var lastCelebratedMilestone: Int
+    /// The first day of the streak that celebrated `lastCelebratedMilestone`.
+    public var celebratedStreakStart: Date?
 
     public init(
         id: UUID = UUID(),
@@ -148,7 +155,9 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         selectedAlbumIdentifier: String? = nil,
         imageRevealStyle: ImageRevealStyle = .bubbles,
         tintColor: ProfileColor = .blue,
-        brushingReminder: BrushingReminder = .default
+        brushingReminder: BrushingReminder = .default,
+        lastCelebratedMilestone: Int = 0,
+        celebratedStreakStart: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -158,5 +167,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         self.imageRevealStyle = imageRevealStyle
         self.tintColor = tintColor
         self.brushingReminder = brushingReminder
+        self.lastCelebratedMilestone = lastCelebratedMilestone
+        self.celebratedStreakStart = celebratedStreakStart
     }
 }

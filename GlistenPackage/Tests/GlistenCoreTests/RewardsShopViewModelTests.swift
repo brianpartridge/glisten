@@ -11,7 +11,7 @@ import DependenciesTestSupport
 @Suite(.dependencies { try $0.bootstrapDatabase() })
 @MainActor
 struct RewardsShopViewModelTests {
-    private let calendar = Calendar(identifier: .gregorian)
+    private let calendar = testCalendar
     private var now: Date {
         calendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
     }
@@ -62,18 +62,18 @@ struct RewardsShopViewModelTests {
         #expect(vm.state.items.map(\.item) == RewardItem.allCases)
     }
 
-    @Test func streakKeeperUnavailableWithoutBrokenStreak() {
+    @Test func streakKeeperUnavailableWithoutBrokenStreak() throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-2, -1], tokens: 100)
         let vm = makeVM(manager, profile)
-        let item = vm.state.items[0]
+        let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable == false)
         #expect(item.availability == .unavailable(reason: "No streak to save right now."))
     }
 
-    @Test func streakKeeperUnavailableWithInsufficientTokensMentionsShortfall() {
+    @Test func streakKeeperUnavailableWithInsufficientTokensMentionsShortfall() throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 30)
         let vm = makeVM(manager, profile)
-        let item = vm.state.items[0]
+        let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable == false)
         #expect(item.availability == .unavailable(reason: "Need 20 more tokens to save your 3-day streak."))
     }
@@ -81,13 +81,22 @@ struct RewardsShopViewModelTests {
     @Test func streakKeeperAvailableDescribesOpportunity() throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let vm = makeVM(manager, profile)
-        let item = vm.state.items[0]
+        let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable)
         guard case .available(let summary) = item.availability else {
             Issue.record("Expected available")
             return
         }
-        #expect(summary.hasPrefix("Save your 3-day streak by adding 2 brushes on "))
+        #expect(summary == "Save your 3-day streak by adding 2 brushes on Yesterday.")
+    }
+
+    @Test func relativeDayNameUsesInjectedNowAndCalendar() {
+        let today = calendar.date(bySettingHour: 1, minute: 0, second: 0, of: now)!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let older = calendar.date(byAdding: .day, value: -3, to: today)!
+        #expect(RewardsShopViewModel.relativeDayName(for: today, now: now, calendar: calendar) == "Today")
+        #expect(RewardsShopViewModel.relativeDayName(for: yesterday, now: now, calendar: calendar) == "Yesterday")
+        #expect(RewardsShopViewModel.relativeDayName(for: older, now: now, calendar: calendar) == "Oct 8, 2026")
     }
 
     @Test func summaryUsesSingularForOneBrush() throws {
@@ -95,7 +104,7 @@ struct RewardsShopViewModelTests {
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: calendar.date(bySettingHour: 9, minute: 0, second: 0, of: yesterday)!))
         let vm = makeVM(manager, profile)
-        guard case .available(let summary) = vm.state.items[0].availability else {
+        guard case .available(let summary) = try #require(vm.state.items.first).availability else {
             Issue.record("Expected available")
             return
         }
@@ -149,7 +158,7 @@ struct RewardsShopViewModelTests {
         #expect(purchased == [.streakKeeper])
         #expect(StreakCalculations.currentStreak(from: manager.events(for: profile.id), referenceDate: now, calendar: calendar) == 4)
         // Item is no longer purchasable.
-        #expect(vm.state.items[0].isPurchasable == false)
+        #expect(vm.state.items.first?.isPurchasable == false)
     }
 
     @Test func confirmPurchaseWithoutConfirmationDoesNothing() {

@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 
 @MainActor @Observable
@@ -40,6 +41,7 @@ public final class BrushingHistoryViewModel {
     public let profileManager: ProfileManager
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
 
     public init(
         profileManager: ProfileManager,
@@ -115,8 +117,8 @@ public final class BrushingHistoryViewModel {
         let profileEvents = profileManager.events(for: profileId)
         state.totalCount = profileEvents.count
         state.profileTintColorRawValue = profile.tintColor.rawValue
-        state.longestStreak = StreakCalculations.longestStreak(from: profileEvents)
+        state.longestStreak = StreakCalculations.longestStreak(from: profileEvents, calendar: calendar)
         state.hasEvents = !profileEvents.isEmpty
-        groupedEvents = EventGrouping.groupedByMonth(profileEvents)
+        groupedEvents = EventGrouping.groupedByMonth(profileEvents, calendar: calendar)
     }
 }

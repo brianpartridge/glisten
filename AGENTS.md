@@ -17,9 +17,13 @@ Related docs:
 swift test --package-path GlistenPackage
 ```
 
-All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator.
+All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator. The unit tests need no simulator and no booted device.
 
-The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, the active developer directory is the Command Line Tools. Point at Xcode for that command:
+Some old tests read the wall clock (`Date()`, `Calendar.current`). They can fail or crash when a run is near midnight. See issue #37. Until #37 is fixed, if a date test fails near midnight, run the tests again later before you look for a bug in your change.
+
+### Troubleshooting: `Invalid manifest`
+
+The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, `xcode-select -p` points to the Command Line Tools, not to Xcode. Point at Xcode for that command:
 
 ```bash
 DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer swift test --package-path GlistenPackage
@@ -36,22 +40,65 @@ Use one rule for the `-destination` of each simulator command. Do not use a devi
     -destination 'generic/platform=iOS Simulator' -quiet
   ```
 
-- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID.
+- Build and run: find a device ID with `xcrun simctl list devices available`, then use that ID. Choose an iPhone. The app is iPhone only.
 
   ```bash
   xcodebuild build -workspace Glisten.xcworkspace -scheme Glisten \
-    -destination 'platform=iOS Simulator,id=<UDID>' -quiet
+    -configuration Debug \
+    -destination 'platform=iOS Simulator,id=<UDID>' \
+    -derivedDataPath <DerivedData> -quiet
   ```
 
 `Glisten.xcworkspace` is tracked in git (`contents.xcworkspacedata` and the shared `Package.resolved`). `Glisten.xcodeproj` alone cannot resolve `GlistenCore`, because the project has no local package reference. Always build through the workspace.
 
-The project still declares a `GlistenTests` target, but its source folder does not exist. All tests live in the package. Do not rely on `xcodebuild test`.
+The Xcode project has no test target. All tests live in the package. Do not use `xcodebuild test`.
 
 Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
 
-App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only.
+App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only, URL scheme `glisten`.
 
-Brushing duration is 5s in simulator, 2min on device. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
+### Run the app in the simulator
+
+Set `-derivedDataPath` to a folder outside the checkout. The built app is then at:
+
+```
+<DerivedData>/Build/Products/Debug-iphonesimulator/Glisten.app
+```
+
+Boot the simulator, install the app, and start it. `simctl boot` fails with "current state: Booted" if the device already runs. That error is harmless.
+
+```bash
+xcrun simctl boot <UDID>
+open -a Simulator
+xcrun simctl install <UDID> <DerivedData>/Build/Products/Debug-iphonesimulator/Glisten.app
+xcrun simctl launch --terminate-running-process <UDID> net.brianpartridge.Glisten
+```
+
+Open a profile with a deep link. The format is `glisten:/profile/<identifier>` (one slash, see `DeepLink.swift`). The identifier is a profile UUID or a profile name. A name match ignores case. Encode a space as `%20`.
+
+```bash
+xcrun simctl openurl booted glisten:/profile/Ada
+xcrun simctl openurl booted glisten:/profile/<profile UUID>
+```
+
+A link with no matching profile does nothing.
+
+### Manual test helpers
+
+Simulator only (`#if targetEnvironment(simulator)`):
+
+- A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
+- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds.
+- Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
+
+Debug builds (`#if DEBUG`, simulator and device):
+
+- Triple-tap the profile list screen to open the export and import sheet. In the simulator, tap outside a row, because a triple-tap on a row duplicates the profile.
+- Long-press a brushing event row for 0.8 seconds to delete that event. This works on the profile detail screen and in the history.
+
+### Warning: when the simulator erases the database
+
+In the simulator, `bootstrapDatabase()` sets `eraseDatabaseOnSchemaChange = true` (`Schema.swift`). A migration that is only appended at the end keeps the simulator data. The database is erased when you run an older branch after a branch with a newer migration ran, or when an applied migration was edited, renamed, or removed.
 
 ## Project Layout
 
@@ -82,7 +129,7 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 Data:
 
 - `Models.swift` — `@Table` structs `Profile`, `BrushingEvent`, `TokenLedgerEntry`; `@Selection` struct `BrushingReminder`; enums `ImageRevealStyle`, `TokenLedgerReason`, `RewardError`
-- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (throwing app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
@@ -133,6 +180,8 @@ Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `s
 
 Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
+Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. A view model that keeps state from "today" for a long time must do the same.
+
 ### Persistence
 
 `ProfileManager` is the single source of truth. It stores data in SQLite through SQLiteData and reaches the database with `@Dependency(\.defaultDatabase)`.
@@ -141,7 +190,7 @@ Tables (all `STRICT`, UUID text primary keys):
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns |
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
 | `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
 
@@ -149,12 +198,20 @@ Rules:
 
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
 - Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column.
+- Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. A profile edit does not change the record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import carry the record.
+- A write to an existing row must name only the columns that the caller owns, with `Table.find(id).update { ... }`. Do not upsert a full `@Table` value that the caller built or read earlier. A full-row upsert resets each column that the caller does not know and undoes a change that another write made after the read. The edit screen uses `ProfileManager.updateProfile(id:with:)` with a `ProfileEdit`. It writes only the form columns and does not create a deleted profile again.
+- `bootstrapGlisten()` and `bootstrapDatabase()` throw when the database cannot be opened or a migration fails. `defaultDatabase` is set only after all migrations succeed. Each migration runs in its own transaction, so a failed migration changes nothing. The internal `bootstrapDatabase(_:)` takes the database to migrate, so a test can force a failure.
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
-- The simulator erases the database when the schema changes (`eraseDatabaseOnSchemaChange`). A device does not.
+- The simulator sets `eraseDatabaseOnSchemaChange`. A migration that you append keeps the simulator data. The simulator database is erased when an older branch runs after a newer migration was applied, or when an applied migration was edited, renamed, or removed. A device never erases the database.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
-- Export and import (`exportData`, `importProfiles`) use the `Legacy*` JSON shape. They carry profiles and events only — not the token ledger or `isStreakKeeper`. Import replaces all profiles.
+- Export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The export writes format version 2: a JSON object with `formatVersion: 2` and `profiles`. Each profile holds all its data columns, the milestone record, its `brushingEvents` (with `isStreakKeeper`), and its `tokenLedgerEntries` (with `brushingEventID`). Dates are ISO 8601 strings with milliseconds.
+- The `ExportV2` types are frozen. Do not encode the `@Table` structs in an export. For a new field, add a version 3 with its own types and keep the version 2 decoder. A new column that the format does not carry gets its database default on import.
+- Import reads version 2 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
+- Import replaces all profiles, events, and ledger entries in one write transaction, so an error changes nothing. Each insert names its columns.
+- Export reads all tables in one read transaction and throws on a read error, so a failed read never gives a partial file.
 
-Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The store holds `streakMilestone.<profile UUID>` (last celebrated milestone, written by `ProfileDetailViewModel`). The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
+Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The package now only reads old keys from the store, in migrations. The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
 
 ### Navigation
 
@@ -232,9 +289,13 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - Tests never touch real persistent state. Each test gets a fresh in-memory database and a fresh `FakeKeyValueStore`. To seed defaults, set `$0.keyValueStore` before `bootstrapDatabase()` in the `.dependencies` trait, because the legacy migration reads the store
 - Calculation enums accept `referenceDate` / `now` and `calendar` parameters for deterministic tests. Pass them through; do not call `Date()` inside new logic
 - ViewModels read time from `@ObservationIgnored @Dependency(\.date.now)`, `@Dependency(\.calendar)`, and `@Dependency(\.continuousClock)`. Do not use `Date()`, `Calendar.current`, or `Timer` in a ViewModel. Keep elapsed-time math in a pure value that takes dates as parameters, such as `BrushingTimeline`
-- Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `BrushingActivityViewModelTimerTests.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
+- No test reads the wall clock, the current calendar, or the local time zone. Do not use `Date()`, `Calendar.current`, `TimeZone.current`, or a `Calendar(identifier:)` without a time zone in a test, and do not set `$0.date = DateGenerator { Date() }` or `$0.calendar = .current`. Use `testNow`, `testCalendar`, and `Calendar.fixed(_:)` from `TestSupport.swift`, and pass them through the `.dependencies` trait or the explicit `now` / `calendar` parameters. Do not use `DateFormatter.doesRelativeDateFormatting`, because it compares with the system clock. Before an array index in a test, check the count with `try #require`
+- Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `TestSupport.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
 - A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
+- Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
+- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass `SeededRandomNumberGenerator`
+- File reads: package code reads user files only through an injected seam with a real default (see the `readFile` parameter of `ProfileTransferViewModel`). Tests give the data in memory and never write to the temporary folder
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
@@ -275,5 +336,5 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
 - Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
-- `ProfileManager` writes report errors with `withErrorReporting` and reads return an empty result on failure. A failed query looks like "no data", so check the query first when a screen is unexpectedly empty
-- `bootstrapGlisten()` uses `try!`. A migration that fails on a device crashes the app at launch
+- `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
+- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`

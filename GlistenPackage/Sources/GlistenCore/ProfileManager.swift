@@ -32,13 +32,11 @@ public final class ProfileManager {
         loadProfiles()
     }
 
+    /// Saves the fields that the edit screen owns. See `updateProfile(id:with:)`.
+    /// Other columns, such as the milestone record, do not change. The value in the argument is
+    /// ignored for them. A profile that is not in the database is not created.
     public func updateProfile(_ profile: Profile) {
-        withErrorReporting {
-            try database.write { db in
-                try Profile.upsert { profile }.execute(db)
-            }
-        }
-        loadProfiles()
+        updateProfile(id: profile.id, with: ProfileEdit(profile))
     }
 
     public func deleteProfile(_ profile: Profile) {
@@ -57,18 +55,22 @@ public final class ProfileManager {
     // MARK: - Event Management
 
     public func events(for profileID: UUID) -> [BrushingEvent] {
-        (try? database.read { db in
-            try BrushingEvent
-                .where { $0.profileID.eq(profileID) }
-                .order { $0.timestamp.desc() }
-                .fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try BrushingEvent
+                    .where { $0.profileID.eq(profileID) }
+                    .order { $0.timestamp.desc() }
+                    .fetchAll(db)
+            }
+        } ?? []
     }
 
     public func allEvents() -> [BrushingEvent] {
-        (try? database.read { db in
-            try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
+            }
+        } ?? []
     }
 
     public func addEvent(_ event: BrushingEvent) {
@@ -98,17 +100,33 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        let entries = ledgerEntries(for: profileID)
-        return max(0, entries.reduce(0) { $0 + $1.amount })
+        Self.balance(of: ledgerEntries(for: profileID))
+    }
+
+    /// The sum of the amounts, and at least 0. If a sum overflows `Int`, the ledger is bad:
+    /// this reports an issue and gives 0, so nothing can be spent and the app does not stop.
+    nonisolated static func balance(of entries: [TokenLedgerEntry]) -> Int {
+        var sum = 0
+        for entry in entries {
+            let (next, overflow) = sum.addingReportingOverflow(entry.amount)
+            guard !overflow else {
+                reportIssue("Token ledger sum overflow for profile \(entry.profileID). Using a balance of 0.")
+                return 0
+            }
+            sum = next
+        }
+        return max(0, sum)
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
-        (try? database.read { db in
-            try TokenLedgerEntry
-                .where { $0.profileID.eq(profileID) }
-                .order { $0.timestamp.desc() }
-                .fetchAll(db)
-        }) ?? []
+        withErrorReporting {
+            try database.read { db in
+                try TokenLedgerEntry
+                    .where { $0.profileID.eq(profileID) }
+                    .order { $0.timestamp.desc() }
+                    .fetchAll(db)
+            }
+        } ?? []
     }
 
     public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {
@@ -164,7 +182,7 @@ public final class ProfileManager {
             let entries = try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
                 .fetchAll(db)
-            let balance = max(0, entries.reduce(0) { $0 + $1.amount })
+            let balance = Self.balance(of: entries)
             guard balance >= cost else {
                 throw RewardError.insufficientTokens
             }
@@ -213,73 +231,32 @@ public final class ProfileManager {
 
     // MARK: - Import / Export
 
+    /// Exports all profiles, events, and token ledger entries in export format version 2.
+    ///
+    /// The reads run in one transaction, so the file is a consistent snapshot. A read error is
+    /// thrown, so a failed read never gives a file with missing data.
     public func exportData() throws -> Data {
-        let allProfiles = profiles
-        let allEvts = allEvents()
-
-        let exports = allProfiles.map { profile -> LegacyProfile in
-            let profileEvents = allEvts
-                .filter { $0.profileID == profile.id }
-                .map { LegacyBrushingEvent(id: $0.id, timestamp: $0.timestamp, photoLocalIdentifier: $0.photoLocalIdentifier) }
-            return LegacyProfile(
-                id: profile.id,
-                name: profile.name,
-                birthday: profile.birthday,
-                avatarImageData: profile.avatarImageData,
-                selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-                imageRevealStyle: profile.imageRevealStyle.rawValue,
-                tintColor: profile.tintColor.rawValue,
-                brushingEvents: profileEvents,
-                brushingReminder: LegacyBrushingReminder(
-                    morningEnabled: profile.brushingReminder.morningEnabled,
-                    morningHour: profile.brushingReminder.morningHour,
-                    morningMinute: profile.brushingReminder.morningMinute,
-                    eveningEnabled: profile.brushingReminder.eveningEnabled,
-                    eveningHour: profile.brushingReminder.eveningHour,
-                    eveningMinute: profile.brushingReminder.eveningMinute
-                )
-            )
+        let file = try database.read { db in
+            try ExportV2.File.snapshot(db)
         }
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .prettyPrinted
-        return try encoder.encode(exports)
+        return try ExportV2.encoder().encode(file)
     }
 
-    public func importProfiles(from data: Data) throws {
-        let imported = try JSONDecoder().decode([LegacyProfile].self, from: data)
+    /// The number of profiles in an export file of any supported format. Throws if the file
+    /// is not a valid export.
+    public nonisolated static func exportProfileCount(in data: Data) throws -> Int {
+        try ExportFile.decode(data).profileCount
+    }
 
+    /// Replaces all profiles, events, and token ledger entries with the contents of the file.
+    ///
+    /// Reads export format version 2 and the legacy format (a bare array of profiles). The
+    /// file is decoded before the write, and the write is one transaction, so an error leaves
+    /// the database unchanged.
+    public func importProfiles(from data: Data) throws {
+        let file = try ExportFile.decode(data)
         try database.write { db in
-            try Profile.delete().execute(db)
-            for legacy in imported {
-                let profile = Profile(
-                    id: legacy.id,
-                    name: legacy.name,
-                    birthday: legacy.birthday,
-                    avatarImageData: legacy.avatarImageData,
-                    selectedAlbumIdentifier: legacy.selectedAlbumIdentifier,
-                    imageRevealStyle: ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
-                    tintColor: ProfileColor(rawValue: legacy.tintColor) ?? .blue,
-                    brushingReminder: BrushingReminder(
-                        morningEnabled: legacy.brushingReminder.morningEnabled,
-                        morningHour: legacy.brushingReminder.morningHour,
-                        morningMinute: legacy.brushingReminder.morningMinute,
-                        eveningEnabled: legacy.brushingReminder.eveningEnabled,
-                        eveningHour: legacy.brushingReminder.eveningHour,
-                        eveningMinute: legacy.brushingReminder.eveningMinute
-                    )
-                )
-                try Profile.insert { profile }.execute(db)
-                for event in legacy.brushingEvents {
-                    let brushingEvent = BrushingEvent(
-                        id: event.id,
-                        profileID: legacy.id,
-                        timestamp: event.timestamp,
-                        photoLocalIdentifier: event.photoLocalIdentifier
-                    )
-                    try BrushingEvent.insert { brushingEvent }.execute(db)
-                }
-            }
+            try file.replaceAll(in: db)
         }
         loadProfiles()
     }
@@ -292,5 +269,112 @@ public final class ProfileManager {
                 try Profile.fetchAll(db)
             }
         }
+    }
+}
+
+// MARK: - Profile Edits
+
+/// The profile fields that the edit screen owns. `ProfileManager.updateProfile(id:with:)` writes
+/// only these columns.
+public struct ProfileEdit: Equatable, Sendable {
+    public var name: String
+    public var birthday: Date
+    public var avatarImageData: Data?
+    public var selectedAlbumIdentifier: String?
+    public var imageRevealStyle: ImageRevealStyle
+    public var tintColor: ProfileColor
+    public var brushingReminder: BrushingReminder
+
+    public init(
+        name: String,
+        birthday: Date,
+        avatarImageData: Data?,
+        selectedAlbumIdentifier: String?,
+        imageRevealStyle: ImageRevealStyle,
+        tintColor: ProfileColor,
+        brushingReminder: BrushingReminder
+    ) {
+        self.name = name
+        self.birthday = birthday
+        self.avatarImageData = avatarImageData
+        self.selectedAlbumIdentifier = selectedAlbumIdentifier
+        self.imageRevealStyle = imageRevealStyle
+        self.tintColor = tintColor
+        self.brushingReminder = brushingReminder
+    }
+
+    public init(_ profile: Profile) {
+        self.init(
+            name: profile.name,
+            birthday: profile.birthday,
+            avatarImageData: profile.avatarImageData,
+            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+            imageRevealStyle: profile.imageRevealStyle,
+            tintColor: profile.tintColor,
+            brushingReminder: profile.brushingReminder
+        )
+    }
+}
+
+extension ProfileManager {
+    /// Writes the edited fields with one `UPDATE` of only those columns. Each other column keeps
+    /// its stored value, also a value that changed after the edit screen opened.
+    /// Returns the stored profile after the update, or nil when the profile is not in the
+    /// database. A deleted profile is not created again.
+    @discardableResult
+    public func updateProfile(id: UUID, with edit: ProfileEdit) -> Profile? {
+        let updated = withErrorReporting {
+            try database.write { db in
+                try Profile
+                    .find(id)
+                    .update {
+                        $0.name = edit.name
+                        $0.birthday = edit.birthday
+                        $0.avatarImageData = edit.avatarImageData
+                        $0.selectedAlbumIdentifier = edit.selectedAlbumIdentifier
+                        $0.imageRevealStyle = edit.imageRevealStyle
+                        $0.tintColor = edit.tintColor
+                        $0.brushingReminder = edit.brushingReminder
+                    }
+                    .returning(\.self)
+                    .fetchOne(db)
+            }
+        } ?? nil
+        loadProfiles()
+        return updated
+    }
+}
+
+// MARK: - Streak Milestones
+
+extension ProfileManager {
+    /// The largest celebrated streak milestone for the profile, and the start day of its streak.
+    public func milestoneRecord(for profileID: UUID) -> StreakMilestoneCalculations.Record {
+        guard let profile = getProfile(by: profileID) else { return .none }
+        return StreakMilestoneCalculations.Record(
+            milestone: profile.lastCelebratedMilestone,
+            streakStart: profile.celebratedStreakStart
+        )
+    }
+
+    /// The largest celebrated streak milestone for the profile. 0 when there is none.
+    public func lastCelebratedMilestone(for profileID: UUID) -> Int {
+        milestoneRecord(for: profileID).milestone
+    }
+
+    /// Stores the milestone record for the profile.
+    public func setMilestoneRecord(_ record: StreakMilestoneCalculations.Record, for profileID: UUID) {
+        withErrorReporting {
+            try database.write { db in
+                try Profile
+                    .where { $0.id.eq(profileID) }
+                    .update {
+                        $0.lastCelebratedMilestone = record.milestone
+                        $0.celebratedStreakStart = record.streakStart
+                    }
+                    .execute(db)
+            }
+        }
+        loadProfiles()
     }
 }

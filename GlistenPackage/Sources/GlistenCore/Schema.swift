@@ -15,9 +15,20 @@ extension DependencyValues {
     /// The live app uses a file. Tests and previews use an in-memory database, so a test run
     /// leaves no file behind. The legacy import reads from `keyValueStore`, so set that
     /// dependency before you call this function if a test needs legacy data.
+    ///
+    /// If opening or migrating fails, this function throws and does not set `defaultDatabase`.
     public mutating func bootstrapDatabase() throws {
-        let database = try makeDatabase()
+        try bootstrapDatabase(makeDatabase())
+    }
+
+    /// Runs all migrations on `database`, then sets `defaultDatabase` to it.
+    ///
+    /// `defaultDatabase` is set only after all migrations succeed. Tests pass a database here
+    /// to force a failure.
+    mutating func bootstrapDatabase(_ database: any DatabaseWriter) throws {
         let keyValueStore = self.keyValueStore
+        // Read lazily: only the milestone carry-over needs the calendar.
+        let dependencies = self
         var migrator = DatabaseMigrator()
         #if targetEnvironment(simulator)
         migrator.eraseDatabaseOnSchemaChange = true
@@ -67,24 +78,43 @@ extension DependencyValues {
             else { return }
 
             for legacy in legacyProfiles {
-                let profile = Profile(
-                    id: legacy.id,
-                    name: legacy.name,
-                    birthday: legacy.birthday,
-                    avatarImageData: legacy.avatarImageData,
-                    selectedAlbumIdentifier: legacy.selectedAlbumIdentifier,
-                    imageRevealStyle: ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
-                    tintColor: ProfileColor(rawValue: legacy.tintColor) ?? .blue,
-                    brushingReminder: BrushingReminder(
-                        morningEnabled: legacy.brushingReminder.morningEnabled,
-                        morningHour: legacy.brushingReminder.morningHour,
-                        morningMinute: legacy.brushingReminder.morningMinute,
-                        eveningEnabled: legacy.brushingReminder.eveningEnabled,
-                        eveningHour: legacy.brushingReminder.eveningHour,
-                        eveningMinute: legacy.brushingReminder.eveningMinute
+                let reminder = legacy.brushingReminder
+                // Name only the columns that exist at this migration. A full-row insert
+                // also names columns that later migrations add, and then fails.
+                try Profile.insert {
+                    (
+                        $0.id,
+                        $0.name,
+                        $0.birthday,
+                        $0.avatarImageData,
+                        $0.selectedAlbumIdentifier,
+                        $0.imageRevealStyle,
+                        $0.tintColor,
+                        $0.brushingReminder.morningEnabled,
+                        $0.brushingReminder.morningHour,
+                        $0.brushingReminder.morningMinute,
+                        $0.brushingReminder.eveningEnabled,
+                        $0.brushingReminder.eveningHour,
+                        $0.brushingReminder.eveningMinute
                     )
-                )
-                try Profile.insert { profile }.execute(db)
+                } values: {
+                    (
+                        legacy.id,
+                        legacy.name,
+                        legacy.birthday,
+                        legacy.avatarImageData,
+                        legacy.selectedAlbumIdentifier,
+                        ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
+                        ProfileColor(rawValue: legacy.tintColor) ?? .blue,
+                        reminder.morningEnabled,
+                        reminder.morningHour,
+                        reminder.morningMinute,
+                        reminder.eveningEnabled,
+                        reminder.eveningHour,
+                        reminder.eveningMinute
+                    )
+                }
+                .execute(db)
 
                 for event in legacy.brushingEvents {
                     // Name only the columns that exist at this migration. A full-row insert
@@ -132,6 +162,44 @@ extension DependencyValues {
                 .execute(db)
         }
 
+        migrator.registerMigration("Add lastCelebratedMilestone to profiles") { db in
+            try #sql("""
+                ALTER TABLE "profiles"
+                ADD COLUMN "lastCelebratedMilestone" INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
+                """)
+                .execute(db)
+
+            try #sql("""
+                ALTER TABLE "profiles"
+                ADD COLUMN "celebratedStreakStart" TEXT
+                """)
+                .execute(db)
+
+            // Carry over the old record from the key-value store one time, so a current user
+            // does not see old celebrations again. The old record has no streak, so it goes to
+            // the most recent run of complete days. Name the columns: see the legacy import.
+            let profileIDs = try Profile.select(\.id).fetchAll(db)
+            for profileID in profileIDs {
+                let milestone = keyValueStore.integer(forKey: "streakMilestone.\(profileID.uuidString)")
+                guard milestone > 0 else { continue }
+                let timestamps = try BrushingEvent
+                    .where { $0.profileID.eq(profileID) }
+                    .select(\.timestamp)
+                    .fetchAll(db)
+                let streakStart = StreakMilestoneCalculations.latestRunStart(
+                    events: timestamps.map { BrushingEvent(profileID: profileID, timestamp: $0) },
+                    calendar: dependencies.calendar
+                )
+                try Profile
+                    .where { $0.id.eq(profileID) }
+                    .update {
+                        $0.lastCelebratedMilestone = milestone
+                        $0.celebratedStreakStart = streakStart
+                    }
+                    .execute(db)
+            }
+        }
+
         try migrator.migrate(database)
         defaultDatabase = database
     }
@@ -149,9 +217,15 @@ extension DependencyValues {
 
 // MARK: - App entry point helper
 
-public func bootstrapGlisten() {
-    prepareDependencies {
-        try! $0.bootstrapDatabase()
+/// Opens and migrates the app database. Call it one time, at app launch.
+///
+/// Throws the error if the database cannot be opened or a migration fails. Then no database
+/// is set, so the caller must not create `ProfileManager` or any view model. Show an error
+/// screen in place of the app. Never continue with an empty or temporary database, because
+/// the user could then write new data over the data that is still on the device.
+public func bootstrapGlisten() throws {
+    try prepareDependencies {
+        try $0.bootstrapDatabase()
     }
 }
 

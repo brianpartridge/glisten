@@ -446,12 +446,7 @@ extension BrushingActivityViewModel {
         let elapsed = state.timeline.elapsed(at: date)
 
         if state.timeline.isComplete(at: date) {
-            stopTimer()
-            withAnimation {
-                setBrushingState(.completed)
-            }
-            soundManager.stopBackgroundMusic()
-            soundManager.playSound(.completed)
+            completeBrushing()
             return true
         }
         setBrushingState(.brushing(elapsed: elapsed))
@@ -459,9 +454,25 @@ extension BrushingActivityViewModel {
         return false
     }
 
+    private func completeBrushing() {
+        stopTimer()
+        withAnimation {
+            setBrushingState(.completed)
+        }
+        soundManager.stopBackgroundMusic()
+        soundManager.playSound(.completed)
+    }
+
     private func togglePause() {
         guard case .brushing = state.brushingState else { return }
         let date = now
+
+        // The duration can end between two timer ticks. Complete the brush instead of
+        // freezing it at the full duration, so the event is saved.
+        if !state.isPaused, state.timeline.isComplete(at: date) {
+            completeBrushing()
+            return
+        }
 
         if state.isPaused {
             state.isPaused = false

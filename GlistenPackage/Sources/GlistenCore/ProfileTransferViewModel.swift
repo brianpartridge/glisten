@@ -58,12 +58,31 @@ public final class ProfileTransferViewModel {
     private let profileManager: ProfileManager
     private let dismiss: () -> Void
     private let currentDate: () -> Date
+    private let readFile: (URL) throws -> Data
 
-    public init(profileManager: ProfileManager, dismiss: @escaping () -> Void, currentDate: @escaping () -> Date = { Date() }) {
+    /// - Parameter readFile: Reads the bytes of a file that the file importer picked.
+    ///   The default reads the real file with security-scoped access. Tests pass a closure
+    ///   that returns data in memory, so they never touch the disk.
+    public init(
+        profileManager: ProfileManager,
+        dismiss: @escaping () -> Void,
+        currentDate: @escaping () -> Date = { Date() },
+        readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:)
+    ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
         self.currentDate = currentDate
+        self.readFile = readFile
         state.profileCount = profileManager.profiles.count
+    }
+
+    /// Reads a file from outside the app sandbox, such as a file that the file importer picked.
+    public nonisolated static func readSecurityScopedFile(at url: URL) throws -> Data {
+        guard url.startAccessingSecurityScopedResource() else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        defer { url.stopAccessingSecurityScopedResource() }
+        return try Data(contentsOf: url)
     }
 
     // MARK: - Actions
@@ -96,14 +115,10 @@ public final class ProfileTransferViewModel {
         switch result {
         case .success(let url):
             do {
-                guard url.startAccessingSecurityScopedResource() else {
-                    throw CocoaError(.fileReadNoPermission)
-                }
-                defer { url.stopAccessingSecurityScopedResource() }
-                let data = try Data(contentsOf: url)
-                let profiles = try JSONDecoder().decode([LegacyProfile].self, from: data)
+                let data = try readFile(url)
+                let profileCount = try ProfileManager.exportProfileCount(in: data)
                 pendingImportData = data
-                state.importProfileCount = profiles.count
+                state.importProfileCount = profileCount
                 state.activeDialog = .importConfirmation
             } catch {
                 state.resultMessage = "Import failed: \(error.localizedDescription)"

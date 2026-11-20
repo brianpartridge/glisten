@@ -14,14 +14,24 @@ import GlistenCore
 struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @State private var profileManager: ProfileManager
+    /// `nil` when the database could not be opened. Then `databaseErrorDescription` is set.
+    @State private var profileManager: ProfileManager?
     @State private var navigationStore: NavigationStore
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @State private var databaseErrorDescription: String?
 
     init() {
-        bootstrapGlisten()
-        _profileManager = State(initialValue: ProfileManager())
+        // Do not create ProfileManager or a view model when the bootstrap fails. They would
+        // read and write an empty database in place of the data that is on the device.
+        do {
+            try bootstrapGlisten()
+            _profileManager = State(initialValue: ProfileManager())
+            _databaseErrorDescription = State(initialValue: nil)
+        } catch {
+            _profileManager = State(initialValue: nil)
+            _databaseErrorDescription = State(initialValue: String(describing: error))
+        }
         _navigationStore = State(initialValue: NavigationStore())
         _appRouter = State(initialValue: AppRouter())
         try? Tips.configure([
@@ -33,7 +43,9 @@ struct GlistenApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if hasCompletedOnboarding {
+                if let databaseErrorDescription {
+                    DatabaseErrorView(errorDescription: databaseErrorDescription, onTryAgain: retryBootstrap)
+                } else if hasCompletedOnboarding, let profileManager {
                     ProfileListView(viewModel: ProfileListViewModel(
                         profileManager: profileManager,
                         navigationStore: navigationStore,
@@ -58,6 +70,7 @@ struct GlistenApp: App {
                 }
             }
             .onAppear {
+                guard let profileManager else { return }
                 appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
                 appDelegate.appRouter = appRouter
             }
@@ -66,7 +79,7 @@ struct GlistenApp: App {
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
+            if newPhase == .active, let profileManager {
                 RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
             }
         }
@@ -75,6 +88,22 @@ struct GlistenApp: App {
                 navigationStore.shouldShowOnboardingCreate = true
             }
         }
+    }
+
+    /// Runs the bootstrap again after a failure. It changes no data when it fails again.
+    /// On success it creates `ProfileManager` and does the work that `.onAppear` skipped.
+    private func retryBootstrap() {
+        do {
+            try bootstrapGlisten()
+        } catch {
+            databaseErrorDescription = String(describing: error)
+            return
+        }
+        let profileManager = ProfileManager()
+        self.profileManager = profileManager
+        appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
+        appDelegate.appRouter = appRouter
+        databaseErrorDescription = nil
     }
 }
 

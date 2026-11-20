@@ -17,7 +17,7 @@ struct ParentalGateCalculationsTests {
         #expect(challenge.answer <= 12)
     }
 
-    @Test func generateChallengeExcludesFiveAndTenFactors() {
+    @Test func generateChallengeExcludesFiveAndTenFactors() throws {
         var rng = SeededRandomNumberGenerator(seed: 42)
 
         for _ in 0..<200 {
@@ -26,7 +26,7 @@ struct ParentalGateCalculationsTests {
                 .components(separatedBy: " ÷ ")
                 .compactMap(Int.init)
 
-            #expect(values.count == 2)
+            try #require(values.count == 2)
             let dividend = values[0]
             let divisor = values[1]
 
@@ -69,22 +69,5 @@ struct ParentalGateCalculationsTests {
     @Test func validateEmptyInput() {
         let challenge = ParentalGateCalculations.Challenge(question: "42 ÷ 7", answer: 6)
         #expect(ParentalGateCalculations.validate(input: "", challenge: challenge) == false)
-    }
-}
-
-/// A simple seeded RNG for deterministic tests.
-struct SeededRandomNumberGenerator: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        // xorshift64
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
     }
 }

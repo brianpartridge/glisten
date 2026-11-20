@@ -8,7 +8,10 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct BrushingHistoryViewModelTests {
 
@@ -25,8 +28,8 @@ struct BrushingHistoryViewModelTests {
 
     @Test func initialStateReflectsProfile() {
         let events = [
-            BrushingEvent(timestamp: Date()),
-            BrushingEvent(timestamp: Date().addingTimeInterval(-3600))
+            BrushingEvent(timestamp: testNow),
+            BrushingEvent(timestamp: testNow.addingTimeInterval(-3600))
         ]
         let (manager, profile) = makeManager(events: events)
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
@@ -60,10 +63,10 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func longestStreakComputedFromEvents() {
-        let cal = Calendar.current
+        let cal = testCalendar
         var events: [BrushingEvent] = []
         for dayOffset in 0..<3 {
-            let day = cal.date(byAdding: .day, value: -dayOffset, to: Date())!
+            let day = cal.date(byAdding: .day, value: -dayOffset, to: testNow)!
             events.append(BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
             events.append(BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
@@ -73,7 +76,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func longestStreakZeroWithNoCompleteDays() {
-        let (manager, profile) = makeManager(events: [BrushingEvent(timestamp: Date())])
+        let (manager, profile) = makeManager(events: [BrushingEvent(timestamp: testNow)])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.longestStreak == 0)
     }
@@ -109,7 +112,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func deleteEventRemovesFromProfile() {
-        let event = BrushingEvent(timestamp: Date())
+        let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 1)
@@ -121,7 +124,7 @@ struct BrushingHistoryViewModelTests {
     @Test func saveEventAddsNewEventWithCorrectProfileID() {
         let (manager, profile) = makeManager()
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
-        vm.saveEvent(timestamp: Date(), existingEvent: nil)
+        vm.saveEvent(timestamp: testNow, existingEvent: nil)
         let events = manager.events(for: profile.id)
         #expect(vm.state.totalCount == 1)
         #expect(events.count == 1)
@@ -129,29 +132,29 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func saveEventReplacesExistingEvent() {
-        let originalEvent = BrushingEvent(timestamp: Date().addingTimeInterval(-3600))
+        let originalEvent = BrushingEvent(timestamp: testNow.addingTimeInterval(-3600))
         let (manager, profile) = makeManager(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = manager.events(for: profile.id).first!
-        // Use a whole-second timestamp to avoid sub-millisecond precision loss through ISO 8601 encoding
-        let updatedTimestamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        // `testNow` is a whole second, which avoids sub-millisecond precision loss through ISO 8601 encoding
+        let updatedTimestamp = testNow
         vm.saveEvent(timestamp: updatedTimestamp, existingEvent: savedOriginal)
         #expect(vm.state.totalCount == 1)
         #expect(manager.events(for: profile.id).first?.timestamp == updatedTimestamp)
     }
 
     @Test func saveEventPreservesStreakKeeperFlagOnEdit() {
-        let originalEvent = BrushingEvent(timestamp: Date().addingTimeInterval(-3600), isStreakKeeper: true)
+        let originalEvent = BrushingEvent(timestamp: testNow.addingTimeInterval(-3600), isStreakKeeper: true)
         let (manager, profile) = makeManager(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = manager.events(for: profile.id).first!
-        let updatedTimestamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        let updatedTimestamp = testNow
         vm.saveEvent(timestamp: updatedTimestamp, existingEvent: savedOriginal)
         #expect(manager.events(for: profile.id).first?.isStreakKeeper == true)
     }
 
     @Test func deleteEventCallsOnEventsChanged() {
-        let event = BrushingEvent(timestamp: Date())
+        let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         var callbackCalled = false
         let vm = BrushingHistoryViewModel(
