@@ -1,0 +1,471 @@
+//
+//  StreakMilestoneRecordTests.swift
+//  GlistenTests
+//
+
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import SQLiteData
+import Synchronization
+import Testing
+@testable import GlistenCore
+
+// MARK: - Helpers
+
+/// A clock that a test moves forward. Give it to `date` with `DateGenerator { clock.now }`.
+private final class TestClock: Sendable {
+    private let value: Mutex<Date>
+
+    init(_ date: Date) {
+        value = Mutex(date)
+    }
+
+    var now: Date {
+        value.withLock { $0 }
+    }
+
+    func set(_ date: Date) {
+        value.withLock { $0 = date }
+    }
+}
+
+private let utcCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}()
+
+/// 2026-06-15 12:00 UTC.
+private let referenceNow = Date(timeIntervalSince1970: 1_781_524_800)
+
+private func day(_ offset: Int, hour: Int, from now: Date = referenceNow) -> Date {
+    let start = utcCalendar.startOfDay(for: now)
+    let day = utcCalendar.date(byAdding: .day, value: offset, to: start)!
+    return utcCalendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+}
+
+/// A milestone record whose streak starts on the given day offset.
+private func record(_ milestone: Int, _ offset: Int) -> StreakMilestoneCalculations.Record {
+    StreakMilestoneCalculations.Record(milestone: milestone, streakStart: day(offset, hour: 0))
+}
+
+/// Adds two brushes (a complete day) for each day offset.
+@MainActor
+private func addCompleteDays(_ offsets: ClosedRange<Int>, to profileID: UUID, in manager: ProfileManager) {
+    for offset in offsets {
+        for hour in [8, 20] {
+            manager.addEvent(BrushingEvent(profileID: profileID, timestamp: day(offset, hour: hour)))
+        }
+    }
+}
+
+// MARK: - Schema
+
+@MainActor
+@Suite(.dependencies { try $0.bootstrapDatabase() })
+struct LastCelebratedMilestoneColumnTests {
+    @Test func columnDefaultsToZero() throws {
+        @Dependency(\.defaultDatabase) var database
+        let id = UUID()
+        try database.write { db in
+            // Name only the old columns, so the database default fills the new one.
+            try Profile.insert { ($0.id, $0.name) } values: { (id, "Emma") }.execute(db)
+        }
+
+        let stored = try database.read { db in
+            try Profile
+                .where { $0.id.eq(id) }
+                .select { ($0.lastCelebratedMilestone, $0.celebratedStreakStart) }
+                .fetchOne(db)
+        }
+        #expect(stored?.0 == 0)
+        #expect(stored?.1 == nil)
+        #expect(Profile(name: "Emma").lastCelebratedMilestone == 0)
+        #expect(Profile(name: "Emma").celebratedStreakStart == nil)
+    }
+
+    @Test func managerReadsAndWritesTheColumn() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        #expect(manager.milestoneRecord(for: profile.id) == .none)
+
+        manager.setMilestoneRecord(record(14, -20), for: profile.id)
+
+        #expect(manager.lastCelebratedMilestone(for: profile.id) == 14)
+        #expect(ProfileManager().milestoneRecord(for: profile.id) == record(14, -20))
+    }
+
+    @Test func updateProfileKeepsTheStoredMilestone() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        manager.setMilestoneRecord(record(7, -9), for: profile.id)
+
+        // The edit screen saves a new Profile value that has the default.
+        manager.updateProfile(Profile(id: profile.id, name: "Emma Rose"))
+
+        #expect(manager.getProfile(by: profile.id)?.name == "Emma Rose")
+        #expect(manager.milestoneRecord(for: profile.id) == record(7, -9))
+    }
+
+    @Test func unknownProfileReadsZero() {
+        #expect(ProfileManager().lastCelebratedMilestone(for: UUID()) == 0)
+    }
+}
+
+// MARK: - Carry-over from the key-value store
+
+private let carriedProfileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+private let otherProfileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!
+
+private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
+    func legacyProfile(id: UUID, name: String, extraEvents: [LegacyBrushingEvent] = []) -> LegacyProfile {
+        LegacyProfile(
+            id: id,
+            name: name,
+            birthday: Date(timeIntervalSince1970: 1_500_000_000),
+            avatarImageData: nil,
+            selectedAlbumIdentifier: nil,
+            imageRevealStyle: ImageRevealStyle.fade.rawValue,
+            tintColor: ProfileColor.green.rawValue,
+            brushingEvents: [
+                LegacyBrushingEvent(
+                    id: UUID(),
+                    timestamp: Date(timeIntervalSince1970: 1_700_000_000),
+                    photoLocalIdentifier: "photo-1"
+                )
+            ] + extraEvents,
+            brushingReminder: LegacyBrushingReminder(
+                morningEnabled: true, morningHour: 6, morningMinute: 45,
+                eveningEnabled: false, eveningHour: 19, eveningMinute: 30
+            )
+        )
+    }
+    let data = try JSONEncoder().encode([
+        legacyProfile(id: carriedProfileID, name: "Carried", extraEvents: [
+            LegacyBrushingEvent(id: UUID(), timestamp: day(-1, hour: 8), photoLocalIdentifier: nil),
+            LegacyBrushingEvent(id: UUID(), timestamp: day(-1, hour: 20), photoLocalIdentifier: nil)
+        ]),
+        legacyProfile(id: otherProfileID, name: "Other")
+    ])
+    return FakeKeyValueStore(
+        data: ["brushing.profiles": data],
+        integers: [
+            "streakMilestone.\(carriedProfileID.uuidString)": 14,
+            "streakMilestone.\(UUID().uuidString)": 30
+        ]
+    )
+}
+
+@MainActor
+@Suite(.dependencies {
+    $0.keyValueStore = try storeWithLegacyProfilesAndMilestone()
+    $0.calendar = utcCalendar
+    try $0.bootstrapDatabase()
+})
+struct LastCelebratedMilestoneCarryOverTests {
+    @Test func migrationCopiesTheStoredMilestone() {
+        let manager = ProfileManager()
+
+        // The old record goes to the most recent run of complete days.
+        #expect(manager.milestoneRecord(for: carriedProfileID) == record(14, -1))
+        #expect(manager.milestoneRecord(for: otherProfileID) == .none)
+    }
+
+    @Test func legacyImportKeepsAllFieldsWithAllMigrationsApplied() throws {
+        let manager = ProfileManager()
+
+        #expect(manager.profiles.count == 2)
+        let profile = try #require(manager.getProfile(by: carriedProfileID))
+        #expect(profile.name == "Carried")
+        #expect(profile.imageRevealStyle == .fade)
+        #expect(profile.tintColor == .green)
+        #expect(profile.birthday == Date(timeIntervalSince1970: 1_500_000_000))
+        #expect(profile.brushingReminder == BrushingReminder(
+            morningEnabled: true, morningHour: 6, morningMinute: 45,
+            eveningEnabled: false, eveningHour: 19, eveningMinute: 30
+        ))
+        let events = manager.events(for: otherProfileID)
+        #expect(events.map(\.photoLocalIdentifier) == ["photo-1"])
+        #expect(events.map(\.isStreakKeeper) == [false])
+        #expect(manager.events(for: carriedProfileID).count == 3)
+    }
+}
+
+// MARK: - Celebration rule in the view model
+
+@MainActor
+@Suite(.dependencies {
+    try $0.bootstrapDatabase()
+    $0.date.now = referenceNow
+    $0.calendar = utcCalendar
+})
+struct ProfileDetailMilestoneTests {
+    private func makeViewModel(_ manager: ProfileManager, _ profile: Profile) -> ProfileDetailViewModel {
+        ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+    }
+
+    private func addTokens(_ manager: ProfileManager, _ profile: Profile) {
+        manager.addLedgerEntries([
+            TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession)
+        ])
+    }
+
+    @Test func dateDependencyControlsStreakAndBirthday() {
+        let manager = ProfileManager()
+        let birthday = utcCalendar.date(byAdding: .year, value: -6, to: referenceNow)!
+        let profile = Profile(name: "Emma", birthday: birthday)
+        manager.addProfile(profile)
+        addCompleteDays(-2 ... -1, to: profile.id, in: manager)
+        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: day(0, hour: 8)))
+
+        let viewModel = makeViewModel(manager, profile)
+
+        #expect(viewModel.state.isBirthday)
+        #expect(viewModel.state.currentStreak == 2)
+        #expect(viewModel.state.todayBrushCount == 1)
+        #expect(viewModel.todayBrushingEvents.count == 1)
+        #expect(viewModel.previousBrushingEvents.count == ProfileDetailViewModel.Constants.recentBrushingEventsLimit)
+    }
+
+    @Test func viewingABrokenStreakKeepsTheRecord() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        addCompleteDays(-40 ... -2, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(30, -40), for: profile.id)
+
+        let viewModel = makeViewModel(manager, profile)
+
+        #expect(viewModel.state.currentStreak == 0)
+        #expect(manager.lastCelebratedMilestone(for: profile.id) == 30)
+    }
+
+    @Test func streakKeeperRestoreDoesNotRepeatAnOldMilestone() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        // A 79-day streak ends two days ago. Yesterday is missed.
+        addCompleteDays(-80 ... -2, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(30, -80), for: profile.id)
+        addTokens(manager, profile)
+        let viewModel = makeViewModel(manager, profile)
+        #expect(viewModel.state.currentStreak == 0)
+
+        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased()
+
+        #expect(viewModel.state.currentStreak == 80)
+        #expect(viewModel.state.streakMilestoneMessage == nil)
+        #expect(viewModel.state.showStreakMilestone == false)
+        #expect(manager.lastCelebratedMilestone(for: profile.id) == 30)
+    }
+
+    @Test func streakKeeperRestoreAfterBrushingTodayDoesNotRepeatAnOldMilestone() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        addCompleteDays(-80 ... -2, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(30, -80), for: profile.id)
+        addTokens(manager, profile)
+        let viewModel = makeViewModel(manager, profile)
+
+        // Brushing today starts a new 1-day run. The old record does not count for it, but it
+        // stays, because a Streak Keeper can join the two streaks again.
+        addCompleteDays(0 ... 0, to: profile.id, in: manager)
+        viewModel.brushingCompleted()
+        #expect(viewModel.state.currentStreak == 1)
+        #expect(viewModel.state.streakMilestoneMessage == nil)
+        #expect(manager.milestoneRecord(for: profile.id) == record(30, -80))
+
+        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased()
+
+        #expect(viewModel.state.currentStreak == 81)
+        #expect(viewModel.state.streakMilestoneMessage == nil)
+        #expect(manager.milestoneRecord(for: profile.id) == record(30, -80))
+    }
+
+    @Test func streakKeeperRestoreAfterARebuiltMilestoneDoesNotRepeatAnOldMilestone() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        // A 40-day streak, one missed day, then a new 3-day run that celebrated 3.
+        addCompleteDays(-44 ... -5, to: profile.id, in: manager)
+        addCompleteDays(-3 ... -1, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(3, -3), for: profile.id)
+        addTokens(manager, profile)
+        let viewModel = makeViewModel(manager, profile)
+        #expect(viewModel.state.currentStreak == 3)
+
+        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased()
+
+        #expect(viewModel.state.currentStreak == 44)
+        #expect(viewModel.state.streakMilestoneMessage == nil)
+        #expect(manager.milestoneRecord(for: profile.id) == record(30, -44))
+    }
+
+    @Test func streakKeeperRestoreThatReachesANewMilestoneShowsIt() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        // A 5-day streak that celebrated 3, one missed day, then one complete day.
+        addCompleteDays(-7 ... -3, to: profile.id, in: manager)
+        addCompleteDays(-1 ... -1, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(3, -7), for: profile.id)
+        addTokens(manager, profile)
+        let viewModel = makeViewModel(manager, profile)
+
+        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased()
+
+        #expect(viewModel.state.currentStreak == 7)
+        #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 7))
+        #expect(manager.milestoneRecord(for: profile.id) == record(7, -7))
+    }
+
+    @Test func realLossAndRebuildCelebratesEachMilestoneAgain() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        // A 10-day streak that celebrated 7 ends three days ago. Two days are missed, so a
+        // Streak Keeper cannot repair it.
+        addCompleteDays(-12 ... -3, to: profile.id, in: manager)
+        manager.setMilestoneRecord(record(7, -12), for: profile.id)
+
+        let clock = TestClock(day(0, hour: 8))
+        withDependencies {
+            $0.date = DateGenerator { clock.now }
+        } operation: {
+            let viewModel = makeViewModel(manager, profile)
+            #expect(viewModel.state.currentStreak == 0)
+
+            var celebrated: [Int: Int] = [:]
+            for dayIndex in 0..<30 {
+                for hour in [8, 20] {
+                    let time = day(dayIndex, hour: hour)
+                    clock.set(time)
+                    manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: time))
+                    viewModel.brushingCompleted()
+                    if let message = viewModel.state.streakMilestoneMessage {
+                        let milestone = StreakMilestoneCalculations.milestones.first {
+                            StreakMilestoneCalculations.message(for: $0) == message
+                        }
+                        celebrated[dayIndex + 1] = milestone
+                        viewModel.state.streakMilestoneMessage = nil
+                    }
+                }
+            }
+
+            #expect(celebrated == [3: 3, 7: 7, 14: 14, 30: 30])
+            #expect(viewModel.state.currentStreak == 30)
+            #expect(manager.milestoneRecord(for: profile.id) == record(30, 0))
+        }
+    }
+}
+
+// MARK: - Review regressions (PR 35)
+
+/// Brushes a complete day through the view model, the way the app does, and returns the
+/// milestones that the day celebrated.
+@MainActor
+private func brushDay(
+    _ offset: Int,
+    profileID: UUID,
+    manager: ProfileManager,
+    viewModel: ProfileDetailViewModel,
+    clock: TestClock
+) -> [Int] {
+    var celebrated: [Int] = []
+    for hour in [8, 20] {
+        let time = day(offset, hour: hour)
+        clock.set(time)
+        manager.addEvent(BrushingEvent(profileID: profileID, timestamp: time))
+        viewModel.brushingCompleted()
+        if let message = viewModel.state.streakMilestoneMessage {
+            celebrated += StreakMilestoneCalculations.milestones.filter {
+                StreakMilestoneCalculations.message(for: $0) == message
+            }
+            viewModel.state.streakMilestoneMessage = nil
+        }
+    }
+    return celebrated
+}
+
+@MainActor
+@Suite(.dependencies {
+    try $0.bootstrapDatabase()
+    $0.calendar = utcCalendar
+})
+struct ProfileDetailMilestoneReviewTests {
+    @Test func historyBackfillAfterABrokenStreakCelebratesTheRebuiltRun() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let clock = TestClock(day(-10, hour: 8))
+        withDependencies {
+            $0.date = DateGenerator { clock.now }
+        } operation: {
+            let viewModel = ProfileDetailViewModel(
+                profileManager: manager, profileId: profile.id, photoService: FakePhotoService()
+            )
+            var celebrated: [Int] = []
+            for offset in -10 ... -8 {
+                celebrated += brushDay(
+                    offset, profileID: profile.id, manager: manager, viewModel: viewModel, clock: clock
+                )
+            }
+            #expect(celebrated == [3])
+
+            // Days -7 to -4 are missed. A parent then adds days -3 to -1 in the history
+            // screen, which only refreshes the profile. The first brush today sees a 3-day
+            // streak and the old record of 3.
+            clock.set(day(0, hour: 7))
+            addCompleteDays(-3 ... -1, to: profile.id, in: manager)
+
+            let today = brushDay(0, profileID: profile.id, manager: manager, viewModel: viewModel, clock: clock)
+            #expect(viewModel.state.currentStreak == 4)
+            #expect(today == [3])
+        }
+    }
+
+    @Test func consecutiveStreakKeeperPurchasesCelebrateANewMilestone() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        let clock = TestClock(day(-9, hour: 8))
+        try withDependencies {
+            $0.date = DateGenerator { clock.now }
+        } operation: {
+            let viewModel = ProfileDetailViewModel(
+                profileManager: manager, profileId: profile.id, photoService: FakePhotoService()
+            )
+            // Five days, a miss, one day, a miss, one day.
+            var celebrated: [Int] = []
+            for offset in [-9, -8, -7, -6, -5, -3, -1] {
+                celebrated += brushDay(
+                    offset, profileID: profile.id, manager: manager, viewModel: viewModel, clock: clock
+                )
+            }
+            #expect(celebrated == [3])
+            manager.addLedgerEntries([
+                TokenLedgerEntry(profileID: profile.id, amount: 2 * RewardItem.streakKeeper.cost, reason: .brushSession)
+            ])
+            clock.set(day(0, hour: 7))
+
+            try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            viewModel.rewardPurchased()
+            #expect(viewModel.state.currentStreak == 3)
+            #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
+            viewModel.state.streakMilestoneMessage = nil
+
+            try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            viewModel.rewardPurchased()
+            #expect(viewModel.state.currentStreak == 9)
+            #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 7))
+        }
+    }
+}
