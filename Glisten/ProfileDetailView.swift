@@ -89,7 +89,7 @@ struct ProfileDetailView: View {
         }
         #if targetEnvironment(simulator)
         .onTapGesture(count: 3) {
-            viewModel.scheduleTestNotification()
+            Task { await viewModel.scheduleTestNotification() }
         }
         #endif
         .navigationBarTitleDisplayMode(.inline)

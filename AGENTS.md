@@ -88,7 +88,7 @@ A link with no matching profile does nothing.
 Simulator only (`#if targetEnvironment(simulator)`):
 
 - A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
-- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds.
+- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds. `ProfileDetailViewModel.scheduleTestNotification()` calls the injected `NotificationScheduler`.
 - Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
 
 Debug builds (`#if DEBUG`, simulator and device):
@@ -249,7 +249,7 @@ Events added by hand in history do not earn tokens. Deleting an event does not r
 
 Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active, after a brush completes, and after a profile save. A reminder is never skipped because of a recent brush.
 
-`FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`), so tests can check that a view model uses the injected scheduler.
+`FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`, `testNotifications`), so tests can check that a view model uses the injected scheduler.
 
 ### Dependency injection at UIKit boundaries
 
@@ -294,7 +294,7 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
-- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass `SeededRandomNumberGenerator`
+- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass the `GlistenCore` `SeededRandomNumberGenerator`. The test target has no generator of its own. For `@Dependency(\.withRandomNumberGenerator)`, tests set `WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))`
 - File reads: package code reads user files only through an injected seam with a real default (see the `readFile` parameter of `ProfileTransferViewModel`). Tests give the data in memory and never write to the temporary folder
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
@@ -334,7 +334,7 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
-- Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
+- Do not call `RealNotificationScheduler.shared` or `UNUserNotificationCenter` from package code outside `RealNotificationScheduler`. Inject `any NotificationScheduler` instead. `UNUserNotificationCenter.current()` crashes on macOS without an app context. For a new kind of notification, add a requirement to `NotificationScheduler` and record the call in `FakeNotificationScheduler`
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
 - `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
-- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`
+- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`. Each preview that creates a `ProfileManager` calls it first, so the preview gets an in-memory database. See the preview in `ProfileDetailView.swift`

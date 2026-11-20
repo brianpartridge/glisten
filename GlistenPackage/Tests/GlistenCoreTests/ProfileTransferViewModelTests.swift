@@ -9,7 +9,11 @@ import DependenciesTestSupport
 import SQLiteData
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct ProfileTransferViewModelTests {
 
@@ -25,7 +29,6 @@ struct ProfileTransferViewModelTests {
         let vm = ProfileTransferViewModel(
             profileManager: manager,
             dismiss: dismiss,
-            currentDate: { testNow },
             readFile: readFile
         )
         return (vm, manager)
@@ -61,6 +64,23 @@ struct ProfileTransferViewModelTests {
         #expect(vm.exportDocument != nil)
         #expect(vm.state.activeDialog == .fileExporter)
         #expect(vm.state.isError == false)
+    }
+
+    @Test func exportFilenameUsesTheDateDependency() {
+        let (vm, _) = makeVM()
+        vm.exportButtonTapped()
+        #expect(vm.exportFilename == "GlistenProfiles-2026-11-10.json")
+    }
+
+    @Test(.dependencies {
+        $0.date.now = testNow
+        $0.calendar = .fixed("Pacific/Kiritimati")
+    })
+    func exportFilenameUsesTheCalendarTimeZone() {
+        // testNow is 10:40 UTC, which is already the next day at UTC+14.
+        let (vm, _) = makeVM()
+        vm.exportButtonTapped()
+        #expect(vm.exportFilename == "GlistenProfiles-2026-11-11.json")
     }
 
     @Test func exportWithNoProfilesCreatesValidDocument() {

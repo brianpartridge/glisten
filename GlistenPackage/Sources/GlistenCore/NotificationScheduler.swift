@@ -11,6 +11,9 @@ public protocol NotificationScheduler: AnyObject {
     func rescheduleAll(profiles: [Profile], events: [BrushingEvent])
     func removeNotifications(for profileId: UUID)
     func requestPermissionIfNeeded() async -> Bool
+    /// Asks for permission, then shows one evening reminder for the profile a few seconds later.
+    /// The simulator uses it to check reminders by hand.
+    func scheduleTestNotification(profileId: UUID, profileName: String) async
 }
 
 /// Test and preview scheduler. It schedules nothing and records each call.
@@ -21,6 +24,13 @@ public final class FakeNotificationScheduler: NotificationScheduler {
     public private(set) var rescheduleAllCallCount = 0
     public private(set) var removedProfileIds: [UUID] = []
     public private(set) var permissionRequestCount = 0
+    public private(set) var testNotifications: [TestNotification] = []
+
+    /// One call to `scheduleTestNotification(profileId:profileName:)`.
+    public struct TestNotification: Equatable, Sendable {
+        public let profileId: UUID
+        public let profileName: String
+    }
 
     public init(permissionGranted: Bool = false) {
         self.permissionGranted = permissionGranted
@@ -37,6 +47,10 @@ public final class FakeNotificationScheduler: NotificationScheduler {
     public func requestPermissionIfNeeded() async -> Bool {
         permissionRequestCount += 1
         return permissionGranted
+    }
+
+    public func scheduleTestNotification(profileId: UUID, profileName: String) async {
+        testNotifications.append(TestNotification(profileId: profileId, profileName: profileName))
     }
 }
 
@@ -81,6 +95,25 @@ public final class RealNotificationScheduler {
             Self.notificationIdentifier(profileId: profileId, period: "evening"),
         ]
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    public func scheduleTestNotification(profileId: UUID, profileName: String) async {
+        guard await requestPermissionIfNeeded() else { return }
+
+        let message = NotificationCalculations.randomMessage(for: "evening", profileName: profileName)
+        let content = UNMutableNotificationContent()
+        content.title = message.title
+        content.body = message.body
+        content.sound = .default
+        content.userInfo = Self.notificationUserInfo(profileId: profileId, period: "test")
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "glisten.test.\(profileId.uuidString)",
+            content: content,
+            trigger: trigger
+        )
+        try? await center.add(request)
     }
 
     // MARK: - Private
