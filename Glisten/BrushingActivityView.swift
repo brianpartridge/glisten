@@ -13,23 +13,19 @@ struct BrushingActivityView: View {
     @State var viewModel: BrushingActivityViewModel
     /// The photo, decoded one time when the view model loads it.
     @State private var backgroundImage: UIImage?
-    /// Constant for one brush. A later phase of issue #22 moves the seed to the view model.
-    @State private var revealSeed = UInt64.random(in: .min ... .max)
 
     private var tintColor: Color {
         (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
     }
 
     private func revealedImage(_ image: UIImage, in size: CGSize) -> some View {
-        RevealView(
+        TimelineRevealView(
             style: viewModel.state.imageRevealStyle,
-            configuration: RevealConfiguration(
-                image: Image(uiImage: image),
-                size: size,
-                progress: viewModel.brushingProgress,
-                duration: viewModel.brushingDuration,
-                seed: revealSeed
-            )
+            image: Image(uiImage: image),
+            size: size,
+            seed: viewModel.state.seed,
+            brushingState: viewModel.state.brushingState,
+            timeline: viewModel.state.timeline
         )
         // TEMPORARY: Flip reports the end of its last tile animation. Phase 4 of issue #22 removes this.
         .environment(\.flipRevealCompleted, FlipRevealCompletedAction { viewModel.imageRevealed() })
@@ -136,9 +132,6 @@ struct BrushingActivityView: View {
         }
         .onChange(of: viewModel.backgroundImageData, initial: true) { _, data in
             backgroundImage = data.flatMap(UIImage.init(data:))
-        }
-        .onChange(of: viewModel.state.brushingState) { oldValue, newValue in
-            viewModel.handleBrushingStateChange(oldValue: oldValue, newValue: newValue)
         }
     }
 
