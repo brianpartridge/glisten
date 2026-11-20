@@ -33,6 +33,7 @@ public final class ProfileListViewModel {
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
     private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
     private let notificationScheduler: any NotificationScheduler
+    private let brushingActivityServices: BrushingActivityServices
 
     public init(
         profileManager: ProfileManager,
@@ -41,7 +42,8 @@ public final class ProfileListViewModel {
         albumTitleProvider: ((String) -> String?)? = nil,
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
         onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
-        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
         self.profileManager = profileManager
         self.navigationStore = navigationStore
@@ -50,6 +52,7 @@ public final class ProfileListViewModel {
         self.onUpdateTipParameters = onUpdateTipParameters
         self.onRegisterMuteCallback = onRegisterMuteCallback
         self.notificationScheduler = notificationScheduler
+        self.brushingActivityServices = brushingActivityServices
         refreshProfiles()
         autoSelectSingleProfile()
     }
@@ -94,7 +97,8 @@ public final class ProfileListViewModel {
             onUpdateTipParameters: onUpdateTipParameters,
             onRegisterMuteCallback: onRegisterMuteCallback,
             albumTitleProvider: albumTitleProvider,
-            notificationScheduler: notificationScheduler
+            notificationScheduler: notificationScheduler,
+            brushingActivityServices: brushingActivityServices
         )
     }
 

@@ -61,7 +61,8 @@ struct GlistenApp: App {
                             Mute.shared.notify = callback
                             Mute.shared.check()
                         },
-                        notificationScheduler: RealNotificationScheduler.shared
+                        notificationScheduler: RealNotificationScheduler.shared,
+                        brushingActivityServices: .live
                     ))
                 } else {
                     WelcomeView {

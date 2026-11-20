@@ -58,6 +58,28 @@ public final class FakeSoundManager: SoundManager {
     public func resumeBackgroundMusic() { calls.append(.resumeBackgroundMusic) }
 }
 
+/// The app services that each `BrushingActivityViewModel` gets. The app target supplies the
+/// real sound manager and UIKit closures. The defaults are fakes for tests and previews.
+@MainActor
+public struct BrushingActivityServices {
+    public var makeSoundManager: @MainActor () -> any SoundManager
+    public var onSetIdleTimerDisabled: ((Bool) -> Void)?
+    public var onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)?
+    public var onRemoveBackgroundObserver: ((Any) -> Void)?
+
+    public init(
+        makeSoundManager: @MainActor @escaping () -> any SoundManager = { FakeSoundManager() },
+        onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
+        onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
+        onRemoveBackgroundObserver: ((Any) -> Void)? = nil
+    ) {
+        self.makeSoundManager = makeSoundManager
+        self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
+        self.onObserveBackground = onObserveBackground
+        self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
+    }
+}
+
 @MainActor @Observable
 public final class BrushingActivityViewModel {
     public struct ViewState: Equatable, Sendable {
@@ -122,7 +144,7 @@ public final class BrushingActivityViewModel {
     private let profile: Profile
     private let photoService: any PhotoService
     private var soundManager: any SoundManager
-    private let notificationScheduler: any NotificationScheduler
+    let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
     private let onBrushingCompleted: (() -> Void)?
     private let onSetIdleTimerDisabled: ((Bool) -> Void)?

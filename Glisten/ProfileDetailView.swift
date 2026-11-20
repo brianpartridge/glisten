@@ -380,7 +380,7 @@ struct ProfileDetailView: View {
             }
 
             Button(action: {
-                viewModel.state.navigateToBrushingActivity = true
+                viewModel.startBrushingButtonTapped()
             }) {
                 Text(viewModel.state.todayPrompt?.buttonTitle ?? "Start Brushing")
                     .font(.headline)
@@ -680,49 +680,22 @@ extension View {
     }
 }
 
+/// The detail view model creates the brushing view model when the brush starts, from the current
+/// profile. The destination only shows it. So an edit between two brushes cannot leave a stale one.
 private struct BrushingActivityDestination: ViewModifier {
     @Binding var detailViewModel: ProfileDetailViewModel?
-    @State private var cache = BrushingActivityViewModelCache()
 
     func body(content: Content) -> some View {
         content
             .navigationDestination(isPresented: $detailViewModel.isNavigatingToBrushingActivity) {
-                if let activityViewModel = cache.viewModel(for: detailViewModel) {
+                if let detailViewModel, let activityViewModel = detailViewModel.brushingActivityViewModel {
                     BrushingActivityView(viewModel: activityViewModel)
+                        .id(ObjectIdentifier(activityViewModel))
+                        .onDisappear {
+                            detailViewModel.brushingActivityDisappeared(activityViewModel)
+                        }
                 }
             }
-            .onChange(of: detailViewModel.isNavigatingToBrushingActivity) { _, isNavigating in
-                if !isNavigating {
-                    cache.reset()
-                }
-            }
-    }
-}
-
-/// Holds the `BrushingActivityViewModel` for one push.
-///
-/// SwiftUI can call the destination closure more than one time while the screen is shown. The cache
-/// makes sure that each push creates one view model, and that it is created only when the push happens.
-@MainActor
-private final class BrushingActivityViewModelCache {
-    private var detailViewModelID: ObjectIdentifier?
-    private var activityViewModel: BrushingActivityViewModel?
-
-    func viewModel(for detailViewModel: ProfileDetailViewModel?) -> BrushingActivityViewModel? {
-        guard let detailViewModel else { return nil }
-        if let activityViewModel, detailViewModelID == ObjectIdentifier(detailViewModel) {
-            return activityViewModel
-        }
-        guard let profile = detailViewModel.currentProfile() else { return nil }
-        let activityViewModel = detailViewModel.makeBrushingActivityViewModel(for: profile)
-        self.detailViewModelID = ObjectIdentifier(detailViewModel)
-        self.activityViewModel = activityViewModel
-        return activityViewModel
-    }
-
-    func reset() {
-        detailViewModelID = nil
-        activityViewModel = nil
     }
 }
 
@@ -733,16 +706,11 @@ extension Optional where Wrapped == ProfileDetailViewModel {
     }
 }
 
-extension ProfileDetailViewModel {
-    /// Wires the real app services into the brushing screen's view model.
-    fileprivate func makeBrushingActivityViewModel(for profile: Profile) -> BrushingActivityViewModel {
-        BrushingActivityViewModel(
-            profileManager: profileManager,
-            profile: profile,
-            photoService: photoService,
-            dismiss: { [weak self] in self?.state.navigateToBrushingActivity = false },
-            onBrushingCompleted: { [weak self] in self?.brushingCompleted() },
-            soundManager: RealSoundManager(),
+extension BrushingActivityServices {
+    /// The real sound manager and UIKit closures for the brushing screen.
+    static var live: BrushingActivityServices {
+        BrushingActivityServices(
+            makeSoundManager: { RealSoundManager() },
             onSetIdleTimerDisabled: { disabled in
                 UIApplication.shared.isIdleTimerDisabled = disabled
             },
@@ -757,8 +725,7 @@ extension ProfileDetailViewModel {
             },
             onRemoveBackgroundObserver: { observer in
                 NotificationCenter.default.removeObserver(observer)
-            },
-            notificationScheduler: RealNotificationScheduler.shared
+            }
         )
     }
 }

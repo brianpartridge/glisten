@@ -258,6 +258,7 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `SoundManager` — injected into `BrushingActivityViewModel`; `RealSoundManager` conforms in the Xcode target; `FakeSoundManager` is the default (used in tests/previews)
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
+- `BrushingActivityServices` — the sound manager factory and UIKit closures for the brushing screen. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`. `startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile; the navigation destination only shows it
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, `onRegisterMuteCallback`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
 
 The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler` (and the other injected services) through explicitly.
