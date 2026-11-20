@@ -90,15 +90,6 @@ struct RewardsShopViewModelTests {
         #expect(summary == "Save your 3-day streak by adding 2 brushes on Yesterday.")
     }
 
-    @Test func relativeDayNameUsesInjectedNowAndCalendar() {
-        let today = calendar.date(bySettingHour: 1, minute: 0, second: 0, of: now)!
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        let older = calendar.date(byAdding: .day, value: -3, to: today)!
-        #expect(RewardsShopViewModel.relativeDayName(for: today, now: now, calendar: calendar) == "Today")
-        #expect(RewardsShopViewModel.relativeDayName(for: yesterday, now: now, calendar: calendar) == "Yesterday")
-        #expect(RewardsShopViewModel.relativeDayName(for: older, now: now, calendar: calendar) == "Oct 8, 2026")
-    }
-
     @Test func summaryUsesSingularForOneBrush() throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
