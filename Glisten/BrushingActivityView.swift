@@ -118,6 +118,9 @@ struct BrushingActivityView: View {
             }
         )
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            MuteWarningToolbarItem(viewModel: viewModel.muteWarningViewModel)
+        }
         .tint(tintColor)
         .task {
             await viewModel.loadPhoto()

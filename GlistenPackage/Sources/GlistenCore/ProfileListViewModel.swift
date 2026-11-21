@@ -25,13 +25,14 @@ public final class ProfileListViewModel {
     public var profileCreationViewModel: ProfileCreationViewModel?
     public var profileTransferViewModel: ProfileTransferViewModel?
     public var profiles: [Profile] = []
+    public let muteWarningViewModel: MuteWarningViewModel
 
     public let profileManager: ProfileManager
     public let navigationStore: NavigationStore
     private let makePhotoService: @MainActor () -> any PhotoService
     private let albumTitleProvider: ((String) -> String?)?
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
-    private let onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)?
+    private let deviceMuteMonitor: DeviceMuteMonitor
     private let notificationScheduler: any NotificationScheduler
 
     public init(
@@ -40,7 +41,7 @@ public final class ProfileListViewModel {
         makePhotoService: @MainActor @escaping () -> any PhotoService,
         albumTitleProvider: ((String) -> String?)? = nil,
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
-        onRegisterMuteCallback: ((@escaping (Bool) -> Void) -> Void)? = nil,
+        deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
@@ -48,7 +49,8 @@ public final class ProfileListViewModel {
         self.makePhotoService = makePhotoService
         self.albumTitleProvider = albumTitleProvider
         self.onUpdateTipParameters = onUpdateTipParameters
-        self.onRegisterMuteCallback = onRegisterMuteCallback
+        self.deviceMuteMonitor = deviceMuteMonitor
+        self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         self.notificationScheduler = notificationScheduler
         refreshProfiles()
         autoSelectSingleProfile()
@@ -92,7 +94,7 @@ public final class ProfileListViewModel {
                 self?.navigationStore.clearNavigation()
             },
             onUpdateTipParameters: onUpdateTipParameters,
-            onRegisterMuteCallback: onRegisterMuteCallback,
+            deviceMuteMonitor: deviceMuteMonitor,
             albumTitleProvider: albumTitleProvider,
             notificationScheduler: notificationScheduler
         )
