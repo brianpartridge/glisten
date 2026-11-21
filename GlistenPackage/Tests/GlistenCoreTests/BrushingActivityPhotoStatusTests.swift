@@ -22,7 +22,7 @@ struct BrushingActivityPhotoStatusTests {
         photoService: FakePhotoService = FakePhotoService()
     ) -> BrushingActivityViewModel {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", selectedAlbumIdentifier: albumIdentifier)
+        let profile = Profile(name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumIdentifier)
         manager.addProfile(profile)
         return BrushingActivityViewModel(
             profileManager: manager,
