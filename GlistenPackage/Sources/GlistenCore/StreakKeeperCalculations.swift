@@ -55,8 +55,8 @@ public enum StreakKeeperCalculations {
     /// missed day separates a past streak from the present.
     public static func opportunity(
         events: [BrushingEvent],
-        referenceDate: Date = Date(),
-        calendar: Calendar = .current
+        referenceDate: Date,
+        calendar: Calendar
     ) -> Opportunity? {
         let today = calendar.startOfDay(for: referenceDate)
         guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return nil }
@@ -102,8 +102,8 @@ public enum StreakKeeperCalculations {
     /// Whether the gap is recent enough to prompt about on the profile screen.
     public static func isRecent(
         _ opportunity: Opportunity,
-        referenceDate: Date = Date(),
-        calendar: Calendar = .current
+        referenceDate: Date,
+        calendar: Calendar
     ) -> Bool {
         let today = calendar.startOfDay(for: referenceDate)
         let gap = calendar.startOfDay(for: opportunity.gapDay)
@@ -119,7 +119,7 @@ public enum StreakKeeperCalculations {
         profileID: UUID,
         for opportunity: Opportunity,
         existingEvents: [BrushingEvent],
-        calendar: Calendar = .current
+        calendar: Calendar
     ) -> [BrushingEvent] {
         guard let morning = calendar.date(bySettingHour: morningHour, minute: 0, second: 0, of: opportunity.gapDay),
               let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: opportunity.gapDay)

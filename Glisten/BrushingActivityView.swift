@@ -346,7 +346,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 }
 
 #Preview {
-    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", avatarImageData: nil))
+    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil))
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
@@ -354,7 +354,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 
 #Preview("No photo") {
     @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink)
+        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
     )
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
@@ -363,7 +363,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 
 #Preview("No photo, dark") {
     @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", selectedAlbumIdentifier: nil, tintColor: .pink)
+        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
     )
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)

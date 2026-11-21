@@ -37,15 +37,15 @@ struct ProfileListViewModelTests {
 
     @Test func profileSelectedUpdatesNavigationStore() {
         let vm = makeVM()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         vm.profileSelected(profile)
         #expect(vm.navigationStore.selectedProfileId == profile.id)
     }
 
     @Test func navigateToProfileReplacesSelectedProfile() {
         let manager = ProfileManager()
-        let firstProfile = Profile(name: "Emma")
-        let secondProfile = Profile(name: "Liam")
+        let firstProfile = Profile(name: "Emma", birthday: testBirthday)
+        let secondProfile = Profile(name: "Liam", birthday: testBirthday)
         manager.addProfile(firstProfile)
         manager.addProfile(secondProfile)
         let vm = makeVM(manager: manager)
@@ -59,7 +59,7 @@ struct ProfileListViewModelTests {
         let manager = ProfileManager()
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.isEmpty)
-        manager.addProfile(Profile(name: "New Kid"))
+        manager.addProfile(Profile(name: "New Kid", birthday: testBirthday))
         vm.refreshProfiles()
         #expect(vm.profiles.count == 1)
         #expect(vm.profiles.first?.name == "New Kid")
@@ -67,7 +67,7 @@ struct ProfileListViewModelTests {
 
     @Test func profilesRefreshAfterDeletion() {
         let manager = ProfileManager()
-        let profile = Profile(name: "ToDelete")
+        let profile = Profile(name: "ToDelete", birthday: testBirthday)
         manager.addProfile(profile)
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.count == 1)
@@ -78,7 +78,7 @@ struct ProfileListViewModelTests {
 
     @Test func makeProfileDetailViewModelReturnsVM() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let vm = makeVM(manager: manager)
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
@@ -89,8 +89,8 @@ struct ProfileListViewModelTests {
 
     @Test func pageSelectedUpdatesNavigationStore() {
         let manager = ProfileManager()
-        let a = Profile(name: "A")
-        let b = Profile(name: "B")
+        let a = Profile(name: "A", birthday: testBirthday)
+        let b = Profile(name: "B", birthday: testBirthday)
         manager.addProfile(a)
         manager.addProfile(b)
         let vm = makeVM(manager: manager)
@@ -103,7 +103,7 @@ struct ProfileListViewModelTests {
 
     @Test func pageSelectedIgnoresUnknownProfile() {
         let manager = ProfileManager()
-        let a = Profile(name: "A")
+        let a = Profile(name: "A", birthday: testBirthday)
         manager.addProfile(a)
         let vm = makeVM(manager: manager)
         vm.profileSelected(a)
@@ -126,7 +126,7 @@ struct ProfileListViewModelTests {
 
     @Test func detailEditSheetRemovesNotificationsWithInjectedScheduler() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let scheduler = FakeNotificationScheduler()
         let vm = makeVM(manager: manager, scheduler: scheduler)
@@ -140,7 +140,7 @@ struct ProfileListViewModelTests {
 
     @Test func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let scheduler = FakeNotificationScheduler(permissionGranted: true)
         let vm = makeVM(manager: manager, scheduler: scheduler)

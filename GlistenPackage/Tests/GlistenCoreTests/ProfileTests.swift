@@ -20,7 +20,7 @@ struct ProfileTests {
     }
 
     @Test func nilOptionals() throws {
-        let profile = Profile(name: "Charlie")
+        let profile = Profile(name: "Charlie", birthday: testBirthday)
         let data = try JSONEncoder().encode(profile)
         let decoded = try JSONDecoder().decode(Profile.self, from: data)
         #expect(decoded.avatarImageData == nil)
@@ -37,7 +37,7 @@ struct ProfileTests {
     }
 
     @Test func brushingEventNilPhoto() throws {
-        let event = BrushingEvent()
+        let event = BrushingEvent(timestamp: testNow)
         let data = try JSONEncoder().encode(event)
         let decoded = try JSONDecoder().decode(BrushingEvent.self, from: data)
         #expect(decoded.photoLocalIdentifier == nil)

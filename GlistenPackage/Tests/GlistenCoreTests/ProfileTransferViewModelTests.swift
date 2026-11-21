@@ -57,8 +57,8 @@ struct ProfileTransferViewModelTests {
 
     @Test func exportButtonTappedPopulatesDocumentAndShowsExporter() {
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Alice"))
-        manager.addProfile(Profile(name: "Bob"))
+        manager.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        manager.addProfile(Profile(name: "Bob", birthday: testBirthday))
         let (vm, _) = makeVM(profileManager: manager)
         vm.exportButtonTapped()
         #expect(vm.exportDocument != nil)
@@ -138,8 +138,8 @@ struct ProfileTransferViewModelTests {
 
     @Test func fileImportedWithVersionTwoFileShowsConfirmation() throws {
         let source = ProfileManager()
-        source.addProfile(Profile(name: "Alice"))
-        source.addProfile(Profile(name: "Bob"))
+        source.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        source.addProfile(Profile(name: "Bob", birthday: testBirthday))
         let data = try source.exportData()
         let (vm, _) = makeVM(readFile: { _ in data })
         vm.fileImported(result: .success(importURL))
@@ -187,7 +187,7 @@ struct ProfileTransferViewModelTests {
 
     @Test func importConfirmedReplacesProfilesInManager() throws {
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Old"))
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
         let (vm, _) = makeVM(profileManager: manager)
         vm.pendingImportData = try legacyJSON(names: ["New1", "New2"])
         vm.importConfirmed()

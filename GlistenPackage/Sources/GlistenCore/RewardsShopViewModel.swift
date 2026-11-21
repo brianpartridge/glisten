@@ -79,26 +79,19 @@ public final class RewardsShopViewModel {
     private let profileId: UUID
     private let onPurchaseCompleted: ((RewardItem) -> Void)?
     private let onDismiss: (() -> Void)?
-    private let now: () -> Date
-    private let calendar: Calendar
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
 
-    /// `now` and `calendar` default to `@Dependency(\.date)` and `@Dependency(\.calendar)`.
     public init(
         profileManager: ProfileManager,
         profileId: UUID,
         onPurchaseCompleted: ((RewardItem) -> Void)? = nil,
-        onDismiss: (() -> Void)? = nil,
-        now: (() -> Date)? = nil,
-        calendar: Calendar? = nil
+        onDismiss: (() -> Void)? = nil
     ) {
-        @Dependency(\.date) var date
-        @Dependency(\.calendar) var dependencyCalendar
         self.profileManager = profileManager
         self.profileId = profileId
         self.onPurchaseCompleted = onPurchaseCompleted
         self.onDismiss = onDismiss
-        self.now = now ?? { date.now }
-        self.calendar = calendar ?? dependencyCalendar
         refresh()
     }
 
@@ -132,7 +125,7 @@ public final class RewardsShopViewModel {
             case .streakKeeper:
                 let opportunity = try profileManager.redeemStreakKeeper(
                     for: profileId,
-                    now: now(),
+                    now: now,
                     calendar: calendar
                 )
                 state.purchaseResult = ViewState.PurchaseResultModel(
@@ -187,7 +180,7 @@ public final class RewardsShopViewModel {
         case .streakKeeper:
             guard let opportunity = profileManager.streakKeeperOpportunity(
                 for: profileId,
-                now: now(),
+                now: now,
                 calendar: calendar
             ) else {
                 return .unavailable(reason: "No streak to save right now.")
@@ -195,14 +188,14 @@ public final class RewardsShopViewModel {
             if balance < item.cost {
                 return .unavailable(reason: "Need \(item.cost - balance) more tokens to save your \(opportunity.brokenStreakLength)-day streak.")
             }
-            return .available(summary: Self.streakKeeperSummary(for: opportunity, now: now(), calendar: calendar))
+            return .available(summary: Self.streakKeeperSummary(for: opportunity, now: now, calendar: calendar))
         }
     }
 
     private func confirmationTitle(for item: RewardItem) -> String {
         switch item {
         case .streakKeeper:
-            let days = profileManager.streakKeeperOpportunity(for: profileId, now: now(), calendar: calendar)?
+            let days = profileManager.streakKeeperOpportunity(for: profileId, now: now, calendar: calendar)?
                 .brokenStreakLength ?? 0
             return "Save your \(days)-day streak?"
         }
@@ -213,29 +206,10 @@ public final class RewardsShopViewModel {
         now: Date,
         calendar: Calendar
     ) -> String {
-        let dayName = relativeDayName(for: opportunity.gapDay, now: now, calendar: calendar)
+        let dayPhrase = RelativeDayCalculations.dayPhrase(
+            for: opportunity.gapDay, now: now, calendar: calendar
+        )
         let brushes = opportunity.syntheticEventsNeeded == 1 ? "1 brush" : "\(opportunity.syntheticEventsNeeded) brushes"
-        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) on \(dayName)."
-    }
-
-    /// "Today", "Yesterday", or a medium date, relative to `now` in `calendar`.
-    ///
-    /// `DateFormatter.doesRelativeDateFormatting` compares with the system clock, so it cannot
-    /// use an injected date. This function compares with `now` instead.
-    static func relativeDayName(for day: Date, now: Date, calendar: Calendar) -> String {
-        if calendar.isDate(day, inSameDayAs: now) {
-            return "Today"
-        }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) {
-            return "Yesterday"
-        }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = calendar.locale ?? Locale(identifier: "en_US_POSIX")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: day)
+        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) \(dayPhrase)."
     }
 }

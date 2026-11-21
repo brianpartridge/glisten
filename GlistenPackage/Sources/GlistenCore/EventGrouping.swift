@@ -20,7 +20,7 @@ public enum EventGrouping {
     /// never share a label.
     public static func groupedByMonth(
         _ events: [BrushingEvent],
-        calendar: Calendar = .current
+        calendar: Calendar
     ) -> [(String, [BrushingEvent])] {
         let sorted = sortedDescending(events)
         let formatter = DateFormatter()
