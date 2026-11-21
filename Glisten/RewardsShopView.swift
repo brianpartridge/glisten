@@ -178,7 +178,7 @@ private struct RewardItemRow: View {
         // swiftlint:disable:next force_try
         try! bootstrapGlisten()
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", tintColor: .pink)
+        let profile = Profile(name: "Emma", birthday: Date(), tintColor: .pink)
         manager.addProfile(profile)
         return (manager, profile)
     }()

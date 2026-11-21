@@ -23,7 +23,7 @@ struct BrushingActivityViewModelTimerTests {
     func makeVM(
         time: BrushTime,
         manager: ProfileManager? = nil,
-        profile: Profile = Profile(name: "Test"),
+        profile: Profile = Profile(name: "Test", birthday: testBirthday),
         soundManager: FakeSoundManager? = nil,
         onBrushingCompleted: (() -> Void)? = nil,
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
@@ -208,7 +208,7 @@ struct BrushingActivityViewModelTimerTests {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let manager = ProfileManager()
-            let profile = Profile(name: "Test")
+            let profile = Profile(name: "Test", birthday: testBirthday)
             manager.addProfile(profile)
             var completedCount = 0
             let vm = makeVM(
@@ -254,7 +254,7 @@ struct BrushingActivityViewModelTimerTests {
         await withMainSerialExecutor {
             let time = BrushTime()
             let manager = ProfileManager()
-            let profile = Profile(name: "Test", imageRevealStyle: .flip)
+            let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
             manager.addProfile(profile)
             var completedCount = 0
             let vm = makeVM(

@@ -27,6 +27,10 @@ let testNow = Date(timeIntervalSinceReferenceDate: 816_000_000)
 /// The fixed calendar for tests: Gregorian in UTC.
 let testCalendar = Calendar.fixed()
 
+/// A fixed birthday for tests that do not test birthdays: 2020-01-06 UTC.
+/// It is not on the day of `testNow`, so no birthday message shows.
+let testBirthday = Date(timeIntervalSinceReferenceDate: 600_000_000)
+
 extension Date {
     /// `testNow` on the given day offset, at the given time of day in `testCalendar`.
     static func testDay(_ dayOffset: Int, hour: Int = 12, minute: Int = 0) -> Date {

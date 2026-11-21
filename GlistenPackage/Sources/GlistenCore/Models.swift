@@ -81,7 +81,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     public init(
         id: UUID = UUID(),
         profileID: UUID = UUID(),
-        timestamp: Date = Date(),
+        timestamp: Date,
         photoLocalIdentifier: String? = nil,
         isStreakKeeper: Bool = false
     ) {
@@ -119,7 +119,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         profileID: UUID,
         amount: Int,
         reason: TokenLedgerReason,
-        timestamp: Date = Date(),
+        timestamp: Date,
         brushingEventID: UUID? = nil
     ) {
         self.id = id
@@ -152,7 +152,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public init(
         id: UUID = UUID(),
         name: String,
-        birthday: Date = Date(),
+        birthday: Date,
         avatarImageData: Data? = nil,
         selectedAlbumIdentifier: String? = nil,
         imageRevealStyle: ImageRevealStyle = .bubbles,

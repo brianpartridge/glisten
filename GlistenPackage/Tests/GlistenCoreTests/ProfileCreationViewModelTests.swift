@@ -27,7 +27,7 @@ struct ProfileCreationViewModelTests {
 
     @Test func editModePopulatesFromProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", tintColor: .pink)
+        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
@@ -50,7 +50,7 @@ struct ProfileCreationViewModelTests {
 
     @Test func saveUpdatesExistingProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Old Name", tintColor: .blue)
+        let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
         manager.addProfile(profile)
         var dismissed = false
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: { dismissed = true })
@@ -62,7 +62,7 @@ struct ProfileCreationViewModelTests {
 
     @Test func deleteCallsProfileManagerAndDismisses() {
         let manager = ProfileManager()
-        let profile = Profile(name: "ToDelete")
+        let profile = Profile(name: "ToDelete", birthday: testBirthday)
         manager.addProfile(profile)
         var dismissed = false
         var deleteCalled = false
@@ -82,7 +82,7 @@ struct ProfileCreationViewModelTests {
         let manager = ProfileManager()
         let vm = ProfileCreationViewModel(
             profileManager: manager,
-            existingProfile: Profile(name: "Test"),
+            existingProfile: Profile(name: "Test", birthday: testBirthday),
             dismiss: {}
         )
         #expect(vm.state.showingDeleteConfirmation == false)

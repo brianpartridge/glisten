@@ -30,7 +30,7 @@ struct BootstrapDatabaseIsolationTests {
             #expect(database.path == ":memory:")
 
             let manager = ProfileManager()
-            manager.addProfile(Profile(name: "Emma"))
+            manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
             #expect(manager.profiles.map(\.name) == ["Emma"])
         }
 
@@ -79,6 +79,15 @@ private func legacyStore() throws -> FakeKeyValueStore {
     return FakeKeyValueStore(data: ["brushing.profiles": data])
 }
 
+/// Legacy JSON from a version that did not save a birthday.
+private func legacyStoreWithoutBirthday() -> FakeKeyValueStore {
+    let json = """
+    [{"id": "\(legacyProfileID.uuidString)", "name": "No Birthday", "imageRevealStyle": "Bubbles",
+      "tintColor": "Blue", "brushingEvents": []}]
+    """
+    return FakeKeyValueStore(data: ["brushing.profiles": Data(json.utf8)])
+}
+
 @MainActor
 struct LegacyMigrationTests {
     @Test(.dependencies {
@@ -94,6 +103,18 @@ struct LegacyMigrationTests {
         #expect(profile?.tintColor == .pink)
         #expect(profile?.selectedAlbumIdentifier == "album-1")
         #expect(Set(manager.events(for: legacyProfileID).map(\.id)) == Set(legacyEventIDs))
+    }
+
+    @Test(.dependencies {
+        $0.date.now = testNow
+        $0.keyValueStore = legacyStoreWithoutBirthday()
+        try $0.bootstrapDatabase()
+    })
+    func legacyProfileWithoutBirthdayGetsTheConfiguredDate() throws {
+        let manager = ProfileManager()
+
+        let profile = try #require(manager.getProfile(by: legacyProfileID))
+        #expect(profile.birthday == testNow)
     }
 
     @Test(.dependencies { try $0.bootstrapDatabase() })
@@ -118,7 +139,7 @@ struct KeyValueStoreIsolationTests {
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let calendar = testCalendar
         let now = testNow

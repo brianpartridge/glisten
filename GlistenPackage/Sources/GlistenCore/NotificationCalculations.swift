@@ -16,15 +16,15 @@ public enum NotificationCalculations {
     public static func timeOfDay(
         hour: Int,
         minute: Int,
-        referenceDate: Date = Date(),
-        calendar: Calendar = .current
+        referenceDate: Date,
+        calendar: Calendar
     ) -> Date {
         let today = calendar.startOfDay(for: referenceDate)
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today) ?? today
     }
 
     /// Extracts hour and minute from a Date.
-    public static func components(from date: Date, calendar: Calendar = .current) -> (hour: Int, minute: Int) {
+    public static func components(from date: Date, calendar: Calendar) -> (hour: Int, minute: Int) {
         let comps = calendar.dateComponents([.hour, .minute], from: date)
         return (hour: comps.hour ?? 0, minute: comps.minute ?? 0)
     }

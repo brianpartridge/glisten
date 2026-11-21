@@ -18,7 +18,7 @@ public enum RelativeDayCalculations {
     ///
     /// Today and yesterday get a named day, such as "Today" or "Yesterday" in English and
     /// "Hier" in French. Other days get the medium date, such as "Nov 8, 2026".
-    /// The words come from the calendar's locale (the current locale if it has none).
+    /// The words come from the calendar's locale (`en_US_POSIX` if it has none).
     ///
     /// Do not use `DateFormatter.doesRelativeDateFormatting` for this. It compares with the
     /// system clock, so it cannot use an injected `now`. `RelativeDateTimeFormatter` turns a
@@ -29,7 +29,7 @@ public enum RelativeDayCalculations {
         calendar: Calendar,
         context: Context = .beginningOfSentence
     ) -> String {
-        let locale = calendar.locale ?? .current
+        let locale = calendar.locale ?? Locale(identifier: "en_US_POSIX")
         if let dayCount = namedDayCount(for: day, now: now, calendar: calendar) {
             let formatter = RelativeDateTimeFormatter()
             formatter.calendar = calendar

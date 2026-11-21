@@ -79,26 +79,19 @@ public final class RewardsShopViewModel {
     private let profileId: UUID
     private let onPurchaseCompleted: ((RewardItem) -> Void)?
     private let onDismiss: (() -> Void)?
-    private let now: () -> Date
-    private let calendar: Calendar
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
 
-    /// `now` and `calendar` default to `@Dependency(\.date)` and `@Dependency(\.calendar)`.
     public init(
         profileManager: ProfileManager,
         profileId: UUID,
         onPurchaseCompleted: ((RewardItem) -> Void)? = nil,
-        onDismiss: (() -> Void)? = nil,
-        now: (() -> Date)? = nil,
-        calendar: Calendar? = nil
+        onDismiss: (() -> Void)? = nil
     ) {
-        @Dependency(\.date) var date
-        @Dependency(\.calendar) var dependencyCalendar
         self.profileManager = profileManager
         self.profileId = profileId
         self.onPurchaseCompleted = onPurchaseCompleted
         self.onDismiss = onDismiss
-        self.now = now ?? { date.now }
-        self.calendar = calendar ?? dependencyCalendar
         refresh()
     }
 
@@ -132,7 +125,7 @@ public final class RewardsShopViewModel {
             case .streakKeeper:
                 let opportunity = try profileManager.redeemStreakKeeper(
                     for: profileId,
-                    now: now(),
+                    now: now,
                     calendar: calendar
                 )
                 state.purchaseResult = ViewState.PurchaseResultModel(
@@ -187,7 +180,7 @@ public final class RewardsShopViewModel {
         case .streakKeeper:
             guard let opportunity = profileManager.streakKeeperOpportunity(
                 for: profileId,
-                now: now(),
+                now: now,
                 calendar: calendar
             ) else {
                 return .unavailable(reason: "No streak to save right now.")
@@ -195,14 +188,14 @@ public final class RewardsShopViewModel {
             if balance < item.cost {
                 return .unavailable(reason: "Need \(item.cost - balance) more tokens to save your \(opportunity.brokenStreakLength)-day streak.")
             }
-            return .available(summary: Self.streakKeeperSummary(for: opportunity, now: now(), calendar: calendar))
+            return .available(summary: Self.streakKeeperSummary(for: opportunity, now: now, calendar: calendar))
         }
     }
 
     private func confirmationTitle(for item: RewardItem) -> String {
         switch item {
         case .streakKeeper:
-            let days = profileManager.streakKeeperOpportunity(for: profileId, now: now(), calendar: calendar)?
+            let days = profileManager.streakKeeperOpportunity(for: profileId, now: now, calendar: calendar)?
                 .brokenStreakLength ?? 0
             return "Save your \(days)-day streak?"
         }

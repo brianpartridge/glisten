@@ -13,8 +13,8 @@ public enum TokenCalculations {
         profileID: UUID,
         brushingEventID: UUID,
         allEventsAfterSave: [BrushingEvent],
-        now: Date = Date(),
-        calendar: Calendar = .current
+        now: Date,
+        calendar: Calendar
     ) -> [TokenLedgerEntry] {
         var result: [TokenLedgerEntry] = []
 
