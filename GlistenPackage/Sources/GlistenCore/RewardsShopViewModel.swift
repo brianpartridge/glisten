@@ -213,29 +213,10 @@ public final class RewardsShopViewModel {
         now: Date,
         calendar: Calendar
     ) -> String {
-        let dayName = relativeDayName(for: opportunity.gapDay, now: now, calendar: calendar)
+        let dayPhrase = RelativeDayCalculations.dayPhrase(
+            for: opportunity.gapDay, now: now, calendar: calendar
+        )
         let brushes = opportunity.syntheticEventsNeeded == 1 ? "1 brush" : "\(opportunity.syntheticEventsNeeded) brushes"
-        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) on \(dayName)."
-    }
-
-    /// "Today", "Yesterday", or a medium date, relative to `now` in `calendar`.
-    ///
-    /// `DateFormatter.doesRelativeDateFormatting` compares with the system clock, so it cannot
-    /// use an injected date. This function compares with `now` instead.
-    static func relativeDayName(for day: Date, now: Date, calendar: Calendar) -> String {
-        if calendar.isDate(day, inSameDayAs: now) {
-            return "Today"
-        }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) {
-            return "Yesterday"
-        }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = calendar.locale ?? Locale(identifier: "en_US_POSIX")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: day)
+        return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) \(dayPhrase)."
     }
 }

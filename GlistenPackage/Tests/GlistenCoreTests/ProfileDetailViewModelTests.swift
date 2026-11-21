@@ -355,9 +355,7 @@ struct ProfileDetailViewModelRewardsShopTests {
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
         #expect(prompt.title == "Your 4-day streak broke")
-        // The day name comes from relative date formatting against the system clock in
-        // ProfileDetailViewModel, so only the text after it is checked.
-        #expect(prompt.subtitle.hasSuffix(" was missed. Use a Streak Keeper (50 tokens) to bring it back to 5 days."))
+        #expect(prompt.subtitle == "Yesterday was missed. Use a Streak Keeper (50 tokens) to bring it back to 5 days.")
         #expect(prompt.buttonTitle == "Save Streak")
         #expect(prompt.canAfford)
     }
@@ -371,7 +369,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
-        #expect(prompt.subtitle.hasSuffix(" was missed. Earn 20 more tokens for a Streak Keeper to bring it back."))
+        #expect(prompt.subtitle == "Yesterday was missed. Earn 20 more tokens for a Streak Keeper to bring it back.")
         #expect(prompt.buttonTitle == "View Rewards Shop")
         #expect(prompt.canAfford == false)
     }
