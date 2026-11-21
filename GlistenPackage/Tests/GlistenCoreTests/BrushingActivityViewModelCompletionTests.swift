@@ -16,7 +16,7 @@ extension BrushingActivityViewModelTimerTests {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let manager = ProfileManager()
-            let profile = Profile(name: "Test", imageRevealStyle: .flip)
+            let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
             manager.addProfile(profile)
             var completedCount = 0
             let vm = makeVM(
@@ -63,7 +63,7 @@ extension BrushingActivityViewModelTimerTests {
         await withMainSerialExecutor {
             let time = BrushTime()
             let manager = ProfileManager()
-            let profile = Profile(name: "Test")
+            let profile = Profile(name: "Test", birthday: testBirthday)
             manager.addProfile(profile)
             var resignActive: (@MainActor () -> Void)?
             let vm = makeVM(time: time, manager: manager, profile: profile, onObserveBackground: { handler in

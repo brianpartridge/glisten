@@ -166,7 +166,9 @@ struct ProfileRowView: View {
                     .font(.headline)
 
                 HStack(spacing: 4) {
-                    let streak = StreakCalculations.currentStreak(from: events)
+                    let streak = StreakCalculations.currentStreak(
+                        from: events, referenceDate: Date(), calendar: .current
+                    )
                     if streak > 1 {
                         Image(systemName: "flame.fill")
                             .foregroundStyle(.orange)
@@ -193,5 +195,11 @@ struct ProfileRowView: View {
 }
 
 #Preview {
-    ProfileListView(viewModel: ProfileListViewModel(profileManager: ProfileManager(), navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() }))
+    // swiftlint:disable:next force_try
+    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
+    ProfileListView(viewModel: ProfileListViewModel(
+        profileManager: manager,
+        navigationStore: NavigationStore(),
+        makePhotoService: { FakePhotoService() }
+    ))
 }

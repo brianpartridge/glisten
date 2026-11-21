@@ -174,10 +174,15 @@ private struct RewardItemRow: View {
 }
 
 #Preview {
-    let manager = ProfileManager()
-    let profile = Profile(name: "Emma", tintColor: .pink)
-    manager.addProfile(profile)
-    return RewardsShopView(
-        viewModel: RewardsShopViewModel(profileManager: manager, profileId: profile.id)
+    @Previewable @State var preview: (manager: ProfileManager, profile: Profile) = {
+        // swiftlint:disable:next force_try
+        try! bootstrapGlisten()
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: Date(), tintColor: .pink)
+        manager.addProfile(profile)
+        return (manager, profile)
+    }()
+    RewardsShopView(
+        viewModel: RewardsShopViewModel(profileManager: preview.manager, profileId: preview.profile.id)
     )
 }

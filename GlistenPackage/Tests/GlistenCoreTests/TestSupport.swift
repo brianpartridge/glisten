@@ -27,40 +27,15 @@ let testNow = Date(timeIntervalSinceReferenceDate: 816_000_000)
 /// The fixed calendar for tests: Gregorian in UTC.
 let testCalendar = Calendar.fixed()
 
+/// A fixed birthday for tests that do not test birthdays: 2020-01-06 UTC.
+/// It is not on the day of `testNow`, so no birthday message shows.
+let testBirthday = Date(timeIntervalSinceReferenceDate: 600_000_000)
+
 extension Date {
     /// `testNow` on the given day offset, at the given time of day in `testCalendar`.
     static func testDay(_ dayOffset: Int, hour: Int = 12, minute: Int = 0) -> Date {
         let day = testCalendar.date(byAdding: .day, value: dayOffset, to: testNow)!
         return testCalendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
-    }
-}
-
-/// A deterministic random number generator (SplitMix64) for dependency injection.
-struct FakeRandomNumberGenerator: RandomNumberGenerator, Sendable {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-}
-
-/// A simple seeded RNG (xorshift64) for deterministic tests.
-struct SeededRandomNumberGenerator: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
     }
 }
 

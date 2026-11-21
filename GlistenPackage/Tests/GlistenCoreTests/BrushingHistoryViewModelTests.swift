@@ -17,7 +17,7 @@ struct BrushingHistoryViewModelTests {
 
     private func makeManager(events: [BrushingEvent] = []) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", tintColor: .pink)
+        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
         for var event in events {
             event.profileID = profile.id

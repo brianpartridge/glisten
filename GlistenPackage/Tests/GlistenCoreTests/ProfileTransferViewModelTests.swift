@@ -9,7 +9,11 @@ import DependenciesTestSupport
 import SQLiteData
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct ProfileTransferViewModelTests {
 
@@ -25,7 +29,6 @@ struct ProfileTransferViewModelTests {
         let vm = ProfileTransferViewModel(
             profileManager: manager,
             dismiss: dismiss,
-            currentDate: { testNow },
             readFile: readFile
         )
         return (vm, manager)
@@ -54,13 +57,30 @@ struct ProfileTransferViewModelTests {
 
     @Test func exportButtonTappedPopulatesDocumentAndShowsExporter() {
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Alice"))
-        manager.addProfile(Profile(name: "Bob"))
+        manager.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        manager.addProfile(Profile(name: "Bob", birthday: testBirthday))
         let (vm, _) = makeVM(profileManager: manager)
         vm.exportButtonTapped()
         #expect(vm.exportDocument != nil)
         #expect(vm.state.activeDialog == .fileExporter)
         #expect(vm.state.isError == false)
+    }
+
+    @Test func exportFilenameUsesTheDateDependency() {
+        let (vm, _) = makeVM()
+        vm.exportButtonTapped()
+        #expect(vm.exportFilename == "GlistenProfiles-2026-11-10.json")
+    }
+
+    @Test(.dependencies {
+        $0.date.now = testNow
+        $0.calendar = .fixed("Pacific/Kiritimati")
+    })
+    func exportFilenameUsesTheCalendarTimeZone() {
+        // testNow is 10:40 UTC, which is already the next day at UTC+14.
+        let (vm, _) = makeVM()
+        vm.exportButtonTapped()
+        #expect(vm.exportFilename == "GlistenProfiles-2026-11-11.json")
     }
 
     @Test func exportWithNoProfilesCreatesValidDocument() {
@@ -118,8 +138,8 @@ struct ProfileTransferViewModelTests {
 
     @Test func fileImportedWithVersionTwoFileShowsConfirmation() throws {
         let source = ProfileManager()
-        source.addProfile(Profile(name: "Alice"))
-        source.addProfile(Profile(name: "Bob"))
+        source.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        source.addProfile(Profile(name: "Bob", birthday: testBirthday))
         let data = try source.exportData()
         let (vm, _) = makeVM(readFile: { _ in data })
         vm.fileImported(result: .success(importURL))
@@ -167,7 +187,7 @@ struct ProfileTransferViewModelTests {
 
     @Test func importConfirmedReplacesProfilesInManager() throws {
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Old"))
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
         let (vm, _) = makeVM(profileManager: manager)
         vm.pendingImportData = try legacyJSON(names: ["New1", "New2"])
         vm.importConfirmed()

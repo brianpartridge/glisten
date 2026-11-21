@@ -81,13 +81,13 @@ struct LastCelebratedMilestoneColumnTests {
         }
         #expect(stored?.0 == 0)
         #expect(stored?.1 == nil)
-        #expect(Profile(name: "Emma").lastCelebratedMilestone == 0)
-        #expect(Profile(name: "Emma").celebratedStreakStart == nil)
+        #expect(Profile(name: "Emma", birthday: testBirthday).lastCelebratedMilestone == 0)
+        #expect(Profile(name: "Emma", birthday: testBirthday).celebratedStreakStart == nil)
     }
 
     @Test func managerReadsAndWritesTheColumn() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         #expect(manager.milestoneRecord(for: profile.id) == .none)
 
@@ -99,12 +99,12 @@ struct LastCelebratedMilestoneColumnTests {
 
     @Test func updateProfileKeepsTheStoredMilestone() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         manager.setMilestoneRecord(record(7, -9), for: profile.id)
 
         // The edit screen saves a new Profile value that has the default.
-        manager.updateProfile(Profile(id: profile.id, name: "Emma Rose"))
+        manager.updateProfile(Profile(id: profile.id, name: "Emma Rose", birthday: testBirthday))
 
         #expect(manager.getProfile(by: profile.id)?.name == "Emma Rose")
         #expect(manager.milestoneRecord(for: profile.id) == record(7, -9))
@@ -209,7 +209,12 @@ struct ProfileDetailMilestoneTests {
 
     private func addTokens(_ manager: ProfileManager, _ profile: Profile) {
         manager.addLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession)
+            TokenLedgerEntry(
+                profileID: profile.id,
+                amount: RewardItem.streakKeeper.cost,
+                reason: .brushSession,
+                timestamp: testNow
+            )
         ])
     }
 
@@ -232,7 +237,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func viewingABrokenStreakKeepsTheRecord() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         addCompleteDays(-40 ... -2, to: profile.id, in: manager)
         manager.setMilestoneRecord(record(30, -40), for: profile.id)
@@ -245,7 +250,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func streakKeeperRestoreDoesNotRepeatAnOldMilestone() throws {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         // A 79-day streak ends two days ago. Yesterday is missed.
         addCompleteDays(-80 ... -2, to: profile.id, in: manager)
@@ -265,7 +270,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func streakKeeperRestoreAfterBrushingTodayDoesNotRepeatAnOldMilestone() throws {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         addCompleteDays(-80 ... -2, to: profile.id, in: manager)
         manager.setMilestoneRecord(record(30, -80), for: profile.id)
@@ -290,7 +295,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func streakKeeperRestoreAfterARebuiltMilestoneDoesNotRepeatAnOldMilestone() throws {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         // A 40-day streak, one missed day, then a new 3-day run that celebrated 3.
         addCompleteDays(-44 ... -5, to: profile.id, in: manager)
@@ -310,7 +315,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func streakKeeperRestoreThatReachesANewMilestoneShowsIt() throws {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         // A 5-day streak that celebrated 3, one missed day, then one complete day.
         addCompleteDays(-7 ... -3, to: profile.id, in: manager)
@@ -329,7 +334,7 @@ struct ProfileDetailMilestoneTests {
 
     @Test func realLossAndRebuildCelebratesEachMilestoneAgain() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         // A 10-day streak that celebrated 7 ends three days ago. Two days are missed, so a
         // Streak Keeper cannot repair it.
@@ -403,7 +408,7 @@ private func brushDay(
 struct ProfileDetailMilestoneReviewTests {
     @Test func historyBackfillAfterABrokenStreakCelebratesTheRebuiltRun() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let clock = TestClock(day(-10, hour: 8))
         withDependencies {
@@ -434,7 +439,7 @@ struct ProfileDetailMilestoneReviewTests {
 
     @Test func consecutiveStreakKeeperPurchasesCelebrateANewMilestone() throws {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let clock = TestClock(day(-9, hour: 8))
         try withDependencies {
@@ -452,7 +457,12 @@ struct ProfileDetailMilestoneReviewTests {
             }
             #expect(celebrated == [3])
             manager.addLedgerEntries([
-                TokenLedgerEntry(profileID: profile.id, amount: 2 * RewardItem.streakKeeper.cost, reason: .brushSession)
+                TokenLedgerEntry(
+                    profileID: profile.id,
+                    amount: 2 * RewardItem.streakKeeper.cost,
+                    reason: .brushSession,
+                    timestamp: testNow
+                )
             ])
             clock.set(day(0, hour: 7))
 
