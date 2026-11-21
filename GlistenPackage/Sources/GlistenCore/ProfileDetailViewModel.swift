@@ -359,12 +359,7 @@ public final class ProfileDetailViewModel {
         else { return nil }
 
         let cost = RewardItem.streakKeeper.cost
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        formatter.doesRelativeDateFormatting = true
-        let dayName = formatter.string(from: opportunity.gapDay)
+        let dayName = RelativeDayCalculations.dayName(for: opportunity.gapDay, now: now, calendar: calendar)
         let title = "Your \(opportunity.brokenStreakLength)-day streak broke"
 
         if tokenBalance >= cost {

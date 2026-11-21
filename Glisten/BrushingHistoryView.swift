@@ -221,7 +221,7 @@ struct BrushingEventEditorView: View {
 
 #Preview {
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
-    let profile = Profile(name: "Emma", avatarImageData: nil)
+    let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     let _ = {
         manager.addProfile(profile)
         let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]

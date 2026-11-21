@@ -72,8 +72,15 @@ extension DependencyValues {
         }
 
         migrator.registerMigration("Migrate UserDefaults JSON to SQLite") { db in
+            // A profile with no birthday gets "now" from the same dependencies as the store.
+            // `@Dependency` inside the decoder would read the outer values instead, because
+            // `prepareDependencies` and the `.dependencies` trait apply `$0` only after this returns.
+            let decoder = JSONDecoder()
+            decoder.userInfo[LegacyProfile.birthdayFallbackKey] = LegacyProfile.BirthdayFallback {
+                dependencies.date.now
+            }
             guard let data = keyValueStore.data(forKey: "brushing.profiles"),
-                  let legacyProfiles = try? JSONDecoder().decode([LegacyProfile].self, from: data),
+                  let legacyProfiles = try? decoder.decode([LegacyProfile].self, from: data),
                   !legacyProfiles.isEmpty
             else { return }
 
@@ -257,7 +264,16 @@ struct LegacyProfile: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        birthday = try container.decodeIfPresent(Date.self, forKey: .birthday) ?? Date()
+        // Old files have no birthday. The fallback is "now": from the decoder's
+        // `birthdayFallbackKey` when set, otherwise from the date dependency.
+        if let birthday = try container.decodeIfPresent(Date.self, forKey: .birthday) {
+            self.birthday = birthday
+        } else if let fallback = decoder.userInfo[Self.birthdayFallbackKey] as? BirthdayFallback {
+            self.birthday = fallback.now()
+        } else {
+            @Dependency(\.date.now) var now
+            self.birthday = now
+        }
         avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
         selectedAlbumIdentifier = try container.decodeIfPresent(String.self, forKey: .selectedAlbumIdentifier)
         imageRevealStyle = try container.decode(String.self, forKey: .imageRevealStyle)
@@ -265,6 +281,17 @@ struct LegacyProfile: Codable {
         brushingEvents = try container.decode([LegacyBrushingEvent].self, forKey: .brushingEvents)
         brushingReminder = try container.decodeIfPresent(LegacyBrushingReminder.self, forKey: .brushingReminder) ?? .default
     }
+
+    /// Gives "now" for a profile with no birthday. Set it in `JSONDecoder.userInfo` under
+    /// `birthdayFallbackKey` when the decoding runs outside the dependency scope that holds the date.
+    struct BirthdayFallback: Sendable {
+        let now: @Sendable () -> Date
+        init(_ now: @escaping @Sendable () -> Date) {
+            self.now = now
+        }
+    }
+
+    static let birthdayFallbackKey = CodingUserInfoKey(rawValue: "glisten.legacyBirthdayFallback")!
 
     private enum CodingKeys: String, CodingKey {
         case id, name, birthday, avatarImageData, selectedAlbumIdentifier

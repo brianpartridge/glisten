@@ -735,7 +735,7 @@ extension BrushingActivityServices {
 
 #Preview {
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
-    let profile = Profile(name: "Emma", avatarImageData: nil)
+    let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     let _ = {
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date()))

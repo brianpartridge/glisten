@@ -18,6 +18,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     case slideDown = "Slide Down"
     case bubbles = "Bubbles"
     case flip = "Flip"
+    case slidingTiles = "Sliding Tiles"
 
     public var description: String {
         switch self {
@@ -29,6 +30,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
         case .slideDown: return "Image slides down from top to reveal"
         case .bubbles: return "Bubbles pop to reveal the image"
         case .flip: return "Tiles flip to reveal the image"
+        case .slidingTiles: return "A sliding tile puzzle solves itself"
         }
     }
 }
@@ -79,7 +81,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     public init(
         id: UUID = UUID(),
         profileID: UUID = UUID(),
-        timestamp: Date = Date(),
+        timestamp: Date,
         photoLocalIdentifier: String? = nil,
         isStreakKeeper: Bool = false
     ) {
@@ -117,7 +119,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         profileID: UUID,
         amount: Int,
         reason: TokenLedgerReason,
-        timestamp: Date = Date(),
+        timestamp: Date,
         brushingEventID: UUID? = nil
     ) {
         self.id = id
@@ -150,7 +152,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public init(
         id: UUID = UUID(),
         name: String,
-        birthday: Date = Date(),
+        birthday: Date,
         avatarImageData: Data? = nil,
         selectedAlbumIdentifier: String? = nil,
         imageRevealStyle: ImageRevealStyle = .bubbles,

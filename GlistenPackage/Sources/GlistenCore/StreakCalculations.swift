@@ -12,7 +12,7 @@ public enum StreakCalculations {
     public static func brushCountForDay(
         _ date: Date,
         events: [BrushingEvent],
-        calendar: Calendar = .current
+        calendar: Calendar
     ) -> Int {
         events.filter { calendar.isDate($0.timestamp, inSameDayAs: date) }.count
     }
@@ -21,7 +21,7 @@ public enum StreakCalculations {
     public static func isDayComplete(
         _ date: Date,
         events: [BrushingEvent],
-        calendar: Calendar = .current
+        calendar: Calendar
     ) -> Bool {
         brushCountForDay(date, events: events, calendar: calendar) >= dailyGoal
     }
@@ -33,8 +33,8 @@ public enum StreakCalculations {
     /// (grace period — the user may not have had a chance to brush yet today).
     public static func currentStreak(
         from events: [BrushingEvent],
-        referenceDate: Date = Date(),
-        calendar: Calendar = .current
+        referenceDate: Date,
+        calendar: Calendar
     ) -> Int {
         let completedDays = uniqueCompletedDays(events: events, calendar: calendar)
         guard !completedDays.isEmpty else { return 0 }
@@ -65,7 +65,7 @@ public enum StreakCalculations {
     /// Returns the longest streak of consecutive completed days ever achieved.
     public static func longestStreak(
         from events: [BrushingEvent],
-        calendar: Calendar = .current
+        calendar: Calendar
     ) -> Int {
         let completedDays = uniqueCompletedDays(events: events, calendar: calendar).sorted()
         guard !completedDays.isEmpty else { return 0 }
@@ -89,8 +89,8 @@ public enum StreakCalculations {
     /// Returns the number of brushing events today (0, 1, 2, ...).
     public static func todayBrushCount(
         from events: [BrushingEvent],
-        referenceDate: Date = Date(),
-        calendar: Calendar = .current
+        referenceDate: Date,
+        calendar: Calendar
     ) -> Int {
         brushCountForDay(referenceDate, events: events, calendar: calendar)
     }

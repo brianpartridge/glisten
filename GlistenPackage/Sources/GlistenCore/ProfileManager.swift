@@ -144,8 +144,8 @@ public final class ProfileManager {
     /// The most recent broken streak that a Streak Keeper could repair, if any.
     public func streakKeeperOpportunity(
         for profileID: UUID,
-        now: Date = Date(),
-        calendar: Calendar = .current
+        now: Date,
+        calendar: Calendar
     ) -> StreakKeeperCalculations.Opportunity? {
         StreakKeeperCalculations.opportunity(
             events: events(for: profileID),
@@ -161,8 +161,8 @@ public final class ProfileManager {
     @discardableResult
     public func redeemStreakKeeper(
         for profileID: UUID,
-        now: Date = Date(),
-        calendar: Calendar = .current
+        now: Date,
+        calendar: Calendar
     ) throws -> StreakKeeperCalculations.Opportunity {
         let cost = RewardItem.streakKeeper.cost
 

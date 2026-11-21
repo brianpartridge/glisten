@@ -8,20 +8,25 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+/// The fixed "now" for the shop tests: 2026-10-11 15:00 UTC.
+private let shopNow = testCalendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
+
+@Suite(.dependencies {
+    $0.date.now = shopNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct RewardsShopViewModelTests {
     private let calendar = testCalendar
-    private var now: Date {
-        calendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
-    }
+    private let now = shopNow
 
     private func makeManager(
         completedDayOffsets: [Int] = [],
         tokens: Int = 0
     ) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", tintColor: .pink)
+        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
         let today = calendar.startOfDay(for: now)
         for offset in completedDayOffsets {
@@ -30,7 +35,7 @@ struct RewardsShopViewModelTests {
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
         if tokens > 0 {
-            manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession)])
+            manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession, timestamp: now)])
         }
         return (manager, profile)
     }
@@ -45,9 +50,7 @@ struct RewardsShopViewModelTests {
             profileManager: manager,
             profileId: profile.id,
             onPurchaseCompleted: onPurchaseCompleted,
-            onDismiss: onDismiss,
-            now: { [now] in now },
-            calendar: calendar
+            onDismiss: onDismiss
         )
     }
 
@@ -87,16 +90,18 @@ struct RewardsShopViewModelTests {
             Issue.record("Expected available")
             return
         }
-        #expect(summary == "Save your 3-day streak by adding 2 brushes on Yesterday.")
+        #expect(summary == "Save your 3-day streak by adding 2 brushes for yesterday.")
     }
 
-    @Test func relativeDayNameUsesInjectedNowAndCalendar() {
-        let today = calendar.date(bySettingHour: 1, minute: 0, second: 0, of: now)!
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        let older = calendar.date(byAdding: .day, value: -3, to: today)!
-        #expect(RewardsShopViewModel.relativeDayName(for: today, now: now, calendar: calendar) == "Today")
-        #expect(RewardsShopViewModel.relativeDayName(for: yesterday, now: now, calendar: calendar) == "Yesterday")
-        #expect(RewardsShopViewModel.relativeDayName(for: older, now: now, calendar: calendar) == "Oct 8, 2026")
+    @Test func summaryNamesAnOlderGapDayWithItsDate() throws {
+        // Today and yesterday count, so the current run is 2 days and the gap is 2 days ago.
+        let (manager, profile) = makeManager(completedDayOffsets: [-5, -4, -3, -1, 0], tokens: 50)
+        let vm = makeVM(manager, profile)
+        guard case .available(let summary) = try #require(vm.state.items.first).availability else {
+            Issue.record("Expected available")
+            return
+        }
+        #expect(summary == "Save your 3-day streak by adding 2 brushes on Oct 9, 2026.")
     }
 
     @Test func summaryUsesSingularForOneBrush() throws {
@@ -108,7 +113,7 @@ struct RewardsShopViewModelTests {
             Issue.record("Expected available")
             return
         }
-        #expect(summary.contains("adding 1 brush on"))
+        #expect(summary == "Save your 3-day streak by adding 1 brush for yesterday.")
     }
 
     // MARK: - Confirmation
@@ -129,7 +134,9 @@ struct RewardsShopViewModelTests {
         #expect(confirmation.title == "Save your 3-day streak?")
         #expect(confirmation.cost == 50)
         #expect(confirmation.balanceAfter == 10)
-        #expect(confirmation.message.hasSuffix("This costs 50 tokens."))
+        #expect(
+            confirmation.message == "Save your 3-day streak by adding 2 brushes for yesterday. This costs 50 tokens."
+        )
     }
 
     @Test func cancelConfirmationClearsIt() {
@@ -175,7 +182,7 @@ struct RewardsShopViewModelTests {
         let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
         vm.itemTapped(.streakKeeper)
         // Balance drops after confirmation was shown.
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: -40, reason: .streakKeeperRedemption)])
+        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: -40, reason: .streakKeeperRedemption, timestamp: testNow)])
 
         vm.confirmPurchase()
 

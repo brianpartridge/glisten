@@ -14,15 +14,23 @@ struct ProfileManagerTests {
 
     @Test func addProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Test")
+        let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         #expect(manager.profiles.count == 1)
         #expect(manager.profiles.first?.name == "Test")
     }
 
+    @Test(arguments: ImageRevealStyle.allCases)
+    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
+        let profile = Profile(name: "Style", imageRevealStyle: style)
+        ProfileManager().addProfile(profile)
+        // A new manager reads the profile back from the database.
+        #expect(ProfileManager().getProfile(by: profile.id)?.imageRevealStyle == style)
+    }
+
     @Test func getByID() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Lookup")
+        let profile = Profile(name: "Lookup", birthday: testBirthday)
         manager.addProfile(profile)
         let found = manager.getProfile(by: profile.id)
         #expect(found?.id == profile.id)
@@ -35,7 +43,7 @@ struct ProfileManagerTests {
 
     @Test func resolveProfileDetailByUUID() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let found = manager.resolve(.profileDetail(identifier: profile.id.uuidString))
         #expect(found == profile.id)
@@ -43,7 +51,7 @@ struct ProfileManagerTests {
 
     @Test func resolveProfileDetailByCaseInsensitiveName() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let found = manager.resolve(.profileDetail(identifier: "emma"))
         #expect(found == profile.id)
@@ -51,8 +59,8 @@ struct ProfileManagerTests {
 
     @Test func resolveProfileDetailByNameUsesFirstStoredMatch() {
         let manager = ProfileManager()
-        let firstProfile = Profile(name: "Emma")
-        let secondProfile = Profile(name: "emma")
+        let firstProfile = Profile(name: "Emma", birthday: testBirthday)
+        let secondProfile = Profile(name: "emma", birthday: testBirthday)
         manager.addProfile(firstProfile)
         manager.addProfile(secondProfile)
         let found = manager.resolve(.profileDetail(identifier: "EMMA"))
@@ -67,7 +75,7 @@ struct ProfileManagerTests {
 
     @Test func updateProfile() {
         let manager = ProfileManager()
-        var profile = Profile(name: "Original")
+        var profile = Profile(name: "Original", birthday: testBirthday)
         manager.addProfile(profile)
         profile.name = "Updated"
         manager.updateProfile(profile)
@@ -76,7 +84,7 @@ struct ProfileManagerTests {
 
     @Test func deleteProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "ToDelete")
+        let profile = Profile(name: "ToDelete", birthday: testBirthday)
         manager.addProfile(profile)
         manager.deleteProfile(profile)
         #expect(manager.profiles.isEmpty)
@@ -84,7 +92,7 @@ struct ProfileManagerTests {
 
     @Test func eventsForProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Test")
+        let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
@@ -95,7 +103,7 @@ struct ProfileManagerTests {
 
     @Test func deleteEventRemovesFromProfile() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Test")
+        let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
@@ -105,7 +113,7 @@ struct ProfileManagerTests {
 
     @Test func deleteProfileCascadesToEvents() {
         let manager = ProfileManager()
-        let profile = Profile(name: "Test")
+        let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
         manager.deleteProfile(profile)
@@ -114,7 +122,7 @@ struct ProfileManagerTests {
 
     @Test func crossInstancePersistence() {
         let manager1 = ProfileManager()
-        manager1.addProfile(Profile(name: "Persisted"))
+        manager1.addProfile(Profile(name: "Persisted", birthday: testBirthday))
         let manager2 = ProfileManager()
         #expect(manager2.profiles.count == 1)
         #expect(manager2.profiles.first?.name == "Persisted")
