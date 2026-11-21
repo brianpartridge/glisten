@@ -24,7 +24,7 @@ struct ProfileDetailBrushingNavigationTests {
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) -> ProfileDetailViewModel {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", imageRevealStyle: imageRevealStyle)
+        let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
         manager.addProfile(profile)
         let model = ProfileDetailViewModel(
             profileManager: manager,
@@ -168,7 +168,7 @@ struct ProfileDetailBrushingNavigationTests {
             return FakeSoundManager()
         })
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         let listVM = ProfileListViewModel(
             profileManager: manager,
