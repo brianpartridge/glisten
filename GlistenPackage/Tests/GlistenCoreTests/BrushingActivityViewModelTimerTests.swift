@@ -15,7 +15,7 @@ import Testing
 // `BrushTime` at init. A value set here would override the captured value inside the timer task.
 @Suite(.serialized, .dependencies {
     $0.calendar = testCalendar
-    $0.withRandomNumberGenerator = WithRandomNumberGenerator(FakeRandomNumberGenerator(state: 0))
+    $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
     try $0.bootstrapDatabase()
 })
 @MainActor
@@ -333,7 +333,7 @@ struct BrushingActivityViewModelTimerTests {
             #expect(vm.state.seed == 0)
 
             vm.viewAppeared()
-            var generator = FakeRandomNumberGenerator(state: 0)
+            var generator = SeededRandomNumberGenerator(seed: 0)
             let expected = UInt64.random(in: .min ... .max, using: &generator)
             #expect(vm.state.seed == expected)
 

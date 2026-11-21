@@ -88,7 +88,7 @@ A link with no matching profile does nothing.
 Simulator only (`#if targetEnvironment(simulator)`):
 
 - A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
-- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds.
+- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds. `ProfileDetailViewModel.scheduleTestNotification()` calls the injected `NotificationScheduler`.
 - Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
 
 Debug builds (`#if DEBUG`, simulator and device):
@@ -113,6 +113,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   PhotoService.swift         ← RealPhotoService (Photos framework)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
+  MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -149,6 +150,7 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
 - `ProfileTransferViewModel.swift` — JSON export/import of all profiles (DEBUG builds only)
+- `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
 Pure logic (enum namespaces, injectable dates and calendars):
 
@@ -158,6 +160,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
 - `FlipRevealLayout.swift` — Flip reveal: a fixed grid near 120 tiles (`targetTileCount`, through `GridCalculations`) and a seeded reveal order from (aspect ratio, seed), the flip phase of each tile for (progress, duration), and the tile pose (rotation, face) for a phase. The tile count does not depend on the brush duration
+- `SlidingTileRevealLayout.swift` — Sliding Tiles reveal: a grid near 18 cells (3 x 6 on a phone, at least 3 x 3), a seeded solvable start with no tile at home and no home neighbors side by side, and the move list that solves it (breadth-first search one region at a time). Maps (progress, duration) to the board, the sliding tile, and the last-tile fade. The effect caches the layout, because the solver is too slow to run on each frame
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
@@ -217,6 +220,10 @@ Key-value data: package code reads and writes defaults only through `@Dependency
 
 `WelcomeView` (first launch) → `ProfileListView` → `ProfilePagerView` (horizontal page `TabView`, one `ProfileDetailView` per profile, swipe to switch kids) → `BrushingActivityView`. The pager owns the per-profile `ProfileDetailViewModel`s, draws the single ambient background and the shared toolbar (pages pass `isEmbeddedInPager: true` so they draw neither), and syncs the visible page to `NavigationStore` via `ProfileListViewModel.pageSelected(id:)`.
 
+Toolbar: `ProfileDetailToolbarItems` holds the profiles, mute, and edit buttons. Declare it only once, in the view that owns the navigation bar. The pager declares it. An embedded page must not, or the buttons show two times while you swipe. The pager's mute button reads `ProfileListViewModel.muteWarningViewModel`. A stand-alone `ProfileDetailView` reads its own `muteWarningViewModel`.
+
+Mute warning: the yellow `speaker.slash.fill` button is in the top right of the pager and of `BrushingActivityView`, only while the device is muted. A tap opens a popover that says how to turn sound on. `GlistenApp` makes one `DeviceMuteMonitor` with the `Mute.shared` callback and passes it to `ProfileListViewModel`. `ProfileDetailViewModel.viewAppeared()` calls `start()`, which registers only one time. Each screen has its own `MuteWarningViewModel`, so a popover opens only on its own screen. Mute is not a status message, so the profile layout does not shift.
+
 With exactly one profile, `ProfileListViewModel` selects it automatically at launch.
 
 Sheets from the profile detail screen: parental gate → edit profile, and the Rewards Shop. `BrushingHistoryView` is pushed from "view all activity".
@@ -249,7 +256,7 @@ Events added by hand in history do not earn tokens. Deleting an event does not r
 
 Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active, after a brush completes, and after a profile save. A reminder is never skipped because of a recent brush.
 
-`FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`), so tests can check that a view model uses the injected scheduler.
+`FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`, `testNotifications`), so tests can check that a view model uses the injected scheduler.
 
 ### Dependency injection at UIKit boundaries
 
@@ -258,9 +265,10 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `SoundManager` — injected into `BrushingActivityViewModel`; `RealSoundManager` conforms in the Xcode target; `FakeSoundManager` is the default (used in tests/previews)
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
-- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, `onRegisterMuteCallback`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+- UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+- `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
 
-The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler` (and the other injected services) through explicitly.
+The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler`, `deviceMuteMonitor`, and the other injected services through explicitly.
 
 ### UIImage boundary
 
@@ -294,7 +302,7 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
-- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass `SeededRandomNumberGenerator`
+- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass the `GlistenCore` `SeededRandomNumberGenerator`. The test target has no generator of its own. For `@Dependency(\.withRandomNumberGenerator)`, tests set `WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))`
 - File reads: package code reads user files only through an injected seam with a real default (see the `readFile` parameter of `ProfileTransferViewModel`). Tests give the data in memory and never write to the temporary folder
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
@@ -319,6 +327,7 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 - Put a layout value in `GlistenCore`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
 - Give each part a pop or move start from 0 to 1. Add a pure phase function of (progress, duration). Express the motion length in seconds and divide it by the duration to get the window. Spread the starts over `0 ... (1 - window)`, so all motion is complete at progress 1. Apply the easing curve in the phase function.
 - In the effect, build the layout in `makeBody`. Keep the per-frame view work in proportion to the parts in motion, not to all parts. Skip parts that are done, and give each part view `Equatable` inputs. When many parts are idle, draw them in one `Canvas` inside an `Equatable` view, and make real views only for the parts in motion. Flip does this. Use `.everyFrame` when one motion is shorter than about 1 s.
+- When a layout is too slow to build on each frame (for example a search), keep the last layout in a `@MainActor` cache keyed by the grid and the seed. Sliding Tiles (`SlidingTileRevealEffect`) does this.
 - Do not report the end of the reveal from the view. The view model shows the full image at completion for every style.
 - Test in a new test file: the same seed gives the same layout, the layout covers the full size, all parts are in their start state at 0 and done at 1, the phase is monotonic, and the window scales with the duration.
 
@@ -334,7 +343,7 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
-- Do not call `RealNotificationScheduler.shared` directly from package code — inject `any NotificationScheduler` instead; `UNUserNotificationCenter.current()` crashes on macOS without an app context
+- Do not call `RealNotificationScheduler.shared` or `UNUserNotificationCenter` from package code outside `RealNotificationScheduler`. Inject `any NotificationScheduler` instead. `UNUserNotificationCenter.current()` crashes on macOS without an app context. For a new kind of notification, add a requirement to `NotificationScheduler` and record the call in `FakeNotificationScheduler`
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
 - `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
-- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`
+- `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`. Each preview that creates a `ProfileManager` calls it first, so the preview gets an in-memory database. See the preview in `ProfileDetailView.swift`

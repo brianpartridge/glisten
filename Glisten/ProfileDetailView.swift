@@ -89,7 +89,7 @@ struct ProfileDetailView: View {
         }
         #if targetEnvironment(simulator)
         .onTapGesture(count: 3) {
-            viewModel.scheduleTestNotification()
+            Task { await viewModel.scheduleTestNotification() }
         }
         #endif
         .navigationBarTitleDisplayMode(.inline)
@@ -98,6 +98,7 @@ struct ProfileDetailView: View {
         .toolbar {
             if !isEmbeddedInPager {
                 ProfileDetailToolbarItems(
+                    muteWarningViewModel: viewModel.muteWarningViewModel,
                     onShowProfiles: { dismiss() },
                     onEdit: { viewModel.state.activeSheet = .parentalGate }
                 )
@@ -576,6 +577,7 @@ struct BrushingEventRow: View {
 /// The leading "profiles" and trailing "edit" buttons. Declared once by whichever view
 /// owns the navigation bar — `ProfileDetailView` on its own, or `ProfilePagerView`.
 struct ProfileDetailToolbarItems: ToolbarContent {
+    let muteWarningViewModel: MuteWarningViewModel
     let onShowProfiles: () -> Void
     let onEdit: () -> Void
 
@@ -585,6 +587,7 @@ struct ProfileDetailToolbarItems: ToolbarContent {
                 Image(systemName: "person.2.fill")
             }
         }
+        MuteWarningToolbarItem(viewModel: muteWarningViewModel, isFollowedBySpacer: true)
         ToolbarItem(placement: .navigationBarTrailing) {
             Button(action: onEdit) {
                 Image(systemName: "pencil")
@@ -758,7 +761,8 @@ extension ProfileDetailViewModel {
             onRemoveBackgroundObserver: { observer in
                 NotificationCenter.default.removeObserver(observer)
             },
-            notificationScheduler: RealNotificationScheduler.shared
+            notificationScheduler: RealNotificationScheduler.shared,
+            deviceMuteMonitor: deviceMuteMonitor
         )
     }
 }

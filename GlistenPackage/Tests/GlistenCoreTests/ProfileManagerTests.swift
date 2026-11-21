@@ -20,6 +20,14 @@ struct ProfileManagerTests {
         #expect(manager.profiles.first?.name == "Test")
     }
 
+    @Test(arguments: ImageRevealStyle.allCases)
+    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
+        let profile = Profile(name: "Style", imageRevealStyle: style)
+        ProfileManager().addProfile(profile)
+        // A new manager reads the profile back from the database.
+        #expect(ProfileManager().getProfile(by: profile.id)?.imageRevealStyle == style)
+    }
+
     @Test func getByID() {
         let manager = ProfileManager()
         let profile = Profile(name: "Lookup")

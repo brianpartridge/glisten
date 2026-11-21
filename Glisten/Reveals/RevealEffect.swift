@@ -74,6 +74,7 @@ extension ImageRevealStyle {
         case .slideDown: SlideDownRevealEffect()
         case .bubbles: BubblesRevealEffect()
         case .flip: FlipRevealEffect()
+        case .slidingTiles: SlidingTileRevealEffect()
         }
     }
 }

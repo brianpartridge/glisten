@@ -128,6 +128,8 @@ public final class BrushingActivityViewModel {
 
     public var state = ViewState()
     public var backgroundImageData: Data?
+    public let muteWarningViewModel: MuteWarningViewModel
+    public let deviceMuteMonitor: DeviceMuteMonitor
 
     private let profileManager: ProfileManager
     private let profile: Profile
@@ -171,6 +173,7 @@ public final class BrushingActivityViewModel {
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
         onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingDuration: TimeInterval? = nil
     ) {
         self.profileManager = profileManager
@@ -180,6 +183,8 @@ public final class BrushingActivityViewModel {
         self.onBrushingCompleted = onBrushingCompleted
         self.soundManager = soundManager ?? FakeSoundManager()
         self.notificationScheduler = notificationScheduler
+        self.deviceMuteMonitor = deviceMuteMonitor
+        self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         #if targetEnvironment(simulator)
         self.brushingDuration = brushingDuration ?? 5
         #else

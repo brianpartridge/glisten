@@ -19,6 +19,8 @@ struct ParentalGateCalculationsTests {
 
     @Test func generateChallengeExcludesFiveAndTenFactors() throws {
         var rng = SeededRandomNumberGenerator(seed: 42)
+        var answers: Set<Int> = []
+        var divisors: Set<Int> = []
 
         for _ in 0..<200 {
             let challenge = ParentalGateCalculations.generateChallenge(using: &rng)
@@ -35,7 +37,14 @@ struct ParentalGateCalculationsTests {
             #expect(challenge.answer != 5)
             #expect(challenge.answer != 10)
             #expect(dividend == challenge.answer * divisor)
+            answers.insert(challenge.answer)
+            divisors.insert(divisor)
         }
+
+        // 200 seeded draws reach every allowed factor, so the exclusions above are not vacuous.
+        let allowedFactors: Set = [4, 6, 7, 8, 9, 11, 12]
+        #expect(answers == allowedFactors)
+        #expect(divisors == allowedFactors)
     }
 
     @Test func generateChallengeWithSeededRNG() {
@@ -44,6 +53,10 @@ struct ParentalGateCalculationsTests {
         var rng2 = SeededRandomNumberGenerator(seed: 42)
         let c2 = ParentalGateCalculations.generateChallenge(using: &rng2)
         #expect(c1 == c2)
+
+        var rng3 = SeededRandomNumberGenerator(seed: 43)
+        let others = (0..<10).map { _ in ParentalGateCalculations.generateChallenge(using: &rng3) }
+        #expect(others.contains { $0 != c1 })
     }
 
     @Test func validateCorrectAnswer() {
