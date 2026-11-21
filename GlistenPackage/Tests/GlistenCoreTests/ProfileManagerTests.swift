@@ -22,7 +22,7 @@ struct ProfileManagerTests {
 
     @Test(arguments: ImageRevealStyle.allCases)
     func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
-        let profile = Profile(name: "Style", imageRevealStyle: style)
+        let profile = Profile(name: "Style", birthday: testBirthday, imageRevealStyle: style)
         ProfileManager().addProfile(profile)
         // A new manager reads the profile back from the database.
         #expect(ProfileManager().getProfile(by: profile.id)?.imageRevealStyle == style)
