@@ -35,35 +35,6 @@ extension Date {
     }
 }
 
-/// A deterministic random number generator (SplitMix64) for dependency injection.
-struct FakeRandomNumberGenerator: RandomNumberGenerator, Sendable {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var mixed = state
-        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-        return mixed ^ (mixed >> 31)
-    }
-}
-
-/// A simple seeded RNG (xorshift64) for deterministic tests.
-struct SeededRandomNumberGenerator: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
-    }
-}
-
 /// Drives the brush timer in tests. Moves the test clock and the date dependency together,
 /// in 0.1 s steps, which is the interval of the brush timer. Starts at `testNow`.
 final class BrushTime: Sendable {

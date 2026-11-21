@@ -6,7 +6,6 @@
 import Dependencies
 import Foundation
 import SwiftUI
-import UserNotifications
 
 @MainActor @Observable
 public final class ProfileDetailViewModel {
@@ -464,26 +463,11 @@ public final class ProfileDetailViewModel {
         )
     }
 
-    #if targetEnvironment(simulator)
-    public func scheduleTestNotification() {
+    /// The simulator calls this from a hidden gesture to check reminders by hand.
+    public func scheduleTestNotification() async {
         guard let profile = profileManager.getProfile(by: profileId) else { return }
-        Task {
-            let granted = await RealNotificationScheduler.shared.requestPermissionIfNeeded()
-            guard granted else { return }
-
-            let message = NotificationCalculations.randomMessage(for: "evening", profileName: profile.name)
-            let content = UNMutableNotificationContent()
-            content.title = message.title
-            content.body = message.body
-            content.sound = .default
-            content.userInfo = RealNotificationScheduler.notificationUserInfo(profileId: profileId, period: "test")
-
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
-            let request = UNNotificationRequest(identifier: "glisten.test.\(profileId.uuidString)", content: content, trigger: trigger)
-            try? await UNUserNotificationCenter.current().add(request)
-        }
+        await notificationScheduler.scheduleTestNotification(profileId: profileId, profileName: profile.name)
     }
-    #endif
 }
 
 extension ProfileDetailViewModel {

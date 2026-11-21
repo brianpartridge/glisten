@@ -403,3 +403,52 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.state.currentStreak == 3)
     }
 }
+
+// MARK: - Test notification
+
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileDetailViewModelTestNotificationTests {
+    private func makeManagerWithProfile() -> (ProfileManager, Profile) {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        return (manager, profile)
+    }
+
+    @Test func scheduleTestNotificationUsesInjectedScheduler() async {
+        let (manager, profile) = makeManagerWithProfile()
+        let scheduler = FakeNotificationScheduler()
+        let viewModel = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService(),
+            notificationScheduler: scheduler
+        )
+
+        await viewModel.scheduleTestNotification()
+
+        #expect(scheduler.testNotifications.count == 1)
+        #expect(scheduler.testNotifications.first?.profileId == profile.id)
+        #expect(scheduler.testNotifications.first?.profileName == "Emma")
+    }
+
+    @Test func scheduleTestNotificationDoesNothingForAMissingProfile() async {
+        let (manager, _) = makeManagerWithProfile()
+        let scheduler = FakeNotificationScheduler()
+        let viewModel = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: UUID(),
+            photoService: FakePhotoService(),
+            notificationScheduler: scheduler
+        )
+
+        await viewModel.scheduleTestNotification()
+
+        #expect(scheduler.testNotifications.isEmpty)
+    }
+}
