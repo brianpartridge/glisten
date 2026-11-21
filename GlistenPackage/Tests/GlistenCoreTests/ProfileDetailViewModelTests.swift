@@ -248,21 +248,6 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.todayPrompt?.title == "Brush to continue your 2-day streak")
     }
 
-    @Test func mutedStatusMessageUpdatesWhenMuteCallbackFires() {
-        let (manager, profile) = makeManagerWithProfile()
-        var muteCallback: ((Bool) -> Void)?
-        let vm = ProfileDetailViewModel(
-            profileManager: manager,
-            profileId: profile.id,
-            photoService: FakePhotoService(),
-            onRegisterMuteCallback: { callback in muteCallback = callback }
-        )
-        vm.viewAppeared()
-        muteCallback?(true)
-        #expect(vm.state.isMuted == true)
-        #expect(vm.state.statusMessages.contains(where: { $0.id == "muted" }))
-    }
-
     @Test func onProfileDeletedCallbackInvoked() async {
         let (manager, profile) = makeManagerWithProfile()
         var deleteCalled = false
@@ -416,5 +401,54 @@ struct ProfileDetailViewModelRewardsShopTests {
 
         #expect(vm.state.streakKeeperPrompt == nil)
         #expect(vm.state.currentStreak == 3)
+    }
+}
+
+// MARK: - Test notification
+
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileDetailViewModelTestNotificationTests {
+    private func makeManagerWithProfile() -> (ProfileManager, Profile) {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma")
+        manager.addProfile(profile)
+        return (manager, profile)
+    }
+
+    @Test func scheduleTestNotificationUsesInjectedScheduler() async {
+        let (manager, profile) = makeManagerWithProfile()
+        let scheduler = FakeNotificationScheduler()
+        let viewModel = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService(),
+            notificationScheduler: scheduler
+        )
+
+        await viewModel.scheduleTestNotification()
+
+        #expect(scheduler.testNotifications.count == 1)
+        #expect(scheduler.testNotifications.first?.profileId == profile.id)
+        #expect(scheduler.testNotifications.first?.profileName == "Emma")
+    }
+
+    @Test func scheduleTestNotificationDoesNothingForAMissingProfile() async {
+        let (manager, _) = makeManagerWithProfile()
+        let scheduler = FakeNotificationScheduler()
+        let viewModel = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: UUID(),
+            photoService: FakePhotoService(),
+            notificationScheduler: scheduler
+        )
+
+        await viewModel.scheduleTestNotification()
+
+        #expect(scheduler.testNotifications.isEmpty)
     }
 }

@@ -13,7 +13,7 @@ import DependenciesTestSupport
 @Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
-    $0.withRandomNumberGenerator = WithRandomNumberGenerator(FakeRandomNumberGenerator(state: 0))
+    $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
     try $0.bootstrapDatabase()
 })
 @MainActor

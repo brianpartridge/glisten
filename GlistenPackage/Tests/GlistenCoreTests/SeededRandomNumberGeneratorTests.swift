@@ -8,7 +8,7 @@ import Testing
 
 struct SeededRandomNumberGeneratorTests {
     private func sequence(seed: UInt64, count: Int = 8) -> [UInt64] {
-        var generator = GlistenCore.SeededRandomNumberGenerator(seed: seed)
+        var generator = SeededRandomNumberGenerator(seed: seed)
         return (0 ..< count).map { _ in generator.next() }
     }
 
@@ -26,7 +26,7 @@ struct SeededRandomNumberGeneratorTests {
     }
 
     @Test func unitIntervalStaysInRange() {
-        var generator = GlistenCore.SeededRandomNumberGenerator(seed: 7)
+        var generator = SeededRandomNumberGenerator(seed: 7)
         for _ in 0 ..< 10_000 {
             let value = generator.nextUnitInterval()
             #expect(value >= 0 && value < 1)
@@ -34,7 +34,7 @@ struct SeededRandomNumberGeneratorTests {
     }
 
     @Test func closedRangeStaysInRange() {
-        var generator = GlistenCore.SeededRandomNumberGenerator(seed: 7)
+        var generator = SeededRandomNumberGenerator(seed: 7)
         for _ in 0 ..< 10_000 {
             let value = generator.next(in: -15 ... 15)
             #expect(value >= -15 && value <= 15)
@@ -42,7 +42,7 @@ struct SeededRandomNumberGeneratorTests {
     }
 
     @Test func indexStaysBelowTheBound() {
-        var generator = GlistenCore.SeededRandomNumberGenerator(seed: 7)
+        var generator = SeededRandomNumberGenerator(seed: 7)
         var seen = Set<Int>()
         for _ in 0 ..< 1_000 {
             let index = generator.nextIndex(below: 5)
@@ -53,8 +53,8 @@ struct SeededRandomNumberGeneratorTests {
     }
 
     @Test func worksWithStandardLibraryAPIs() {
-        var first = GlistenCore.SeededRandomNumberGenerator(seed: 99)
-        var second = GlistenCore.SeededRandomNumberGenerator(seed: 99)
+        var first = SeededRandomNumberGenerator(seed: 99)
+        var second = SeededRandomNumberGenerator(seed: 99)
         #expect(UInt64.random(in: .min ... .max, using: &first) == UInt64.random(in: .min ... .max, using: &second))
     }
 }

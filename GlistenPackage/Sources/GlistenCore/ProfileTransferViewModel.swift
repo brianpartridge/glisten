@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -57,8 +58,9 @@ public final class ProfileTransferViewModel {
 
     private let profileManager: ProfileManager
     private let dismiss: () -> Void
-    private let currentDate: () -> Date
     private let readFile: (URL) throws -> Data
+    @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
 
     /// - Parameter readFile: Reads the bytes of a file that the file importer picked.
     ///   The default reads the real file with security-scoped access. Tests pass a closure
@@ -66,12 +68,10 @@ public final class ProfileTransferViewModel {
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
-        currentDate: @escaping () -> Date = { Date() },
         readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:)
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
-        self.currentDate = currentDate
         self.readFile = readFile
         state.profileCount = profileManager.profiles.count
     }
@@ -87,18 +87,21 @@ public final class ProfileTransferViewModel {
 
     // MARK: - Actions
 
-    private static let filenameDateFormatter: DateFormatter = {
+    /// Formats the export date as `yyyy-MM-dd` in the time zone of the injected calendar.
+    private func filenameDateSuffix() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        return formatter.string(from: now)
+    }
 
     public func exportButtonTapped() {
         do {
             let data = try profileManager.exportData()
             exportDocument = GlistenBackupDocument(data: data)
-            let dateSuffix = Self.filenameDateFormatter.string(from: currentDate())
+            let dateSuffix = filenameDateSuffix()
             exportFilename = "GlistenProfiles-\(dateSuffix).json"
             state.activeDialog = .fileExporter
         } catch {

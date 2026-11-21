@@ -20,6 +20,7 @@ struct ProfileDetailBrushingNavigationTests {
     private func makeDetailViewModel(
         imageRevealStyle: ImageRevealStyle = .flip,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) -> ProfileDetailViewModel {
         let manager = ProfileManager()
@@ -29,6 +30,7 @@ struct ProfileDetailBrushingNavigationTests {
             profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
+            deviceMuteMonitor: deviceMuteMonitor,
             notificationScheduler: notificationScheduler,
             brushingActivityServices: brushingActivityServices
         )
@@ -127,6 +129,21 @@ struct ProfileDetailBrushingNavigationTests {
         model.startBrushingButtonTapped()
         let child = try #require(model.brushingActivityViewModel)
         #expect((child.notificationScheduler as? FakeNotificationScheduler) === scheduler)
+    }
+
+    @Test func brushingViewModelSharesTheParentMuteMonitor() throws {
+        var muteCallback: ((Bool) -> Void)?
+        let monitor = DeviceMuteMonitor(onRegisterMuteCallback: { muteCallback = $0 })
+        let model = makeDetailViewModel(deviceMuteMonitor: monitor)
+        model.startBrushingButtonTapped()
+        let child = try #require(model.brushingActivityViewModel)
+        #expect(child.deviceMuteMonitor === monitor)
+        #expect(child.muteWarningViewModel.state.isIndicatorVisible == false)
+
+        monitor.start()
+        muteCallback?(true)
+
+        #expect(child.muteWarningViewModel.state.isIndicatorVisible)
     }
 
     @Test func soundManagerIsCreatedOncePerBrush() {

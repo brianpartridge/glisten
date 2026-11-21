@@ -327,8 +327,10 @@ struct ImagePicker: UIViewControllerRepresentable {
 }
 
 #Preview {
+    // swiftlint:disable:next force_try
+    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     ProfileCreationView(viewModel: ProfileCreationViewModel(
-        profileManager: ProfileManager(),
+        profileManager: manager,
         dismiss: {}
     ))
 }

@@ -118,6 +118,9 @@ struct BrushingActivityView: View {
             }
         )
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            MuteWarningToolbarItem(viewModel: viewModel.muteWarningViewModel)
+        }
         .tint(tintColor)
         .task {
             await viewModel.loadPhoto()
@@ -322,9 +325,11 @@ struct ConfettiPiece: Identifiable {
 }
 
 #Preview {
+    // swiftlint:disable:next force_try
+    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     NavigationStack {
         BrushingActivityView(viewModel: BrushingActivityViewModel(
-            profileManager: ProfileManager(),
+            profileManager: manager,
             profile: Profile(name: "Emma", avatarImageData: nil),
             photoService: FakePhotoService(),
             dismiss: {}
