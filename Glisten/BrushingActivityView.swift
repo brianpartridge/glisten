@@ -42,8 +42,13 @@ struct BrushingActivityView: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemBackground)
-                .ignoresSafeArea()
+            if viewModel.state.photoStatus == .unavailable {
+                // No photo to reveal: show the same background as the profile screen.
+                AmbientBackgroundView(accentColor: tintColor)
+            } else {
+                Color(uiColor: .systemBackground)
+                    .ignoresSafeArea()
+            }
 
             if let backgroundImage {
                 switch viewModel.state.imagePresentation {
@@ -324,15 +329,44 @@ struct ConfettiPiece: Identifiable {
     var opacity: Double
 }
 
-#Preview {
+/// Creates a brushing view model whose profile is saved in the preview database, so a
+/// completed brush can save its event.
+@MainActor
+private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel {
     // swiftlint:disable:next force_try
-    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
+    try! bootstrapGlisten()
+    let manager = ProfileManager()
+    manager.addProfile(profile)
+    return BrushingActivityViewModel(
+        profileManager: manager,
+        profile: profile,
+        photoService: FakePhotoService(),
+        dismiss: {}
+    )
+}
+
+#Preview {
+    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil))
     NavigationStack {
-        BrushingActivityView(viewModel: BrushingActivityViewModel(
-            profileManager: manager,
-            profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil),
-            photoService: FakePhotoService(),
-            dismiss: {}
-        ))
+        BrushingActivityView(viewModel: viewModel)
     }
+}
+
+#Preview("No photo") {
+    @Previewable @State var viewModel = makePreviewViewModel(
+        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+    )
+    NavigationStack {
+        BrushingActivityView(viewModel: viewModel)
+    }
+}
+
+#Preview("No photo, dark") {
+    @Previewable @State var viewModel = makePreviewViewModel(
+        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+    )
+    NavigationStack {
+        BrushingActivityView(viewModel: viewModel)
+    }
+    .preferredColorScheme(.dark)
 }
