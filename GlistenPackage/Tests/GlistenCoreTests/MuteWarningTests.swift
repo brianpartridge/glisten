@@ -151,7 +151,7 @@ struct MuteWarningTests {
     @Test func muteShowsIndicatorOnPagerAndBrushingScreens() {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         detail.viewAppeared()
@@ -173,7 +173,7 @@ struct MuteWarningTests {
 
     @Test func allScreensReadOneMonitor() {
         let monitor = DeviceMuteMonitor()
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         let brushing = makeBrushingViewModel(from: detail, profile: profile)
@@ -185,8 +185,8 @@ struct MuteWarningTests {
     @Test func secondProfilePageDoesNotStealTheCallback() {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let first = Profile(name: "Emma")
-        let second = Profile(name: "Liam")
+        let first = Profile(name: "Emma", birthday: testBirthday)
+        let second = Profile(name: "Liam", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [first, second])
         let firstPage = list.makeProfileDetailViewModel(for: first.id)
         let secondPage = list.makeProfileDetailViewModel(for: second.id)
@@ -205,7 +205,7 @@ struct MuteWarningTests {
     @Test func eachScreenHasItsOwnPopover() {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let profile = Profile(name: "Emma")
+        let profile = Profile(name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         detail.viewAppeared()
