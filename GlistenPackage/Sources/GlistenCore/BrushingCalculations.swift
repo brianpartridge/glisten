@@ -6,6 +6,9 @@
 import Foundation
 
 public enum BrushingCalculations {
+    /// The progress percentages that play a milestone sound. The floating control draws a tick at each.
+    public static let milestonePercents = [25, 50, 75]
+
     /// Returns brushing progress from 0.0 to 1.0 based on the current state.
     public static func brushingProgress(state: BrushingState, brushingDuration: TimeInterval) -> Double {
         switch state {
@@ -29,7 +32,7 @@ public enum BrushingCalculations {
     public static func newMilestones(elapsed: TimeInterval, brushingDuration: TimeInterval, alreadyReached: Set<Int>) -> Set<Int> {
         let progress = elapsed / brushingDuration
         var new = Set<Int>()
-        for milestone in [25, 50, 75] {
+        for milestone in milestonePercents {
             if progress >= Double(milestone) / 100.0 && !alreadyReached.contains(milestone) {
                 new.insert(milestone)
             }

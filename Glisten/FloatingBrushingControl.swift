@@ -26,8 +26,11 @@ struct FloatingBrushingControl: View {
     @State private var dragOffset: CGSize = .zero
     @State private var snapCount = 0
 
-    private static let ringLineWidth: CGFloat = 6
-    private static let ringGap: CGFloat = 3
+    private var ringLineWidth: CGFloat {
+        FloatingControlCalculations.ringLineWidth(diameter: diameter)
+    }
+
+    private var ringGap: CGFloat { ringLineWidth / 2 }
 
     private var state: BrushingActivityViewModel.ViewState { viewModel.state }
 
@@ -108,7 +111,8 @@ struct FloatingBrushingControl: View {
                 isRunning: isBrushing && !state.isPaused,
                 fixedProgress: isCountdown ? 0 : (isCompleted ? 1 : nil),
                 tintColor: tintColor,
-                lineWidth: Self.ringLineWidth
+                diameter: diameter,
+                lineWidth: ringLineWidth
             )
 
             Button {
@@ -128,7 +132,7 @@ struct FloatingBrushingControl: View {
     }
 
     private var buttonDiameter: CGFloat {
-        diameter - 2 * (Self.ringLineWidth + Self.ringGap)
+        diameter - 2 * (ringLineWidth + ringGap)
     }
 
     @ViewBuilder
@@ -186,13 +190,17 @@ struct FloatingBrushingControl: View {
 
 /// The clock-style progress ring in the profile tint color. It starts at 12 o'clock.
 ///
+/// The track has a tick at each milestone sound: 25, 50, and 75 percent. A tick turns white
+/// when the ring reaches it, at the same time as its sound.
+///
 /// Only this view updates on each frame while the brush runs.
-private struct ProgressRing: View {
+struct ProgressRing: View {
     let timeline: BrushingTimeline
     let isRunning: Bool
     /// A progress to show in place of the timeline value, for the countdown and completion.
     let fixedProgress: Double?
     let tintColor: Color
+    let diameter: CGFloat
     let lineWidth: CGFloat
 
     var body: some View {
@@ -205,11 +213,25 @@ private struct ProgressRing: View {
         ZStack {
             Circle()
                 .stroke(Color.gray.opacity(0.2), lineWidth: lineWidth)
+                .padding(lineWidth / 2)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(tintColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .padding(lineWidth / 2)
+            ForEach(FloatingControlCalculations.tickFractions, id: \.self) { fraction in
+                tick(at: fraction, isReached: FloatingControlCalculations.isTickReached(fraction, progress: progress))
+            }
         }
-        .padding(lineWidth / 2)
+        .frame(width: diameter, height: diameter)
+    }
+
+    /// A short line across the track. It points to the center of the ring.
+    private func tick(at fraction: Double, isReached: Bool) -> some View {
+        Capsule()
+            .fill(isReached ? Color.white : Color.gray.opacity(0.6))
+            .frame(width: max(2, lineWidth * 0.3), height: lineWidth)
+            .offset(y: -(diameter - lineWidth) / 2)
+            .rotationEffect(.degrees(fraction * 360))
     }
 }

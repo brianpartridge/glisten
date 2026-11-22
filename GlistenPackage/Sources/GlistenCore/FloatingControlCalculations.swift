@@ -20,8 +20,9 @@ public enum FloatingControlCorner: CaseIterable, Equatable, Sendable {
 /// Layout math for the floating brushing control. All values are in the coordinate space of
 /// `bounds`, the safe area of the brushing screen.
 public enum FloatingControlCalculations {
-    /// The diameter of the control while it rests in a corner, in points.
-    public static let restingDiameter: CGFloat = 72
+    /// The diameter of the control while it rests in a corner, in points. It is the height of the
+    /// legacy bottom bar: a 44 pt progress row, 12 pt spacing, a 52 pt button row, and 2 x 24 pt padding.
+    public static let restingDiameter: CGFloat = 156
     /// The space between the control and the edges of `bounds`, in points.
     public static let margin: CGFloat = 20
     /// The diameter of the control during the countdown, as a fraction of the width of `bounds`.
@@ -67,6 +68,22 @@ public enum FloatingControlCalculations {
         case (false, true): return .bottomLeading
         case (false, false): return .bottomTrailing
         }
+    }
+
+    /// The positions of the ticks on the progress ring, as fractions of a full turn. There is
+    /// one tick at each milestone sound.
+    public static var tickFractions: [Double] {
+        BrushingCalculations.milestonePercents.map { Double($0) / 100 }
+    }
+
+    /// Whether the progress ring has reached the tick at `fraction`.
+    public static func isTickReached(_ fraction: Double, progress: Double) -> Bool {
+        progress >= fraction
+    }
+
+    /// The width of the progress ring for a control with `diameter`.
+    public static func ringLineWidth(diameter: CGFloat) -> CGFloat {
+        max(4, (diameter * 0.08).rounded())
     }
 
     /// The diameter of the control during the countdown.

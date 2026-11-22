@@ -75,3 +75,27 @@ struct FloatingControlCalculationsTests {
         #expect(FloatingControlCalculations.progressPercent(progress) == expected)
     }
 }
+
+struct FloatingControlTickTests {
+    @Test func ticksAreAtTheMilestoneSounds() {
+        #expect(FloatingControlCalculations.tickFractions == [0.25, 0.5, 0.75])
+    }
+
+    @Test func aTickIsReachedWhenTheMilestoneSoundPlays() {
+        // The milestone sound plays when the progress is equal to or more than the milestone.
+        let fifty = BrushingCalculations.newMilestones(elapsed: 60, brushingDuration: 120, alreadyReached: [25])
+        #expect(fifty == [50])
+        #expect(FloatingControlCalculations.isTickReached(0.5, progress: 0.5))
+        #expect(FloatingControlCalculations.isTickReached(0.5, progress: 0.499) == false)
+    }
+
+    @Test(arguments: [
+        (40.0 as CGFloat, 4.0 as CGFloat),
+        (72, 6),
+        (150, 12),
+        (200, 16)
+    ])
+    func ringLineWidthScalesWithTheDiameter(diameter: CGFloat, expected: CGFloat) {
+        #expect(FloatingControlCalculations.ringLineWidth(diameter: diameter) == expected)
+    }
+}
