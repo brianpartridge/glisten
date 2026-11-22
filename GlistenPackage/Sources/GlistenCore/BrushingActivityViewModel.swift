@@ -158,6 +158,15 @@ public final class BrushingActivityViewModel {
     private static let brushingTickInterval: Duration = .milliseconds(100)
     public let brushingDuration: TimeInterval
 
+    /// The brush duration when the caller gives none: 5 seconds in the simulator, 2 minutes on a device.
+    public static var defaultBrushingDuration: TimeInterval {
+        #if targetEnvironment(simulator)
+        5
+        #else
+        120
+        #endif
+    }
+
     public var brushingProgress: Double {
         BrushingCalculations.brushingProgress(state: state.brushingState, brushingDuration: brushingDuration)
     }
@@ -185,11 +194,7 @@ public final class BrushingActivityViewModel {
         self.notificationScheduler = notificationScheduler
         self.deviceMuteMonitor = deviceMuteMonitor
         self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
-        #if targetEnvironment(simulator)
-        self.brushingDuration = brushingDuration ?? 5
-        #else
-        self.brushingDuration = brushingDuration ?? 120
-        #endif
+        self.brushingDuration = brushingDuration ?? Self.defaultBrushingDuration
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
         self.onObserveBackground = onObserveBackground
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver

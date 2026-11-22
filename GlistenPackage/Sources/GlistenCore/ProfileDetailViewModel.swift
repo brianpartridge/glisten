@@ -457,12 +457,6 @@ public final class ProfileDetailViewModel {
             buttonTitle: "Start Brushing"
         )
     }
-
-    /// The simulator calls this from a hidden gesture to check reminders by hand.
-    public func scheduleTestNotification() async {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        await notificationScheduler.scheduleTestNotification(profileId: profileId, profileName: profile.name)
-    }
 }
 
 extension ProfileDetailViewModel {

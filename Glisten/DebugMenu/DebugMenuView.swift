@@ -1,0 +1,116 @@
+//
+//  DebugMenuView.swift
+//  Glisten
+//
+//  Compiled only when DEBUG_MENU is set: in Debug builds, and in Release builds
+//  when GLISTEN_DEBUG_MENU is set (see ci_scripts/ci_pre_xcodebuild.sh).
+//
+
+#if DEBUG_MENU
+import SwiftUI
+import GlistenCore
+
+struct DebugMenuView: View {
+    @State var viewModel: DebugMenuViewModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let message = viewModel.state.statusMessage {
+                    Section {
+                        Text(message)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("App") {
+                    LabeledContent("Version", value: viewModel.state.versionText)
+                }
+
+                Section {
+                    Picker("Brush Duration", selection: Binding(
+                        get: { viewModel.state.brushingDuration },
+                        set: { viewModel.brushingDurationSelected($0) }
+                    )) {
+                        ForEach(viewModel.state.brushingDurationOptions, id: \.self) { duration in
+                            Text(DebugMenuCalculations.durationChoiceText(duration)).tag(duration)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Brush Duration")
+                } footer: {
+                    Text("The next brush uses this duration. Default is "
+                        + DebugMenuCalculations.durationText(viewModel.state.defaultBrushingDuration) + ".")
+                }
+
+                Section("Data") {
+                    Button("Export and Import") {
+                        viewModel.exportImportButtonTapped()
+                    }
+                }
+
+                if !viewModel.state.profiles.isEmpty {
+                    Section {
+                        ForEach(viewModel.state.profiles) { profile in
+                            Button(profile.name) {
+                                viewModel.duplicateProfileButtonTapped(id: profile.id)
+                            }
+                        }
+                    } header: {
+                        Text("Duplicate Profile")
+                    } footer: {
+                        Text("Copies the profile and its brushing events as \"<name> COPY\".")
+                    }
+
+                    Section {
+                        ForEach(viewModel.state.profiles) { profile in
+                            Button(profile.name) {
+                                Task { await viewModel.testNotificationButtonTapped(id: profile.id) }
+                            }
+                        }
+                    } header: {
+                        Text("Test Notification")
+                    } footer: {
+                        Text("Asks for permission, then sends a reminder after 3 seconds.")
+                    }
+                }
+            }
+            .navigationTitle("Debug Menu")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        viewModel.doneButtonTapped()
+                    }
+                }
+            }
+            .sheet(item: Binding(
+                get: { viewModel.state.activeSheet },
+                set: { viewModel.state.activeSheet = $0 }
+            )) { sheet in
+                switch sheet {
+                case .transfer:
+                    if let transferViewModel = viewModel.profileTransferViewModel {
+                        ProfileTransferView(viewModel: transferViewModel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    try! bootstrapGlisten()
+    let profileManager = ProfileManager()
+    profileManager.addProfile(Profile(name: "Ada", birthday: Date()))
+    return DebugMenuView(viewModel: DebugMenuViewModel(
+        profileManager: profileManager,
+        navigationStore: NavigationStore(),
+        appVersion: "1.0",
+        buildNumber: "1",
+        dismiss: {}
+    ))
+}
+#endif

@@ -85,15 +85,25 @@ A link with no matching profile does nothing.
 
 ### Manual test helpers
 
+Debug menu (`#if DEBUG_MENU`, simulator and device):
+
+- Open it from any screen with a two-finger triple tap. In the simulator, use a one-finger triple tap.
+- It shows the version as "v<version> (<build>)".
+- It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
+- It opens the export and import sheet.
+- It duplicates a profile and its events as "<name> COPY".
+- It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
+
+The Debug configuration sets `DEBUG_MENU`. A Release build sets it only when `GLISTEN_DEBUG_MENU` has a value at build time. Set the variable in the Xcode Cloud workflow. `ci_scripts/ci_pre_xcodebuild.sh` then adds `DEBUG_MENU` to the Release line of the app target in `project.pbxproj`. To get the same result locally, run that script with the variable set before the build, then discard the project change.
+
+The package does not see `DEBUG_MENU`. `DebugMenuViewModel` and `BrushingDurationOverride` are always compiled, but only `DEBUG_MENU` code in the app target calls them. A build without `DEBUG_MENU` never reads or writes the stored duration.
+
 Simulator only (`#if targetEnvironment(simulator)`):
 
-- A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
-- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds. `ProfileDetailViewModel.scheduleTestNotification()` calls the injected `NotificationScheduler`.
-- Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
+- A brush takes 5 seconds, not 2 minutes, when the debug menu sets no duration (`BrushingActivityViewModel.defaultBrushingDuration`). Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
 Debug builds (`#if DEBUG`, simulator and device):
 
-- Triple-tap the profile list screen to open the export and import sheet. In the simulator, tap outside a row, because a triple-tap on a row duplicates the profile.
 - Long-press a brushing event row for 0.8 seconds to delete that event. This works on the profile detail screen and in the history.
 
 ### Warning: when the simulator erases the database
@@ -114,6 +124,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
+  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView and DebugMenuPresenter (window gesture)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -149,7 +160,8 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
-- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (DEBUG builds only)
+- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (opened from the debug menu)
+- `DebugMenuViewModel.swift` — The debug menu: version text, the stored brush duration (`BrushingDurationOverride`), export and import, duplicate profile, test notification
 - `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
 Pure logic (enum namespaces, injectable dates and calendars):
@@ -277,8 +289,9 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 
 ### Debug-only affordances
 
-- `#if DEBUG`: triple-tap the profile list to open export/import; long-press an event row to delete it
-- `#if targetEnvironment(simulator)`: 5-second brushing, duplicate a profile from the list, triple-tap profile detail to fire a test notification
+- `#if DEBUG_MENU`: the debug menu (`Glisten/DebugMenu/`). `DebugMenuPresenter` adds a tap gesture to the window and presents `DebugMenuView` on the top view controller
+- `#if DEBUG`: long-press an event row to delete it
+- `#if targetEnvironment(simulator)`: 5-second brushing when the debug menu sets no duration
 
 ## Naming conventions
 

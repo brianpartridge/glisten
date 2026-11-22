@@ -25,6 +25,9 @@ struct GlistenApp: App {
         Mute.shared.notify = callback
         Mute.shared.check()
     }
+    #if DEBUG_MENU
+    @State private var debugMenuPresenter = DebugMenuPresenter()
+    #endif
 
     init() {
         // Do not create ProfileManager or a view model when the bootstrap fails. They would
@@ -71,10 +74,14 @@ struct GlistenApp: App {
                     }
                 }
             }
+            #if DEBUG_MENU
+            .background(DebugMenuGestureInstaller(presenter: debugMenuPresenter))
+            #endif
             .onAppear {
                 guard let profileManager else { return }
                 appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
                 appDelegate.appRouter = appRouter
+                connectDebugMenu(profileManager: profileManager)
             }
             .onOpenURL { url in
                 appRouter.handleIncomingURL(url)
@@ -105,7 +112,15 @@ struct GlistenApp: App {
         self.profileManager = profileManager
         appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
         appDelegate.appRouter = appRouter
+        connectDebugMenu(profileManager: profileManager)
         databaseErrorDescription = nil
+    }
+
+    private func connectDebugMenu(profileManager: ProfileManager) {
+        #if DEBUG_MENU
+        debugMenuPresenter.profileManager = profileManager
+        debugMenuPresenter.navigationStore = navigationStore
+        #endif
     }
 }
 
