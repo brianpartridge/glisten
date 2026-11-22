@@ -155,7 +155,7 @@ public final class BrushingActivityViewModel {
         /// The corner where the floating control rests during the brush. Each brush starts at
         /// the bottom trailing corner.
         public var floatingControlCorner: FloatingControlCorner = .bottomTrailing
-        /// Whether the floating control shows. It fades out a short time after completion.
+        /// Whether the floating control shows. It fades out at completion.
         public var isFloatingControlVisible: Bool = true
 
         public init() {}
@@ -184,7 +184,6 @@ public final class BrushingActivityViewModel {
     @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
 
     private var timerTask: Task<Void, Never>?
-    private var floatingControlFadeTask: Task<Void, Never>?
     private var milestonesReached: Set<Int> = []
     private var selectedPhotoLocalIdentifier: String?
     private var handledBrushingState: BrushingState = .none
@@ -192,8 +191,6 @@ public final class BrushingActivityViewModel {
     private let countdownDuration = 3
     private static let countdownInterval: Duration = .seconds(1)
     private static let brushingTickInterval: Duration = .milliseconds(100)
-    /// The time from completion until the floating control fades out. The confetti ends first.
-    public static let floatingControlFadeDelay: Duration = .milliseconds(2_500)
     public let brushingDuration: TimeInterval
 
     /// The brush duration when the caller gives none: 5 seconds in the simulator, 2 minutes on a device.
@@ -261,7 +258,6 @@ public final class BrushingActivityViewModel {
 
     public func viewDisappeared() {
         stopTimer()
-        stopFloatingControlFade()
         onSetIdleTimerDisabled?(false)
         soundManager.stopBackgroundMusic()
 
@@ -335,9 +331,10 @@ public final class BrushingActivityViewModel {
             saveBrushingEvent()
             // Every reveal style is fully visible with all motion complete at progress 1.
             imageRevealed()
-            startFloatingControlFade()
+            if state.controlStyle == .floating {
+                state.isFloatingControlVisible = false
+            }
         } else {
-            stopFloatingControlFade()
             state.isFloatingControlVisible = true
             state.imagePresentation = .scaledFullScreenGrid
             state.showConfetti = false
@@ -590,20 +587,5 @@ extension BrushingActivityViewModel {
     private func stopTimer() {
         timerTask?.cancel()
         timerTask = nil
-    }
-
-    private func startFloatingControlFade() {
-        guard state.controlStyle == .floating else { return }
-        stopFloatingControlFade()
-        floatingControlFadeTask = Task { [weak self, clock] in
-            try? await clock.sleep(for: Self.floatingControlFadeDelay)
-            guard let self, !Task.isCancelled else { return }
-            self.state.isFloatingControlVisible = false
-        }
-    }
-
-    private func stopFloatingControlFade() {
-        floatingControlFadeTask?.cancel()
-        floatingControlFadeTask = nil
     }
 }

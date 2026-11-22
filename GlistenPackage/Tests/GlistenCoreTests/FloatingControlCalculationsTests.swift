@@ -77,8 +77,13 @@ struct FloatingControlCalculationsTests {
 }
 
 struct FloatingControlTickTests {
-    @Test func ticksAreAtTheMilestoneSounds() {
-        #expect(FloatingControlCalculations.tickFractions == [0.25, 0.5, 0.75])
+    @Test func ticksAreAtTheStartAndTheMilestoneSounds() {
+        #expect(FloatingControlCalculations.tickFractions == [0, 0.25, 0.5, 0.75])
+    }
+
+    @Test func theStartTickIsReachedWhenTheRingStartsToFill() {
+        #expect(FloatingControlCalculations.isTickReached(0, progress: 0) == false)
+        #expect(FloatingControlCalculations.isTickReached(0, progress: 0.001))
     }
 
     @Test func aTickIsReachedWhenTheMilestoneSoundPlays() {

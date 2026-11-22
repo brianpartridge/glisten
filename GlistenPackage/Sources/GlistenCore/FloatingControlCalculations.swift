@@ -71,14 +71,15 @@ public enum FloatingControlCalculations {
     }
 
     /// The positions of the ticks on the progress ring, as fractions of a full turn. There is
-    /// one tick at each milestone sound.
+    /// a tick at the start, at 12 o'clock, and one tick at each milestone sound.
     public static var tickFractions: [Double] {
-        BrushingCalculations.milestonePercents.map { Double($0) / 100 }
+        [0] + BrushingCalculations.milestonePercents.map { Double($0) / 100 }
     }
 
-    /// Whether the progress ring has reached the tick at `fraction`.
+    /// Whether the progress ring has reached the tick at `fraction`. The start tick is reached
+    /// when the ring starts to fill.
     public static func isTickReached(_ fraction: Double, progress: Double) -> Bool {
-        progress >= fraction
+        fraction == 0 ? progress > 0 : progress >= fraction
     }
 
     /// The width of the progress ring for a control with `diameter`.

@@ -12,7 +12,7 @@ import GlistenCore
 ///
 /// - During the countdown it is large in the center and shows the countdown number.
 /// - During the brush it rests in a corner. Drag it to move it to another corner.
-/// - On completion it emits the confetti, then fades out.
+/// - On completion it emits the confetti and fades out at once.
 ///
 /// Put it in a container that fills `bounds`. `screenOrigin` is the origin of that container
 /// in the coordinate space of the confetti overlay.
@@ -91,7 +91,7 @@ struct FloatingBrushingControl: View {
             .position(center)
             .animation(layoutAnimation, value: isCountdown)
             .opacity(isVisible ? 1 : 0)
-            .animation(.easeOut(duration: 0.4), value: isVisible)
+            .animation(.easeOut(duration: 0.2), value: isVisible)
             .allowsHitTesting(isBrushing)
             .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
             .onChange(of: isCompleted) { _, completed in
@@ -144,9 +144,8 @@ struct FloatingBrushingControl: View {
                 .foregroundStyle(tintColor)
                 .contentTransition(.numericText(countsDown: true))
         case .completed:
-            Image(systemName: "party.popper.fill")
-                .font(.system(size: buttonDiameter * 0.45))
-                .foregroundStyle(tintColor)
+            // The control fades out at completion. It shows no icon.
+            EmptyView()
         case .brushing, .none:
             Image(systemName: state.isPaused ? "play.fill" : "pause.fill")
                 .font(.system(size: buttonDiameter * 0.4, weight: .semibold))
@@ -190,7 +189,8 @@ struct FloatingBrushingControl: View {
 
 /// The clock-style progress ring in the profile tint color. It starts at 12 o'clock.
 ///
-/// The track has a tick at each milestone sound: 25, 50, and 75 percent. A tick turns white
+/// The track has a tick at the start, 12 o'clock, and at each milestone sound: 25, 50, and
+/// 75 percent. A tick turns white
 /// when the ring reaches it, at the same time as its sound.
 ///
 /// Only this view updates on each frame while the brush runs.
@@ -216,7 +216,7 @@ struct ProgressRing: View {
                 .padding(lineWidth / 2)
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(tintColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(tintColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
                 .padding(lineWidth / 2)
             ForEach(FloatingControlCalculations.tickFractions, id: \.self) { fraction in

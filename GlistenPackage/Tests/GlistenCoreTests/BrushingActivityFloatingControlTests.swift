@@ -61,39 +61,25 @@ struct BrushingActivityFloatingControlTests {
         #expect(viewModel.state.floatingControlCorner == .topLeading)
     }
 
-    @Test func theFloatingControlFadesOutAfterCompletion() async {
+    @Test func theFloatingControlHidesAtCompletion() async {
         await withMainSerialExecutor {
             let time = BrushTime()
             let viewModel = makeViewModel(time: time, controlStyle: .floating)
 
-            await brushToCompletion(viewModel, time: time)
-            #expect(viewModel.state.brushingState == .completed)
-            #expect(viewModel.state.isFloatingControlVisible)
-
-            await time.advance(seconds: 2.4)
+            viewModel.viewAppeared()
+            await time.advance(seconds: 3)
+            await time.advance(seconds: 4.9)
             #expect(viewModel.state.isFloatingControlVisible)
 
             await time.advance(seconds: 0.1)
+            #expect(viewModel.state.brushingState == .completed)
             #expect(viewModel.state.isFloatingControlVisible == false)
 
             viewModel.viewDisappeared()
         }
     }
 
-    @Test func leavingTheScreenCancelsTheFade() async {
-        await withMainSerialExecutor {
-            let time = BrushTime()
-            let viewModel = makeViewModel(time: time, controlStyle: .floating)
-            await brushToCompletion(viewModel, time: time)
-
-            viewModel.viewDisappeared()
-            await time.advance(seconds: 3)
-
-            #expect(viewModel.state.isFloatingControlVisible)
-        }
-    }
-
-    @Test func theLegacyStyleStartsNoFade() async {
+    @Test func theLegacyStyleKeepsTheVisibleFlag() async {
         await withMainSerialExecutor {
             let time = BrushTime()
             let viewModel = makeViewModel(time: time, controlStyle: .legacy)
