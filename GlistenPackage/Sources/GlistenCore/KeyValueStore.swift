@@ -16,6 +16,7 @@ public protocol KeyValueStore: Sendable {
     func integer(forKey key: String) -> Int
     func set(_ value: Data?, forKey key: String)
     func set(_ value: Int, forKey key: String)
+    func removeValue(forKey key: String)
 }
 
 /// A `KeyValueStore` over `UserDefaults`.
@@ -41,6 +42,10 @@ public struct RealKeyValueStore: KeyValueStore {
 
     public func set(_ value: Int, forKey key: String) {
         defaults.set(value, forKey: key)
+    }
+
+    public func removeValue(forKey key: String) {
+        defaults.removeObject(forKey: key)
     }
 }
 
@@ -83,6 +88,10 @@ public final class FakeKeyValueStore: KeyValueStore {
 
     public func set(_ value: Int, forKey key: String) {
         values.withLock { $0[key] = .integer(value) }
+    }
+
+    public func removeValue(forKey key: String) {
+        values.withLock { $0[key] = nil }
     }
 }
 

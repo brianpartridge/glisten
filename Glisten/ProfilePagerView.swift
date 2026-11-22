@@ -65,6 +65,27 @@ struct ProfilePagerView: View {
             viewModel.pageSelected(id: newValue)
             detailViewModels[newValue]?.viewAppeared()
         }
+        .onChange(of: profiles.map(\.id)) { _, ids in
+            syncDetailViewModels(with: ids)
+        }
+    }
+
+    /// Adds a page for each new profile and removes the pages of deleted profiles.
+    /// The debug menu can duplicate or import profiles while the pager is open.
+    private func syncDetailViewModels(with ids: [UUID]) {
+        for id in ids where detailViewModels[id] == nil {
+            detailViewModels[id] = viewModel.makeProfileDetailViewModel(for: id)
+        }
+        for id in detailViewModels.keys where !ids.contains(id) {
+            detailViewModels[id] = nil
+        }
+        if !ids.contains(selection) {
+            if let first = ids.first {
+                selection = first
+            } else {
+                dismiss()
+            }
+        }
     }
 
     private var pageIndicator: some View {

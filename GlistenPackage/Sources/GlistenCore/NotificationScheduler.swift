@@ -6,14 +6,21 @@
 import Foundation
 import UserNotifications
 
+/// The result of `scheduleTestNotification(profileId:profileName:)`.
+public enum TestNotificationResult: Equatable, Sendable {
+    case scheduled
+    case permissionDenied
+    case failed(String)
+}
+
 @MainActor
 public protocol NotificationScheduler: AnyObject {
     func rescheduleAll(profiles: [Profile], events: [BrushingEvent])
     func removeNotifications(for profileId: UUID)
     func requestPermissionIfNeeded() async -> Bool
     /// Asks for permission, then shows one evening reminder for the profile a few seconds later.
-    /// The simulator uses it to check reminders by hand.
-    func scheduleTestNotification(profileId: UUID, profileName: String) async
+    /// The debug menu uses it to check reminders by hand.
+    func scheduleTestNotification(profileId: UUID, profileName: String) async -> TestNotificationResult
 }
 
 /// Test and preview scheduler. It schedules nothing and records each call.
@@ -25,6 +32,8 @@ public final class FakeNotificationScheduler: NotificationScheduler {
     public private(set) var removedProfileIds: [UUID] = []
     public private(set) var permissionRequestCount = 0
     public private(set) var testNotifications: [TestNotification] = []
+    /// The value that `scheduleTestNotification(profileId:profileName:)` returns.
+    public var testNotificationResult: TestNotificationResult = .scheduled
 
     /// One call to `scheduleTestNotification(profileId:profileName:)`.
     public struct TestNotification: Equatable, Sendable {
@@ -49,8 +58,9 @@ public final class FakeNotificationScheduler: NotificationScheduler {
         return permissionGranted
     }
 
-    public func scheduleTestNotification(profileId: UUID, profileName: String) async {
+    public func scheduleTestNotification(profileId: UUID, profileName: String) async -> TestNotificationResult {
         testNotifications.append(TestNotification(profileId: profileId, profileName: profileName))
+        return testNotificationResult
     }
 }
 
@@ -97,8 +107,8 @@ public final class RealNotificationScheduler {
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
-    public func scheduleTestNotification(profileId: UUID, profileName: String) async {
-        guard await requestPermissionIfNeeded() else { return }
+    public func scheduleTestNotification(profileId: UUID, profileName: String) async -> TestNotificationResult {
+        guard await requestPermissionIfNeeded() else { return .permissionDenied }
 
         let message = NotificationCalculations.randomMessage(for: "evening", profileName: profileName)
         let content = UNMutableNotificationContent()
@@ -113,7 +123,12 @@ public final class RealNotificationScheduler {
             content: content,
             trigger: trigger
         )
-        try? await center.add(request)
+        do {
+            try await center.add(request)
+            return .scheduled
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 
     // MARK: - Private

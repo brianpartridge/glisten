@@ -87,11 +87,6 @@ struct ProfileDetailView: View {
                 streakMilestoneOverlay(message: message)
             }
         }
-        #if targetEnvironment(simulator)
-        .onTapGesture(count: 3) {
-            Task { await viewModel.scheduleTestNotification() }
-        }
-        #endif
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .tint(tintColor)
@@ -762,8 +757,18 @@ extension ProfileDetailViewModel {
                 NotificationCenter.default.removeObserver(observer)
             },
             notificationScheduler: RealNotificationScheduler.shared,
-            deviceMuteMonitor: deviceMuteMonitor
+            deviceMuteMonitor: deviceMuteMonitor,
+            brushingDuration: Self.debugBrushingDuration
         )
+    }
+
+    /// The duration from the debug menu. Builds without DEBUG_MENU never read it.
+    private static var debugBrushingDuration: TimeInterval? {
+        #if DEBUG_MENU
+        BrushingDurationOverride().value
+        #else
+        nil
+        #endif
     }
 }
 
