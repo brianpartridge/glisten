@@ -94,9 +94,14 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
 
-The Debug configuration sets `DEBUG_MENU`. A Release build sets it only when `GLISTEN_DEBUG_MENU` has a value at build time. Set the variable in the Xcode Cloud workflow. `ci_scripts/ci_pre_xcodebuild.sh` then adds `DEBUG_MENU` to the Release line of the app target in `project.pbxproj`. To get the same result locally, run that script with the variable set before the build, then discard the project change.
+`DEBUG_MENU` must be set in two places, because a package target does not see the build settings of the app target:
 
-The package does not see `DEBUG_MENU`. `DebugMenuViewModel` and `BrushingDurationOverride` are always compiled, but only `DEBUG_MENU` code in the app target calls them. A build without `DEBUG_MENU` never reads or writes the stored duration.
+- The app target: its Debug configuration sets `DEBUG_MENU` in `SWIFT_ACTIVE_COMPILATION_CONDITIONS`. Its Release line is `"$(inherited)"`.
+- The package: `Package.swift` defines `DEBUG_MENU` for Debug builds. `let debugMenuInRelease = false` controls Release builds.
+
+A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
+
+`DebugMenuViewModel.swift` (with `BrushingDurationOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
 
 Simulator only (`#if targetEnvironment(simulator)`):
 

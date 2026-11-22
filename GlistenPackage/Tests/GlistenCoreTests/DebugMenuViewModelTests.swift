@@ -3,6 +3,7 @@
 //  GlistenTests
 //
 
+#if DEBUG_MENU
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -239,3 +240,4 @@ struct DebugMenuViewModelTests {
         #expect(dismissCount == 1)
     }
 }
+#endif

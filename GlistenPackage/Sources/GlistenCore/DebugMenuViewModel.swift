@@ -2,10 +2,11 @@
 //  DebugMenuViewModel.swift
 //  Glisten
 //
-//  The package always compiles this file. The app target uses it only in DEBUG_MENU builds,
-//  so a build without DEBUG_MENU never reads or writes the debug settings.
+//  Compiled only when DEBUG_MENU is set. Package.swift sets it for Debug builds, and
+//  ci_scripts/ci_pre_xcodebuild.sh sets it for a Release build when GLISTEN_DEBUG_MENU=YES.
 //
 
+#if DEBUG_MENU
 import Dependencies
 import Foundation
 
@@ -206,3 +207,4 @@ public final class DebugMenuViewModel {
         state.profiles = profileManager.profiles.map { ViewState.ProfileRow(id: $0.id, name: $0.name) }
     }
 }
+#endif
