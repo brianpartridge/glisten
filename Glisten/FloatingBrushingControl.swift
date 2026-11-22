@@ -85,10 +85,13 @@ struct FloatingBrushingControl: View {
     }
 
     var body: some View {
+        // The position is inside the identity, so with Reduce Motion the old layout and the new
+        // layout cross-fade in place. Without Reduce Motion the identity does not change, and the
+        // position animates.
         control
+            .position(center)
             .id(layoutIdentity)
             .transition(.opacity)
-            .position(center)
             .animation(layoutAnimation, value: isCenterLayout)
             .opacity(isVisible ? 1 : 0)
             .animation(.easeOut(duration: 0.2), value: isVisible)
