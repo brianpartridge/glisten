@@ -132,7 +132,9 @@ struct FloatingBrushingControl: View {
             .accessibilityValue(accessibilityValue)
         }
         .frame(width: diameter, height: diameter)
-        .gesture(dragGesture, isEnabled: isBrushing)
+        // A high priority gesture gets the touch before the button does, so the control follows
+        // the finger. A tap moves less than the minimum distance, so the button still gets it.
+        .highPriorityGesture(dragGesture, isEnabled: isBrushing)
     }
 
     private var buttonDiameter: CGFloat {
@@ -172,7 +174,9 @@ struct FloatingBrushingControl: View {
     }
 
     private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 8)
+        // Measure in the global space. The control moves during the drag, so a local translation
+        // changes as the control moves and the control does not stay under the finger.
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .onChanged { value in
                 dragOffset = value.translation
             }
@@ -215,9 +219,12 @@ struct ProgressRing: View {
 
     private func ring(progress: Double) -> some View {
         ZStack {
-            Circle()
-                .stroke(Color.gray.opacity(0.2), lineWidth: lineWidth)
-                .padding(lineWidth / 2)
+            // The track is dark glass, so it shows on light and dark photos.
+            Color.clear
+                .glassEffect(
+                    .regular.tint(.black.opacity(0.35)),
+                    in: Circle().inset(by: lineWidth / 2).stroke(lineWidth: lineWidth)
+                )
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(tintColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
