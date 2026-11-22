@@ -240,4 +240,5 @@ extension RevealPreviewHarness {
 #Preview("Bubbles") { RevealPreviewHarness(style: .bubbles) }
 #Preview("Flip") { RevealPreviewHarness(style: .flip) }
 #Preview("Sliding Tiles") { RevealPreviewHarness(style: .slidingTiles) }
+#Preview("Puzzle Pieces") { RevealPreviewHarness(style: .puzzlePieces) }
 #endif
