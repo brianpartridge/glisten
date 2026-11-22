@@ -87,6 +87,15 @@ public enum FloatingControlCalculations {
         max(4, (diameter * 0.08).rounded())
     }
 
+    /// Whether the control is large in the center for `state`. It is in the center from the
+    /// time the screen opens until the brush starts, so it never moves in from a corner.
+    public static func isCenterLayout(_ state: BrushingState) -> Bool {
+        switch state {
+        case .none, .countdown: return true
+        case .brushing, .completed: return false
+        }
+    }
+
     /// The diameter of the control during the countdown.
     public static func countdownDiameter(in bounds: CGRect) -> CGFloat {
         bounds.width * countdownDiameterFraction

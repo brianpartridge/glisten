@@ -34,9 +34,9 @@ struct FloatingBrushingControl: View {
 
     private var state: BrushingActivityViewModel.ViewState { viewModel.state }
 
-    private var isCountdown: Bool {
-        if case .countdown = state.brushingState { return true }
-        return false
+    /// Large in the center before and during the countdown.
+    private var isCenterLayout: Bool {
+        FloatingControlCalculations.isCenterLayout(state.brushingState)
     }
 
     private var isBrushing: Bool {
@@ -58,7 +58,7 @@ struct FloatingBrushingControl: View {
     }
 
     private var diameter: CGFloat {
-        isCountdown
+        isCenterLayout
             ? FloatingControlCalculations.countdownDiameter(in: bounds)
             : FloatingControlCalculations.restingDiameter
     }
@@ -68,7 +68,7 @@ struct FloatingBrushingControl: View {
     }
 
     private var center: CGPoint {
-        if isCountdown {
+        if isCenterLayout {
             return CGPoint(x: bounds.midX, y: bounds.midY)
         }
         return CGPoint(x: restingCenter.x + dragOffset.width, y: restingCenter.y + dragOffset.height)
@@ -77,7 +77,7 @@ struct FloatingBrushingControl: View {
     /// With Reduce Motion, a new identity for each layout makes SwiftUI cross-fade from the old
     /// layout to the new one, in place of a move.
     private var layoutIdentity: String {
-        reduceMotion ? "\(isCountdown)-\(state.floatingControlCorner)-\(snapCount)" : "control"
+        reduceMotion ? "\(isCenterLayout)-\(state.floatingControlCorner)-\(snapCount)" : "control"
     }
 
     private var layoutAnimation: Animation {
@@ -89,7 +89,7 @@ struct FloatingBrushingControl: View {
             .id(layoutIdentity)
             .transition(.opacity)
             .position(center)
-            .animation(layoutAnimation, value: isCountdown)
+            .animation(layoutAnimation, value: isCenterLayout)
             .opacity(isVisible ? 1 : 0)
             .animation(.easeOut(duration: 0.2), value: isVisible)
             .allowsHitTesting(isBrushing)
@@ -109,7 +109,7 @@ struct FloatingBrushingControl: View {
             ProgressRing(
                 timeline: state.timeline,
                 isRunning: isBrushing && !state.isPaused,
-                fixedProgress: isCountdown ? 0 : (isCompleted ? 1 : nil),
+                fixedProgress: isCenterLayout ? 0 : (isCompleted ? 1 : nil),
                 tintColor: tintColor,
                 diameter: diameter,
                 lineWidth: ringLineWidth

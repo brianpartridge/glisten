@@ -104,3 +104,16 @@ struct FloatingControlTickTests {
         #expect(FloatingControlCalculations.ringLineWidth(diameter: diameter) == expected)
     }
 }
+
+struct FloatingControlLayoutTests {
+    @Test(arguments: [
+        (BrushingState.none, true),
+        (.countdown(remaining: 3), true),
+        (.countdown(remaining: 1), true),
+        (.brushing(elapsed: 0), false),
+        (.completed, false)
+    ])
+    func theControlStartsInTheCenter(state: BrushingState, expected: Bool) {
+        #expect(FloatingControlCalculations.isCenterLayout(state) == expected)
+    }
+}
