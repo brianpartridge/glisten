@@ -169,20 +169,20 @@ struct ProfileDetailBrushingNavigationTests {
 
         model.startBrushingButtonTapped()
         let first = try #require(model.brushingActivityViewModel)
-        #expect(first.state.brushingDuration == 30)
+        #expect(first.brushingDuration == 30)
         endBrush(model)
         duration = 5
 
         model.startBrushingButtonTapped()
         let second = try #require(model.brushingActivityViewModel)
-        #expect(second.state.brushingDuration == 5)
-        #expect(first.state.brushingDuration == 30)
+        #expect(second.brushingDuration == 5)
+        #expect(first.brushingDuration == 30)
         endBrush(model)
         duration = nil
 
         model.startBrushingButtonTapped()
         let third = try #require(model.brushingActivityViewModel)
-        #expect(third.state.brushingDuration == BrushingActivityViewModel.defaultBrushingDuration)
+        #expect(third.brushingDuration == BrushingActivityViewModel.defaultBrushingDuration)
     }
 
     @Test func listViewModelPassesServicesToDetailViewModel() {
