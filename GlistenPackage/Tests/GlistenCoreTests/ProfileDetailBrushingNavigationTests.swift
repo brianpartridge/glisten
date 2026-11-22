@@ -161,6 +161,30 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(soundManagerCount == 2)
     }
 
+    @Test func brushingDurationIsReadAtTheStartOfEachBrush() throws {
+        var duration: TimeInterval? = 10
+        let services = BrushingActivityServices(brushingDuration: { duration })
+        let model = makeDetailViewModel(brushingActivityServices: services)
+        duration = 30
+
+        model.startBrushingButtonTapped()
+        let first = try #require(model.brushingActivityViewModel)
+        #expect(first.state.brushingDuration == 30)
+        endBrush(model)
+        duration = 5
+
+        model.startBrushingButtonTapped()
+        let second = try #require(model.brushingActivityViewModel)
+        #expect(second.state.brushingDuration == 5)
+        #expect(first.state.brushingDuration == 30)
+        endBrush(model)
+        duration = nil
+
+        model.startBrushingButtonTapped()
+        let third = try #require(model.brushingActivityViewModel)
+        #expect(third.state.brushingDuration == BrushingActivityViewModel.defaultBrushingDuration)
+    }
+
     @Test func listViewModelPassesServicesToDetailViewModel() {
         var soundManagerCount = 0
         let services = BrushingActivityServices(makeSoundManager: {

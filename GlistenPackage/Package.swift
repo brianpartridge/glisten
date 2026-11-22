@@ -1,6 +1,16 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// The debug menu code compiles only when DEBUG_MENU is set. A package target does not see
+// the build settings of the app target, so the manifest sets the flag itself. Debug builds
+// always get it. ci_scripts/ci_pre_xcodebuild.sh changes this line to true when
+// GLISTEN_DEBUG_MENU=YES, so that Release build also gets it. Keep the committed value false.
+let debugMenuInRelease = false
+
+let debugMenuSettings: [SwiftSetting] = debugMenuInRelease
+    ? [.define("DEBUG_MENU")]
+    : [.define("DEBUG_MENU", .when(configuration: .debug))]
+
 let package = Package(
     name: "GlistenPackage",
     platforms: [
@@ -22,14 +32,16 @@ let package = Package(
                 .product(name: "SQLiteData", package: "sqlite-data"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "Clocks", package: "swift-clocks"),
-            ]
+            ],
+            swiftSettings: debugMenuSettings
         ),
         .testTarget(
             name: "GlistenCoreTests",
             dependencies: [
                 "GlistenCore",
                 .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
-            ]
+            ],
+            swiftSettings: debugMenuSettings
         ),
     ]
 )

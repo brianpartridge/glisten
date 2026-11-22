@@ -33,11 +33,6 @@ struct ProfileListView: View {
                     profileListView
                 }
             }
-            #if DEBUG
-            .onTapGesture(count: 3) {
-                viewModel.transferButtonTapped()
-            }
-            #endif
             .navigationTitle("Brushers")
             .sheet(item: Binding(
                 get: { viewModel.state.activeSheet },
@@ -52,10 +47,6 @@ struct ProfileListView: View {
                     if let creationVM = viewModel.profileCreationViewModel {
                         ProfileCreationView(viewModel: creationVM)
                     }
-                case .transfer:
-                    if let transferVM = viewModel.profileTransferViewModel {
-                        ProfileTransferView(viewModel: transferVM)
-                    }
                 }
             }
             .navigationDestination(for: UUID.self) { profileId in
@@ -65,6 +56,10 @@ struct ProfileListView: View {
                 if newValue == nil {
                     viewModel.refreshProfiles()
                 }
+            }
+            .onChange(of: viewModel.profileManager.profiles) {
+                // The debug menu can add or replace profiles while this screen is open.
+                viewModel.refreshProfiles()
             }
             .onAppear {
                 viewModel.checkOnboardingCreate()
@@ -111,11 +106,6 @@ struct ProfileListView: View {
                 ProfileRowView(profile: profile, events: viewModel.profileManager.events(for: profile.id))
                     .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                     .contentShape(Rectangle())
-                    #if targetEnvironment(simulator)
-                    .onTapGesture(count: 3) {
-                        viewModel.duplicateProfile(profile)
-                    }
-                    #endif
                     .onTapGesture {
                         viewModel.profileSelected(profile)
                 }

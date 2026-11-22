@@ -85,15 +85,30 @@ A link with no matching profile does nothing.
 
 ### Manual test helpers
 
+Debug menu (`#if DEBUG_MENU`, simulator and device):
+
+- Open it from any screen with a two-finger triple tap. In the simulator, use a one-finger triple tap.
+- It shows the version as "v<version> (<build>)".
+- It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
+- It opens the export and import sheet.
+- It duplicates a profile and its events as "<name> COPY".
+- It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
+
+`DEBUG_MENU` must be set in two places, because a package target does not see the build settings of the app target:
+
+- The app target: its Debug configuration sets `DEBUG_MENU` in `SWIFT_ACTIVE_COMPILATION_CONDITIONS`. Its Release line is `"$(inherited)"`.
+- The package: `Package.swift` defines `DEBUG_MENU` for Debug builds. `let debugMenuInRelease = false` controls Release builds.
+
+A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
+
+`DebugMenuViewModel.swift` (with `BrushingDurationOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
+
 Simulator only (`#if targetEnvironment(simulator)`):
 
-- A brush takes 5 seconds, not 2 minutes. Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
-- Triple-tap the profile detail screen to schedule a test notification. It asks for permission, then fires after 3 seconds. `ProfileDetailViewModel.scheduleTestNotification()` calls the injected `NotificationScheduler`.
-- Triple-tap a row on the profile list to duplicate that profile and its events as "<name> COPY".
+- A brush takes 5 seconds, not 2 minutes, when the debug menu sets no duration (`BrushingActivityViewModel.defaultBrushingDuration`). Tests always pass `brushingDuration: 5` explicitly to `BrushingActivityViewModel` for environment independence.
 
 Debug builds (`#if DEBUG`, simulator and device):
 
-- Triple-tap the profile list screen to open the export and import sheet. In the simulator, tap outside a row, because a triple-tap on a row duplicates the profile.
 - Long-press a brushing event row for 0.8 seconds to delete that event. This works on the profile detail screen and in the history.
 
 ### Warning: when the simulator erases the database
@@ -114,6 +129,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
+  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView and DebugMenuPresenter (window gesture)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -149,7 +165,8 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
-- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (DEBUG builds only)
+- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (opened from the debug menu)
+- `DebugMenuViewModel.swift` — The debug menu: version text, the stored brush duration (`BrushingDurationOverride`), export and import, duplicate profile, test notification
 - `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
 Pure logic (enum namespaces, injectable dates and calendars):
@@ -161,6 +178,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
 - `FlipRevealLayout.swift` — Flip reveal: a fixed grid near 120 tiles (`targetTileCount`, through `GridCalculations`) and a seeded reveal order from (aspect ratio, seed), the flip phase of each tile for (progress, duration), and the tile pose (rotation, face) for a phase. The tile count does not depend on the brush duration
 - `SlidingTileRevealLayout.swift` — Sliding Tiles reveal: a grid near 18 cells (3 x 6 on a phone, at least 3 x 3), a seeded solvable start with no tile at home and no home neighbors side by side, and the move list that solves it (breadth-first search one region at a time). Maps (progress, duration) to the board, the sliding tile, and the last-tile fade. The effect caches the layout, because the solver is too slow to run on each frame
+- `PuzzlePieceRevealLayout.swift` — Puzzle Pieces reveal: a grid near 48 pieces (5 x 10 on a phone), a seeded tab or blank on each shared edge (flat on the border), a mostly random placement order with some runs of connected pieces (`runs`), and the flight pose of each piece (from below the screen to home) for (progress, duration). `PuzzlePieceShape` in `PuzzlePieceRevealEffect.swift` draws a piece outline from its four edges
 - `StreakCalculations.swift` — daily goal (2 brushes), current and longest streak
 - `StreakMilestoneCalculations.swift` — 3/7/14/30-day celebrations
 - `StreakKeeperCalculations.swift` — Finds the most recent repairable streak gap and builds synthetic events
@@ -267,7 +285,7 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
-- `BrushingActivityServices` — the sound manager factory and the UIKit closures for the brushing screen. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
+- `BrushingActivityServices` — the sound manager factory, UIKit closures, and brush duration provider for the brushing screen. The duration is read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
 - `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
 - The brushing screen's view model: `ProfileDetailViewModel.startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile, with the parent's `BrushingActivityServices`, `DeviceMuteMonitor`, `notificationScheduler`, and photo service. The navigation destination only shows it, and `brushingActivityDisappeared(_:)` releases it
 
@@ -279,8 +297,9 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 
 ### Debug-only affordances
 
-- `#if DEBUG`: triple-tap the profile list to open export/import; long-press an event row to delete it
-- `#if targetEnvironment(simulator)`: 5-second brushing, duplicate a profile from the list, triple-tap profile detail to fire a test notification
+- `#if DEBUG_MENU`: the debug menu (`Glisten/DebugMenu/`). `DebugMenuPresenter` adds a tap gesture to the window and presents `DebugMenuView` on the top view controller
+- `#if DEBUG`: long-press an event row to delete it
+- `#if targetEnvironment(simulator)`: 5-second brushing when the debug menu sets no duration
 
 ## Naming conventions
 

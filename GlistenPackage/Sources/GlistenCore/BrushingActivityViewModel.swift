@@ -66,17 +66,20 @@ public struct BrushingActivityServices {
     public var onSetIdleTimerDisabled: ((Bool) -> Void)?
     public var onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)?
     public var onRemoveBackgroundObserver: ((Any) -> Void)?
+    public var brushingDuration: @MainActor () -> TimeInterval?
 
     public init(
         makeSoundManager: @MainActor @escaping () -> any SoundManager = { FakeSoundManager() },
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
-        onRemoveBackgroundObserver: ((Any) -> Void)? = nil
+        onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
+        brushingDuration: @MainActor @escaping () -> TimeInterval? = { nil }
     ) {
         self.makeSoundManager = makeSoundManager
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
         self.onObserveBackground = onObserveBackground
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
+        self.brushingDuration = brushingDuration
     }
 }
 
@@ -112,7 +115,18 @@ public final class BrushingActivityViewModel {
             case zoomedFullImage
         }
 
+        /// Whether the brush has a photo to reveal.
+        public enum PhotoStatus: Equatable, Sendable {
+            /// The profile has an album, and the photo is not loaded yet.
+            case loading
+            /// The photo is loaded.
+            case loaded
+            /// The profile has no album, the album has no photo, or the photo failed to load.
+            case unavailable
+        }
+
         public var brushingState: BrushingState = .none
+        public var photoStatus: PhotoStatus = .loading
         public var profileTintColorRawValue: String = ProfileColor.blue.rawValue
         public var imageRevealStyle: ImageRevealStyle = .bubbles
         public var isPaused: Bool = false
@@ -169,6 +183,15 @@ public final class BrushingActivityViewModel {
     private static let brushingTickInterval: Duration = .milliseconds(100)
     public let brushingDuration: TimeInterval
 
+    /// The brush duration when the caller gives none: 5 seconds in the simulator, 2 minutes on a device.
+    public static var defaultBrushingDuration: TimeInterval {
+        #if targetEnvironment(simulator)
+        5
+        #else
+        120
+        #endif
+    }
+
     public var brushingProgress: Double {
         BrushingCalculations.brushingProgress(state: state.brushingState, brushingDuration: brushingDuration)
     }
@@ -196,16 +219,13 @@ public final class BrushingActivityViewModel {
         self.notificationScheduler = notificationScheduler
         self.deviceMuteMonitor = deviceMuteMonitor
         self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
-        #if targetEnvironment(simulator)
-        self.brushingDuration = brushingDuration ?? 5
-        #else
-        self.brushingDuration = brushingDuration ?? 120
-        #endif
+        self.brushingDuration = brushingDuration ?? Self.defaultBrushingDuration
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
         self.onObserveBackground = onObserveBackground
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
         state.profileTintColorRawValue = profile.tintColor.rawValue
         state.imageRevealStyle = profile.imageRevealStyle
+        state.photoStatus = profile.selectedAlbumIdentifier == nil ? .unavailable : .loading
         state.timeline = BrushingTimeline(duration: self.brushingDuration)
     }
 
@@ -255,7 +275,13 @@ public final class BrushingActivityViewModel {
     }
 
     public func loadPhoto() async {
-        guard let albumId = profile.selectedAlbumIdentifier else { return }
+        let data = await loadPhotoData()
+        backgroundImageData = data
+        state.photoStatus = data == nil ? .unavailable : .loaded
+    }
+
+    private func loadPhotoData() async -> Data? {
+        guard let albumId = profile.selectedAlbumIdentifier else { return nil }
         _ = await photoService.requestAuthorization()
 
         let profileEvents = profileManager.events(for: profile.id)
@@ -268,13 +294,11 @@ public final class BrushingActivityViewModel {
             from: albumId,
             viewedIdentifiers: Array(viewedPhotoIdentifiers),
             recentlyUsedIdentifiers: recentPhotoIdentifiers
-        ) else { return }
+        ) else { return nil }
 
         selectedPhotoLocalIdentifier = localIdentifier
 
-        if let data = await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800) {
-            backgroundImageData = data
-        }
+        return await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800)
     }
 
     /// Runs the side effects of a change of `state.brushingState`.

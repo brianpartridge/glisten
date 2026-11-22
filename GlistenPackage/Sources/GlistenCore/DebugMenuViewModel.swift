@@ -1,0 +1,210 @@
+//
+//  DebugMenuViewModel.swift
+//  Glisten
+//
+//  Compiled only when DEBUG_MENU is set. Package.swift sets it for Debug builds, and
+//  ci_scripts/ci_pre_xcodebuild.sh sets it for a Release build when GLISTEN_DEBUG_MENU=YES.
+//
+
+#if DEBUG_MENU
+import Dependencies
+import Foundation
+
+// MARK: - Brush duration override
+
+/// The brush duration that the debug menu sets. It is kept across launches in `keyValueStore`.
+///
+/// Read and write it only in DEBUG_MENU builds. Other builds use
+/// `BrushingActivityViewModel.defaultBrushingDuration`.
+public struct BrushingDurationOverride: Sendable {
+    /// The choices that the debug menu offers, in seconds. `nil` is the default duration.
+    public static let options: [TimeInterval?] = [5, 10, 30, nil]
+
+    static let key = "debug.brushingDurationSeconds"
+
+    @Dependency(\.keyValueStore) private var keyValueStore
+
+    public init() {}
+
+    /// The stored duration, or `nil` when the debug menu set none.
+    public var value: TimeInterval? {
+        let seconds = keyValueStore.integer(forKey: Self.key)
+        return seconds > 0 ? TimeInterval(seconds) : nil
+    }
+
+    /// Stores the duration. `nil` removes the override, so the brush uses the default duration.
+    public func setValue(_ duration: TimeInterval?) {
+        if let duration {
+            keyValueStore.set(Int(duration.rounded()), forKey: Self.key)
+        } else {
+            keyValueStore.removeValue(forKey: Self.key)
+        }
+    }
+}
+
+// MARK: - Calculations
+
+public enum DebugMenuCalculations {
+    /// The app version in the form "v1.0 (1)". A missing value shows as "?".
+    public static func versionText(version: String?, build: String?) -> String {
+        "v\(version ?? "?") (\(build ?? "?"))"
+    }
+
+    /// "5 seconds", "30 seconds", "1 minute", or "2 minutes".
+    public static func durationText(_ duration: TimeInterval) -> String {
+        let seconds = Int(duration.rounded())
+        if seconds >= 60, seconds.isMultiple(of: 60) {
+            let minutes = seconds / 60
+            return minutes == 1 ? "1 minute" : "\(minutes) minutes"
+        }
+        return seconds == 1 ? "1 second" : "\(seconds) seconds"
+    }
+
+    /// The short label of a duration choice: "5s", "2m", or "Default" for `nil`.
+    public static func durationChoiceText(_ duration: TimeInterval?) -> String {
+        guard let duration else { return "Default" }
+        let seconds = Int(duration.rounded())
+        if seconds >= 60, seconds.isMultiple(of: 60) {
+            return "\(seconds / 60)m"
+        }
+        return "\(seconds)s"
+    }
+}
+
+// MARK: - ViewModel
+
+@MainActor @Observable
+public final class DebugMenuViewModel {
+    public struct ViewState: Equatable, Sendable {
+        public enum ActiveSheet: Equatable, Sendable, Identifiable {
+            case transfer
+
+            public var id: Self { self }
+        }
+
+        public struct ProfileRow: Equatable, Sendable, Identifiable {
+            public let id: UUID
+            public let name: String
+        }
+
+        public var versionText: String = ""
+        /// The stored override. `nil` means the brush uses `defaultBrushingDuration`.
+        public var brushingDuration: TimeInterval?
+        public var brushingDurationOptions: [TimeInterval?] = BrushingDurationOverride.options
+        public var defaultBrushingDuration: TimeInterval = 0
+        public var profiles: [ProfileRow] = []
+        public var statusMessage: String?
+        public var activeSheet: ActiveSheet?
+
+        public init() {}
+    }
+
+    public var state = ViewState()
+    public var profileTransferViewModel: ProfileTransferViewModel?
+
+    private let profileManager: ProfileManager
+    private let navigationStore: NavigationStore
+    private let notificationScheduler: any NotificationScheduler
+    private let dismiss: () -> Void
+    @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
+
+    public init(
+        profileManager: ProfileManager,
+        navigationStore: NavigationStore,
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        appVersion: String?,
+        buildNumber: String?,
+        dismiss: @escaping () -> Void
+    ) {
+        self.profileManager = profileManager
+        self.navigationStore = navigationStore
+        self.notificationScheduler = notificationScheduler
+        self.dismiss = dismiss
+        state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
+        state.brushingDuration = brushingDurationOverride.value
+        state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
+        refreshProfiles()
+    }
+
+    // MARK: - Actions
+
+    public func brushingDurationSelected(_ duration: TimeInterval?) {
+        brushingDurationOverride.setValue(duration)
+        state.brushingDuration = duration
+    }
+
+    public func exportImportButtonTapped() {
+        profileTransferViewModel = ProfileTransferViewModel(
+            profileManager: profileManager,
+            dismiss: { [weak self] in
+                self?.transferSheetDismissed()
+            }
+        )
+        state.activeSheet = .transfer
+    }
+
+    /// Copies the profile and its brushing events into a new profile named "<name> COPY".
+    public func duplicateProfileButtonTapped(id: UUID) {
+        guard let profile = profileManager.getProfile(by: id) else { return }
+        let copy = Profile(
+            name: "\(profile.name) COPY",
+            birthday: profile.birthday,
+            avatarImageData: profile.avatarImageData,
+            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+            imageRevealStyle: profile.imageRevealStyle,
+            tintColor: profile.tintColor,
+            brushingReminder: profile.brushingReminder
+        )
+        profileManager.addProfile(copy)
+        for event in profileManager.events(for: profile.id) {
+            profileManager.addEvent(BrushingEvent(
+                profileID: copy.id,
+                timestamp: event.timestamp,
+                photoLocalIdentifier: event.photoLocalIdentifier,
+                isStreakKeeper: event.isStreakKeeper
+            ))
+        }
+        refreshProfiles()
+        state.statusMessage = "Added \(copy.name)."
+    }
+
+    /// Asks for notification permission, then schedules a notification that fires after 3 seconds.
+    public func testNotificationButtonTapped(id: UUID) async {
+        guard let profile = profileManager.getProfile(by: id) else { return }
+        let result = await notificationScheduler.scheduleTestNotification(
+            profileId: profile.id,
+            profileName: profile.name
+        )
+        switch result {
+        case .scheduled:
+            state.statusMessage = "A notification for \(profile.name) fires in 3 seconds."
+        case .permissionDenied:
+            state.statusMessage = "Notifications are not allowed. Turn them on in Settings."
+        case .failed(let description):
+            state.statusMessage = "The notification for \(profile.name) failed: \(description)"
+        }
+    }
+
+    public func doneButtonTapped() {
+        dismiss()
+    }
+
+    /// Runs when the transfer sheet closes, from Done or from a swipe down.
+    /// An import can remove the profile that is open, so go back to the profile list.
+    public func transferSheetDismissed() {
+        state.activeSheet = nil
+        profileTransferViewModel = nil
+        refreshProfiles()
+        if let selectedProfileId = navigationStore.selectedProfileId,
+           profileManager.getProfile(by: selectedProfileId) == nil {
+            navigationStore.clearNavigation()
+        }
+    }
+
+    // MARK: - Private
+
+    private func refreshProfiles() {
+        state.profiles = profileManager.profiles.map { ViewState.ProfileRow(id: $0.id, name: $0.name) }
+    }
+}
+#endif

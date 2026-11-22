@@ -11,7 +11,6 @@ public final class ProfileListViewModel {
         public enum ActiveSheet: Equatable, Sendable, Identifiable {
             case parentalGate
             case createProfile
-            case transfer
 
             public var id: Self { self }
         }
@@ -23,7 +22,6 @@ public final class ProfileListViewModel {
 
     public var state = ViewState()
     public var profileCreationViewModel: ProfileCreationViewModel?
-    public var profileTransferViewModel: ProfileTransferViewModel?
     public var profiles: [Profile] = []
     public let muteWarningViewModel: MuteWarningViewModel
 
@@ -104,16 +102,6 @@ public final class ProfileListViewModel {
         )
     }
 
-    public func transferButtonTapped() {
-        profileTransferViewModel = ProfileTransferViewModel(
-            profileManager: profileManager,
-            dismiss: { [weak self] in
-                self?.dismissTransferSheet()
-            }
-        )
-        state.activeSheet = .transfer
-    }
-
     public func refreshProfiles() {
         profiles = profileManager.profiles
     }
@@ -124,25 +112,6 @@ public final class ProfileListViewModel {
         profileSelected(profile)
     }
 
-    #if targetEnvironment(simulator)
-    public func duplicateProfile(_ profile: Profile) {
-        let copy = Profile(
-            name: "\(profile.name) COPY",
-            birthday: profile.birthday,
-            avatarImageData: profile.avatarImageData,
-            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-            imageRevealStyle: profile.imageRevealStyle,
-            tintColor: profile.tintColor,
-            brushingReminder: profile.brushingReminder
-        )
-        profileManager.addProfile(copy)
-        for event in profileManager.events(for: profile.id) {
-            profileManager.addEvent(BrushingEvent(profileID: copy.id, timestamp: event.timestamp, photoLocalIdentifier: event.photoLocalIdentifier))
-        }
-        refreshProfiles()
-    }
-    #endif
-
     public func checkOnboardingCreate() {
         if navigationStore.shouldShowOnboardingCreate {
             navigationStore.shouldShowOnboardingCreate = false
@@ -151,12 +120,6 @@ public final class ProfileListViewModel {
     }
 
     // MARK: - Private
-
-    private func dismissTransferSheet() {
-        state.activeSheet = nil
-        profileTransferViewModel = nil
-        refreshProfiles()
-    }
 
     private func dismissCreationSheet() {
         state.activeSheet = nil

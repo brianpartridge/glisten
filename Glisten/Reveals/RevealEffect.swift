@@ -75,6 +75,7 @@ extension ImageRevealStyle {
         case .bubbles: BubblesRevealEffect()
         case .flip: FlipRevealEffect()
         case .slidingTiles: SlidingTileRevealEffect()
+        case .puzzlePieces: PuzzlePieceRevealEffect()
         }
     }
 }
