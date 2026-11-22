@@ -99,10 +99,11 @@ struct FloatingBrushingControl: View {
             .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
             .onChange(of: isCompleted) { _, completed in
                 guard completed else { return }
-                dragOffset = .zero
+                // Keep the drag offset. A brush can end during a drag, and the control then fades
+                // out where it shows, with the confetti from that point.
                 viewModel.confettiOriginChanged(to: CGPoint(
-                    x: screenOrigin.x + restingCenter.x,
-                    y: screenOrigin.y + restingCenter.y
+                    x: screenOrigin.x + center.x,
+                    y: screenOrigin.y + center.y
                 ))
             }
     }
