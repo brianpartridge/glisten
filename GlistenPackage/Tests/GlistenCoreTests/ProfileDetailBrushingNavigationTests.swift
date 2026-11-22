@@ -185,6 +185,24 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(third.brushingDuration == BrushingActivityViewModel.defaultBrushingDuration)
     }
 
+    @Test func brushingControlStyleIsReadAtTheStartOfEachBrush() throws {
+        var style = BrushingControlStyle.legacy
+        let services = BrushingActivityServices(brushingControlStyle: { style })
+        let model = makeDetailViewModel(brushingActivityServices: services)
+        style = .floating
+
+        model.startBrushingButtonTapped()
+        let first = try #require(model.brushingActivityViewModel)
+        #expect(first.state.controlStyle == .floating)
+        endBrush(model)
+        style = .legacy
+
+        model.startBrushingButtonTapped()
+        let second = try #require(model.brushingActivityViewModel)
+        #expect(second.state.controlStyle == .legacy)
+        #expect(first.state.controlStyle == .floating)
+    }
+
     @Test func listViewModelPassesServicesToDetailViewModel() {
         var soundManagerCount = 0
         let services = BrushingActivityServices(makeSoundManager: {

@@ -67,19 +67,22 @@ public struct BrushingActivityServices {
     public var onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)?
     public var onRemoveBackgroundObserver: ((Any) -> Void)?
     public var brushingDuration: @MainActor () -> TimeInterval?
+    public var brushingControlStyle: @MainActor () -> BrushingControlStyle
 
     public init(
         makeSoundManager: @MainActor @escaping () -> any SoundManager = { FakeSoundManager() },
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
         onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
-        brushingDuration: @MainActor @escaping () -> TimeInterval? = { nil }
+        brushingDuration: @MainActor @escaping () -> TimeInterval? = { nil },
+        brushingControlStyle: @MainActor @escaping () -> BrushingControlStyle = { .legacy }
     ) {
         self.makeSoundManager = makeSoundManager
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
         self.onObserveBackground = onObserveBackground
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
         self.brushingDuration = brushingDuration
+        self.brushingControlStyle = brushingControlStyle
     }
 }
 
@@ -147,6 +150,13 @@ public final class BrushingActivityViewModel {
         /// A random value that is constant for one brush session. Reveal effects use it to
         /// build repeatable layouts.
         public var seed: UInt64 = 0
+        /// The playback controls for this brush. The style is read when the brush starts.
+        public var controlStyle: BrushingControlStyle = .legacy
+        /// The corner where the floating control rests during the brush. Each brush starts at
+        /// the bottom trailing corner.
+        public var floatingControlCorner: FloatingControlCorner = .bottomTrailing
+        /// Whether the floating control shows. It fades out at completion.
+        public var isFloatingControlVisible: Bool = true
 
         public init() {}
     }
@@ -208,7 +218,8 @@ public final class BrushingActivityViewModel {
         onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
-        brushingDuration: TimeInterval? = nil
+        brushingDuration: TimeInterval? = nil,
+        controlStyle: BrushingControlStyle = .legacy
     ) {
         self.profileManager = profileManager
         self.profile = profile
@@ -227,6 +238,7 @@ public final class BrushingActivityViewModel {
         state.imageRevealStyle = profile.imageRevealStyle
         state.photoStatus = profile.selectedAlbumIdentifier == nil ? .unavailable : .loading
         state.timeline = BrushingTimeline(duration: self.brushingDuration)
+        state.controlStyle = controlStyle
     }
 
     // MARK: - Actions
@@ -257,6 +269,11 @@ public final class BrushingActivityViewModel {
 
     public func pauseButtonTapped() {
         togglePause()
+    }
+
+    /// The user dragged the floating control and released it. It rests in `corner`.
+    public func floatingControlSnapped(to corner: FloatingControlCorner) {
+        state.floatingControlCorner = corner
     }
 
     public func completedImageTapped() {
@@ -314,7 +331,11 @@ public final class BrushingActivityViewModel {
             saveBrushingEvent()
             // Every reveal style is fully visible with all motion complete at progress 1.
             imageRevealed()
+            if state.controlStyle == .floating {
+                state.isFloatingControlVisible = false
+            }
         } else {
+            state.isFloatingControlVisible = true
             state.imagePresentation = .scaledFullScreenGrid
             state.showConfetti = false
             state.scale = 1.0
@@ -335,7 +356,16 @@ public final class BrushingActivityViewModel {
     /// Called from the completion card's icon-frame GeometryReader once it has appeared.
     /// Captures the center and fires confetti in one step so the particles start from a
     /// real position (no arbitrary delay needed to wait for layout).
+    ///
+    /// With the floating control, the confetti comes from the control, so this does nothing.
     public func completionCardCentered(at center: CGPoint) {
+        guard state.controlStyle == .legacy else { return }
+        confettiOriginChanged(to: center)
+    }
+
+    /// Fires the confetti from `center`. The floating control calls this with its own center
+    /// when the brush is complete.
+    public func confettiOriginChanged(to center: CGPoint) {
         state.emojiCenter = center
         state.showConfetti = true
     }

@@ -10,9 +10,16 @@ import UIKit
 import GlistenCore
 
 struct BrushingActivityView: View {
+    /// The coordinate space of the screen and of the confetti overlay.
+    static let screenCoordinateSpace = "BrushingScreen"
+
     @State var viewModel: BrushingActivityViewModel
     /// The photo, decoded one time when the view model loads it.
     @State private var backgroundImage: UIImage?
+
+    private var usesFloatingControl: Bool {
+        viewModel.state.controlStyle == .floating
+    }
 
     private var tintColor: Color {
         (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
@@ -85,7 +92,7 @@ struct BrushingActivityView: View {
                 VStack(spacing: 0) {
                     Spacer()
 
-                    if case .countdown(let remaining) = viewModel.state.brushingState {
+                    if case .countdown(let remaining) = viewModel.state.brushingState, !usesFloatingControl {
                         centerCard(containerSize: containerSize) {
                             Text("\(remaining)")
                                 .font(.system(size: containerSize * 0.5, weight: .bold))
@@ -104,7 +111,7 @@ struct BrushingActivityView: View {
 
                     Spacer()
 
-                    if case .brushing(let elapsed) = viewModel.state.brushingState {
+                    if case .brushing(let elapsed) = viewModel.state.brushingState, !usesFloatingControl {
                         brushingTimerView(elapsed: elapsed)
                             .padding(.vertical, 24)
                             .padding(.horizontal, 32)
@@ -113,8 +120,19 @@ struct BrushingActivityView: View {
                             .padding(.bottom, 32)
                     }
                 }
+
+                if usesFloatingControl {
+                    let frame = geometry.frame(in: .named(Self.screenCoordinateSpace))
+                    FloatingBrushingControl(
+                        viewModel: viewModel,
+                        tintColor: tintColor,
+                        bounds: CGRect(origin: .zero, size: geometry.size),
+                        screenOrigin: frame.origin
+                    )
+                }
             }
         }
+        .coordinateSpace(.named(Self.screenCoordinateSpace))
         .overlay(
             Group {
                 if viewModel.state.showConfetti && viewModel.state.imagePresentation == .scaledFullScreenImage {

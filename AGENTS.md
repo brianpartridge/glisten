@@ -90,6 +90,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - Open it from any screen with a two-finger triple tap. In the simulator, use a one-finger triple tap.
 - It shows the version as "v<version> (<build>)".
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
+- It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
 - It opens the export and import sheet.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
@@ -101,7 +102,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 
 A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
 
-`DebugMenuViewModel.swift` (with `BrushingDurationOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
+`DebugMenuViewModel.swift` (with `BrushingDurationOverride` and `BrushingControlStyleOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
 
 Simulator only (`#if targetEnvironment(simulator)`):
 
@@ -129,6 +130,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
+  FloatingBrushingControl.swift ← Floating brushing control: glass pause button, progress ring, drag to a corner
   DebugMenu/                 ← DEBUG_MENU only: DebugMenuView and DebugMenuPresenter (window gesture)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
@@ -166,13 +168,15 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
 - `ProfileTransferViewModel.swift` — JSON export/import of all profiles (opened from the debug menu)
-- `DebugMenuViewModel.swift` — The debug menu: version text, the stored brush duration (`BrushingDurationOverride`), export and import, duplicate profile, test notification
+- `DebugMenuViewModel.swift` — The debug menu: version text, the stored brush duration (`BrushingDurationOverride`), the stored brush control style (`BrushingControlStyleOverride`), export and import, duplicate profile, test notification
 - `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
 Pure logic (enum namespaces, injectable dates and calendars):
 
 - `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
 - `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
+- `BrushingControlStyle.swift` — `.legacy` or `.floating` playback controls on the brushing screen
+- `FloatingControlCalculations.swift` — Floating control layout: the center of each `FloatingControlCorner` in the safe area, the nearest corner to the predicted end of a drag, the countdown diameter, and the accessibility percent
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
@@ -263,6 +267,8 @@ The view model runs `handleBrushingStateChange` itself on each state change. The
 
 Every reveal is complete at progress 1, so no style reports its end from a view. On completion `BrushingActivityViewModel` shows the full image (`imagePresentation = .scaledFullScreenImage`) for every style, saves a `BrushingEvent`, asks `TokenCalculations` for ledger entries and saves them, builds the completion summary, reschedules notifications, and calls `onBrushingCompleted` so the detail screen refreshes and checks for a streak milestone. The event timestamp and the token and streak calculations use `@Dependency(\.date.now)` and `@Dependency(\.calendar)`. The view model pauses itself when the app resigns active.
 
+Floating control (issue #72): when `state.controlStyle` is `.floating`, `BrushingActivityView` shows `FloatingBrushingControl` in place of the countdown card and the bottom bar. The control is large in the center during the countdown, then moves to `state.floatingControlCorner`, which starts at `.bottomTrailing` for each brush and is not stored. A drag snaps it to the corner nearest the predicted end of the drag, with a light haptic. With Reduce Motion on, the control cross-fades in place of a move. The control is 156 pt wide, the height of the legacy bar. The ring has flat ends. The track has a tick at 12 o'clock and at each milestone sound (`BrushingCalculations.milestonePercents`), and a tick turns white when the ring reaches it. Only the `ProgressRing` subview runs a `TimelineView`. On completion the control calls `confettiOriginChanged(to:)` with its center in the `BrushingScreen` coordinate space, and `completionCardCentered(at:)` does nothing. At completion the view model also sets `isFloatingControlVisible = false`, so the control fades out at once and shows no icon.
+
 Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
 
 ### Tokens and rewards
@@ -285,7 +291,7 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
-- `BrushingActivityServices` — the sound manager factory, UIKit closures, and brush duration provider for the brushing screen. The duration is read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
+- `BrushingActivityServices` — the sound manager factory, UIKit closures, and the brush duration and control style providers for the brushing screen. Both values are read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
 - `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
 - The brushing screen's view model: `ProfileDetailViewModel.startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile, with the parent's `BrushingActivityServices`, `DeviceMuteMonitor`, `notificationScheduler`, and photo service. The navigation destination only shows it, and `brushingActivityDisappeared(_:)` releases it
 
@@ -300,6 +306,7 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 - `#if DEBUG_MENU`: the debug menu (`Glisten/DebugMenu/`). `DebugMenuPresenter` adds a tap gesture to the window and presents `DebugMenuView` on the top view controller
 - `#if DEBUG`: long-press an event row to delete it
 - `#if targetEnvironment(simulator)`: 5-second brushing when the debug menu sets no duration
+- The floating brushing control, only when the debug menu selects it
 
 ## Naming conventions
 
