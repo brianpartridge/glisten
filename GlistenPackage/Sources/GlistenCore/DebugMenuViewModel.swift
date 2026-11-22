@@ -136,7 +136,7 @@ public final class DebugMenuViewModel {
         profileTransferViewModel = ProfileTransferViewModel(
             profileManager: profileManager,
             dismiss: { [weak self] in
-                self?.transferDismissed()
+                self?.transferSheetDismissed()
             }
         )
         state.activeSheet = .transfer
@@ -170,22 +170,27 @@ public final class DebugMenuViewModel {
     /// Asks for notification permission, then schedules a notification that fires after 3 seconds.
     public func testNotificationButtonTapped(id: UUID) async {
         guard let profile = profileManager.getProfile(by: id) else { return }
-        await notificationScheduler.scheduleTestNotification(profileId: profile.id, profileName: profile.name)
-        state.statusMessage = "A notification for \(profile.name) fires in 3 seconds."
+        let result = await notificationScheduler.scheduleTestNotification(
+            profileId: profile.id,
+            profileName: profile.name
+        )
+        switch result {
+        case .scheduled:
+            state.statusMessage = "A notification for \(profile.name) fires in 3 seconds."
+        case .permissionDenied:
+            state.statusMessage = "Notifications are not allowed. Turn them on in Settings."
+        case .failed(let description):
+            state.statusMessage = "The notification for \(profile.name) failed: \(description)"
+        }
     }
 
     public func doneButtonTapped() {
         dismiss()
     }
 
-    // MARK: - Private
-
-    private func refreshProfiles() {
-        state.profiles = profileManager.profiles.map { ViewState.ProfileRow(id: $0.id, name: $0.name) }
-    }
-
+    /// Runs when the transfer sheet closes, from Done or from a swipe down.
     /// An import can remove the profile that is open, so go back to the profile list.
-    private func transferDismissed() {
+    public func transferSheetDismissed() {
         state.activeSheet = nil
         profileTransferViewModel = nil
         refreshProfiles()
@@ -193,5 +198,11 @@ public final class DebugMenuViewModel {
            profileManager.getProfile(by: selectedProfileId) == nil {
             navigationStore.clearNavigation()
         }
+    }
+
+    // MARK: - Private
+
+    private func refreshProfiles() {
+        state.profiles = profileManager.profiles.map { ViewState.ProfileRow(id: $0.id, name: $0.name) }
     }
 }

@@ -88,7 +88,14 @@ struct DebugMenuView: View {
             }
             .sheet(item: Binding(
                 get: { viewModel.state.activeSheet },
-                set: { viewModel.state.activeSheet = $0 }
+                set: { newValue in
+                    // A swipe down sets nil. Run the same cleanup as the Done button.
+                    if newValue == nil {
+                        viewModel.transferSheetDismissed()
+                    } else {
+                        viewModel.state.activeSheet = newValue
+                    }
+                }
             )) { sheet in
                 switch sheet {
                 case .transfer:

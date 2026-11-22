@@ -156,6 +156,35 @@ struct DebugMenuViewModelTests {
         #expect(viewModel.state.statusMessage == "A notification for Emma fires in 3 seconds.")
     }
 
+    @Test(arguments: [
+        (TestNotificationResult.permissionDenied, "Notifications are not allowed. Turn them on in Settings."),
+        (.failed("Oops"), "The notification for Emma failed: Oops")
+    ])
+    func testNotificationReportsAFailure(result: TestNotificationResult, expected: String) async {
+        let (manager, profile) = makeManagerWithProfile()
+        let scheduler = FakeNotificationScheduler()
+        scheduler.testNotificationResult = result
+        let viewModel = makeViewModel(manager: manager, scheduler: scheduler)
+
+        await viewModel.testNotificationButtonTapped(id: profile.id)
+
+        #expect(viewModel.state.statusMessage == expected)
+    }
+
+    @Test func swipingTheTransferSheetDownRunsTheCleanup() {
+        let manager = ProfileManager()
+        let navigationStore = NavigationStore()
+        navigationStore.navigateToProfile(id: UUID())
+        let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
+        viewModel.exportImportButtonTapped()
+
+        viewModel.transferSheetDismissed()
+
+        #expect(viewModel.state.activeSheet == nil)
+        #expect(viewModel.profileTransferViewModel == nil)
+        #expect(navigationStore.selectedProfileId == nil)
+    }
+
     @Test func testNotificationDoesNothingForAMissingProfile() async {
         let (manager, _) = makeManagerWithProfile()
         let scheduler = FakeNotificationScheduler()
