@@ -66,7 +66,8 @@ struct GlistenApp: App {
                             SetUpRemindersTip.hasRemindersEnabled = hasReminders
                         },
                         deviceMuteMonitor: deviceMuteMonitor,
-                        notificationScheduler: RealNotificationScheduler.shared
+                        notificationScheduler: RealNotificationScheduler.shared,
+                        brushingActivityServices: .live
                     ))
                 } else {
                     WelcomeView {

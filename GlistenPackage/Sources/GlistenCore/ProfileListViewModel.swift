@@ -32,6 +32,7 @@ public final class ProfileListViewModel {
     private let onUpdateTipParameters: ((Int, Bool) -> Void)?
     private let deviceMuteMonitor: DeviceMuteMonitor
     private let notificationScheduler: any NotificationScheduler
+    private let brushingActivityServices: BrushingActivityServices
 
     public init(
         profileManager: ProfileManager,
@@ -40,7 +41,8 @@ public final class ProfileListViewModel {
         albumTitleProvider: ((String) -> String?)? = nil,
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
-        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
         self.profileManager = profileManager
         self.navigationStore = navigationStore
@@ -50,6 +52,7 @@ public final class ProfileListViewModel {
         self.deviceMuteMonitor = deviceMuteMonitor
         self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         self.notificationScheduler = notificationScheduler
+        self.brushingActivityServices = brushingActivityServices
         refreshProfiles()
         autoSelectSingleProfile()
     }
@@ -94,7 +97,8 @@ public final class ProfileListViewModel {
             onUpdateTipParameters: onUpdateTipParameters,
             deviceMuteMonitor: deviceMuteMonitor,
             albumTitleProvider: albumTitleProvider,
-            notificationScheduler: notificationScheduler
+            notificationScheduler: notificationScheduler,
+            brushingActivityServices: brushingActivityServices
         )
     }
 

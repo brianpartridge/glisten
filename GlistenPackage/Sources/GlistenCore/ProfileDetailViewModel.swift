@@ -102,6 +102,8 @@ public final class ProfileDetailViewModel {
     public var editProfileViewModel: ProfileCreationViewModel?
     public var rewardsShopViewModel: RewardsShopViewModel?
     public let muteWarningViewModel: MuteWarningViewModel
+    /// The brushing screen's view model. It exists from the start of a brush until the screen goes away.
+    public var brushingActivityViewModel: BrushingActivityViewModel?
     public var todayBrushingEvents: [BrushingEvent] = []
     public var previousBrushingEvents: [BrushingEvent] = []
 
@@ -114,6 +116,7 @@ public final class ProfileDetailViewModel {
     public let deviceMuteMonitor: DeviceMuteMonitor
     private let albumTitleProvider: ((String) -> String?)?
     private let notificationScheduler: any NotificationScheduler
+    private let brushingActivityServices: BrushingActivityServices
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
@@ -130,7 +133,8 @@ public final class ProfileDetailViewModel {
         onUpdateTipParameters: ((Int, Bool) -> Void)? = nil,
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         albumTitleProvider: ((String) -> String?)? = nil,
-        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
         self.profileManager = profileManager
         self.profileId = profileId
@@ -141,6 +145,7 @@ public final class ProfileDetailViewModel {
         self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         self.albumTitleProvider = albumTitleProvider
         self.notificationScheduler = notificationScheduler
+        self.brushingActivityServices = brushingActivityServices
         refreshFromProfile()
     }
 
@@ -184,6 +189,34 @@ public final class ProfileDetailViewModel {
             albumTitleProvider: albumTitleProvider,
             notificationScheduler: notificationScheduler
         )
+    }
+
+    /// Creates the brushing screen's view model from the current profile, then pushes the screen.
+    public func startBrushingButtonTapped() {
+        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        let services = brushingActivityServices
+        brushingActivityViewModel = BrushingActivityViewModel(
+            profileManager: profileManager,
+            profile: profile,
+            photoService: photoService,
+            dismiss: { [weak self] in self?.state.navigateToBrushingActivity = false },
+            onBrushingCompleted: { [weak self] in self?.brushingCompleted() },
+            soundManager: services.makeSoundManager(),
+            onSetIdleTimerDisabled: services.onSetIdleTimerDisabled,
+            onObserveBackground: services.onObserveBackground,
+            onRemoveBackgroundObserver: services.onRemoveBackgroundObserver,
+            notificationScheduler: notificationScheduler,
+            deviceMuteMonitor: deviceMuteMonitor,
+            brushingDuration: services.brushingDuration()
+        )
+        state.navigateToBrushingActivity = true
+    }
+
+    /// Releases the brushing screen's view model after the screen goes away. A call for an older
+    /// screen does nothing, so it cannot clear the view model of a newer brush.
+    public func brushingActivityDisappeared(_ activityViewModel: BrushingActivityViewModel) {
+        guard brushingActivityViewModel === activityViewModel else { return }
+        brushingActivityViewModel = nil
     }
 
     public func saveStreakTapped() {

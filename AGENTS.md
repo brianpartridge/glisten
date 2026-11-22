@@ -285,7 +285,9 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
+- `BrushingActivityServices` — the sound manager factory, UIKit closures, and brush duration provider for the brushing screen. The duration is read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
 - `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
+- The brushing screen's view model: `ProfileDetailViewModel.startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile, with the parent's `BrushingActivityServices`, `DeviceMuteMonitor`, `notificationScheduler`, and photo service. The navigation destination only shows it, and `brushingActivityDisappeared(_:)` releases it
 
 The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler`, `deviceMuteMonitor`, and the other injected services through explicitly.
 
