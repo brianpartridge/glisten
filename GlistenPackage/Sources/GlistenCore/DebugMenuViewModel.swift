@@ -42,6 +42,36 @@ public struct BrushingDurationOverride: Sendable {
     }
 }
 
+// MARK: - Brush control style override
+
+/// The brushing control style that the debug menu sets. It is kept across launches in `keyValueStore`.
+///
+/// Read and write it only in DEBUG_MENU builds. Other builds use `.legacy`.
+public struct BrushingControlStyleOverride: Sendable {
+    static let key = "debug.brushingControlStyle"
+    /// The stored integer for `.floating`. `.legacy` is the default, so it removes the key.
+    static let floatingValue = 1
+
+    @Dependency(\.keyValueStore) private var keyValueStore
+
+    public init() {}
+
+    /// The stored style, or `.legacy` when the debug menu set none.
+    public var value: BrushingControlStyle {
+        keyValueStore.integer(forKey: Self.key) == Self.floatingValue ? .floating : .legacy
+    }
+
+    /// Stores the style. `.legacy` removes the stored value.
+    public func setValue(_ style: BrushingControlStyle) {
+        switch style {
+        case .legacy:
+            keyValueStore.removeValue(forKey: Self.key)
+        case .floating:
+            keyValueStore.set(Self.floatingValue, forKey: Self.key)
+        }
+    }
+}
+
 // MARK: - Calculations
 
 public enum DebugMenuCalculations {
@@ -92,6 +122,8 @@ public final class DebugMenuViewModel {
         public var brushingDuration: TimeInterval?
         public var brushingDurationOptions: [TimeInterval?] = BrushingDurationOverride.options
         public var defaultBrushingDuration: TimeInterval = 0
+        public var brushingControlStyle: BrushingControlStyle = .legacy
+        public var brushingControlStyleOptions: [BrushingControlStyle] = BrushingControlStyle.allCases
         public var profiles: [ProfileRow] = []
         public var statusMessage: String?
         public var activeSheet: ActiveSheet?
@@ -107,6 +139,7 @@ public final class DebugMenuViewModel {
     private let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
+    @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
 
     public init(
         profileManager: ProfileManager,
@@ -123,6 +156,7 @@ public final class DebugMenuViewModel {
         state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
         state.brushingDuration = brushingDurationOverride.value
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
+        state.brushingControlStyle = brushingControlStyleOverride.value
         refreshProfiles()
     }
 
@@ -131,6 +165,11 @@ public final class DebugMenuViewModel {
     public func brushingDurationSelected(_ duration: TimeInterval?) {
         brushingDurationOverride.setValue(duration)
         state.brushingDuration = duration
+    }
+
+    public func brushingControlStyleSelected(_ style: BrushingControlStyle) {
+        brushingControlStyleOverride.setValue(style)
+        state.brushingControlStyle = style
     }
 
     public func exportImportButtonTapped() {

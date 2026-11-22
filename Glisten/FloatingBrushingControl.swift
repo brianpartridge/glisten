@@ -1,0 +1,215 @@
+//
+//  FloatingBrushingControl.swift
+//  Glisten
+//
+//  The floating brushing control (issue #72). The debug menu selects it.
+//
+
+import SwiftUI
+import GlistenCore
+
+/// A round glass pause button with a progress ring.
+///
+/// - During the countdown it is large in the center and shows the countdown number.
+/// - During the brush it rests in a corner. Drag it to move it to another corner.
+/// - On completion it emits the confetti, then fades out.
+///
+/// Put it in a container that fills `bounds`. `screenOrigin` is the origin of that container
+/// in the coordinate space of the confetti overlay.
+struct FloatingBrushingControl: View {
+    let viewModel: BrushingActivityViewModel
+    let tintColor: Color
+    let bounds: CGRect
+    let screenOrigin: CGPoint
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dragOffset: CGSize = .zero
+    @State private var snapCount = 0
+
+    private static let ringLineWidth: CGFloat = 6
+    private static let ringGap: CGFloat = 3
+
+    private var state: BrushingActivityViewModel.ViewState { viewModel.state }
+
+    private var isCountdown: Bool {
+        if case .countdown = state.brushingState { return true }
+        return false
+    }
+
+    private var isBrushing: Bool {
+        if case .brushing = state.brushingState { return true }
+        return false
+    }
+
+    private var isCompleted: Bool { state.brushingState == .completed }
+
+    private var isVisible: Bool {
+        switch state.brushingState {
+        case .none:
+            return false
+        case .countdown, .brushing:
+            return true
+        case .completed:
+            return state.isFloatingControlVisible && state.imagePresentation != .zoomedFullImage
+        }
+    }
+
+    private var diameter: CGFloat {
+        isCountdown
+            ? FloatingControlCalculations.countdownDiameter(in: bounds)
+            : FloatingControlCalculations.restingDiameter
+    }
+
+    private var restingCenter: CGPoint {
+        FloatingControlCalculations.center(of: state.floatingControlCorner, in: bounds)
+    }
+
+    private var center: CGPoint {
+        if isCountdown {
+            return CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        return CGPoint(x: restingCenter.x + dragOffset.width, y: restingCenter.y + dragOffset.height)
+    }
+
+    /// With Reduce Motion, a new identity for each layout makes SwiftUI cross-fade from the old
+    /// layout to the new one, in place of a move.
+    private var layoutIdentity: String {
+        reduceMotion ? "\(isCountdown)-\(state.floatingControlCorner)-\(snapCount)" : "control"
+    }
+
+    private var layoutAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.3) : .spring(duration: 0.5, bounce: 0.25)
+    }
+
+    var body: some View {
+        control
+            .id(layoutIdentity)
+            .transition(.opacity)
+            .position(center)
+            .animation(layoutAnimation, value: isCountdown)
+            .opacity(isVisible ? 1 : 0)
+            .animation(.easeOut(duration: 0.4), value: isVisible)
+            .allowsHitTesting(isBrushing)
+            .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
+            .onChange(of: isCompleted) { _, completed in
+                guard completed else { return }
+                dragOffset = .zero
+                viewModel.confettiOriginChanged(to: CGPoint(
+                    x: screenOrigin.x + restingCenter.x,
+                    y: screenOrigin.y + restingCenter.y
+                ))
+            }
+    }
+
+    private var control: some View {
+        ZStack {
+            ProgressRing(
+                timeline: state.timeline,
+                isRunning: isBrushing && !state.isPaused,
+                fixedProgress: isCountdown ? 0 : (isCompleted ? 1 : nil),
+                tintColor: tintColor,
+                lineWidth: Self.ringLineWidth
+            )
+
+            Button {
+                viewModel.pauseButtonTapped()
+            } label: {
+                buttonContent
+                    .frame(width: buttonDiameter, height: buttonDiameter)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(accessibilityValue)
+        }
+        .frame(width: diameter, height: diameter)
+        .gesture(dragGesture, isEnabled: isBrushing)
+    }
+
+    private var buttonDiameter: CGFloat {
+        diameter - 2 * (Self.ringLineWidth + Self.ringGap)
+    }
+
+    @ViewBuilder
+    private var buttonContent: some View {
+        switch state.brushingState {
+        case .countdown(let remaining):
+            Text("\(remaining)")
+                .font(.system(size: buttonDiameter * 0.5, weight: .bold))
+                .foregroundStyle(tintColor)
+                .contentTransition(.numericText(countsDown: true))
+        case .completed:
+            Image(systemName: "party.popper.fill")
+                .font(.system(size: buttonDiameter * 0.45))
+                .foregroundStyle(tintColor)
+        case .brushing, .none:
+            Image(systemName: state.isPaused ? "play.fill" : "pause.fill")
+                .font(.system(size: buttonDiameter * 0.4, weight: .semibold))
+                .foregroundStyle(tintColor)
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+
+    private var accessibilityLabel: String {
+        switch state.brushingState {
+        case .countdown(let remaining): return "Get ready, \(remaining)"
+        case .completed: return "Brushing complete"
+        case .brushing, .none: return state.isPaused ? "Resume" : "Pause"
+        }
+    }
+
+    private var accessibilityValue: String {
+        guard isBrushing else { return "" }
+        return "\(FloatingControlCalculations.progressPercent(viewModel.brushingProgress)) percent"
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                dragOffset = value.translation
+            }
+            .onEnded { value in
+                let predictedEnd = CGPoint(
+                    x: restingCenter.x + value.predictedEndTranslation.width,
+                    y: restingCenter.y + value.predictedEndTranslation.height
+                )
+                let corner = FloatingControlCalculations.nearestCorner(to: predictedEnd, in: bounds)
+                withAnimation(layoutAnimation) {
+                    dragOffset = .zero
+                    viewModel.floatingControlSnapped(to: corner)
+                    snapCount += 1
+                }
+            }
+    }
+}
+
+/// The clock-style progress ring in the profile tint color. It starts at 12 o'clock.
+///
+/// Only this view updates on each frame while the brush runs.
+private struct ProgressRing: View {
+    let timeline: BrushingTimeline
+    let isRunning: Bool
+    /// A progress to show in place of the timeline value, for the countdown and completion.
+    let fixedProgress: Double?
+    let tintColor: Color
+    let lineWidth: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(paused: !isRunning)) { context in
+            ring(progress: fixedProgress ?? timeline.progress(at: context.date))
+        }
+    }
+
+    private func ring(progress: Double) -> some View {
+        ZStack {
+            Circle()
+                .stroke(Color.gray.opacity(0.2), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(tintColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .padding(lineWidth / 2)
+    }
+}

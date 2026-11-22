@@ -45,6 +45,24 @@ struct DebugMenuView: View {
                         + DebugMenuCalculations.durationText(viewModel.state.defaultBrushingDuration) + ".")
                 }
 
+                Section {
+                    Picker("Brush Controls", selection: Binding(
+                        get: { viewModel.state.brushingControlStyle },
+                        set: { viewModel.brushingControlStyleSelected($0) }
+                    )) {
+                        ForEach(viewModel.state.brushingControlStyleOptions, id: \.self) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Brush Controls")
+                } footer: {
+                    Text("The next brush uses these controls. "
+                        + "Floating is a round button that you can drag to a corner.")
+                }
+
                 Section("Data") {
                     Button("Export and Import") {
                         viewModel.exportImportButtonTapped()

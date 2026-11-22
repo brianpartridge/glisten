@@ -207,7 +207,8 @@ public final class ProfileDetailViewModel {
             onRemoveBackgroundObserver: services.onRemoveBackgroundObserver,
             notificationScheduler: notificationScheduler,
             deviceMuteMonitor: deviceMuteMonitor,
-            brushingDuration: services.brushingDuration()
+            brushingDuration: services.brushingDuration(),
+            controlStyle: services.brushingControlStyle()
         )
         state.navigateToBrushingActivity = true
     }

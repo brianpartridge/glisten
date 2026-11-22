@@ -115,6 +115,34 @@ struct DebugMenuViewModelTests {
         #expect(makeViewModel(manager: ProfileManager()).state.brushingDuration == 30)
     }
 
+    @Test func legacyControlsAreSelectedWhenNoStyleIsStored() {
+        let viewModel = makeViewModel(manager: ProfileManager())
+
+        #expect(viewModel.state.brushingControlStyle == .legacy)
+        #expect(viewModel.state.brushingControlStyleOptions == [.legacy, .floating])
+        #expect(BrushingControlStyleOverride().value == .legacy)
+    }
+
+    @Test(.dependencies { $0.keyValueStore = FakeKeyValueStore() })
+    func brushingControlStyleSelectedStoresTheValue() throws {
+        @Dependency(\.keyValueStore) var keyValueStore
+        let store = try #require(keyValueStore as? FakeKeyValueStore)
+        let viewModel = makeViewModel(manager: ProfileManager())
+
+        viewModel.brushingControlStyleSelected(.floating)
+
+        #expect(viewModel.state.brushingControlStyle == .floating)
+        #expect(BrushingControlStyleOverride().value == .floating)
+        // A new view model reads the stored value.
+        #expect(makeViewModel(manager: ProfileManager()).state.brushingControlStyle == .floating)
+
+        viewModel.brushingControlStyleSelected(.legacy)
+
+        #expect(viewModel.state.brushingControlStyle == .legacy)
+        #expect(BrushingControlStyleOverride().value == .legacy)
+        #expect(store.keys.isEmpty)
+    }
+
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() throws {
         let (manager, profile) = makeManagerWithProfile()
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo"))

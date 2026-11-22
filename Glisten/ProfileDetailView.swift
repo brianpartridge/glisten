@@ -724,7 +724,8 @@ extension BrushingActivityServices {
             onRemoveBackgroundObserver: { observer in
                 NotificationCenter.default.removeObserver(observer)
             },
-            brushingDuration: { Self.debugBrushingDuration }
+            brushingDuration: { Self.debugBrushingDuration },
+            brushingControlStyle: { Self.debugBrushingControlStyle }
         )
     }
 
@@ -734,6 +735,15 @@ extension BrushingActivityServices {
         BrushingDurationOverride().value
         #else
         nil
+        #endif
+    }
+
+    /// The control style from the debug menu. Builds without DEBUG_MENU use the legacy controls.
+    private static var debugBrushingControlStyle: BrushingControlStyle {
+        #if DEBUG_MENU
+        BrushingControlStyleOverride().value
+        #else
+        .legacy
         #endif
     }
 }
