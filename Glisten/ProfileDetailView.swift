@@ -726,7 +726,8 @@ extension BrushingActivityServices {
             },
             brushingDuration: { Self.debugBrushingDuration },
             brushingControlStyle: { Self.debugBrushingControlStyle },
-            makeImageGenerator: { Self.imageGenerator }
+            makeImageGenerator: { Self.imageGenerator },
+            preparesImagesDuringBrush: { Self.preparesImagesDuringBrush }
         )
     }
 
@@ -743,6 +744,17 @@ extension BrushingActivityServices {
         #else
         return real
         #endif
+    }
+
+    /// False on iOS 27 and later, where `ImageCreator` throws `notSupported`. There a parent
+    /// makes pictures in the Image Playground sheet. A fake generator from the debug menu
+    /// still runs during brushes.
+    private static var preparesImagesDuringBrush: Bool {
+        #if DEBUG_MENU
+        if ImageGeneratorOverride().value != .real { return true }
+        #endif
+        if #available(iOS 27.0, *) { return false }
+        return true
     }
 
     /// The portrait size of the screen in pixels, for generated images. Nil with no window scene.

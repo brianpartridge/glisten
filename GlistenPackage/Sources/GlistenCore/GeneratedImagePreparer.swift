@@ -99,6 +99,35 @@ public final class GeneratedImagePreparer {
         await Task.detached { store.remove(imageID, profileID) }.value
     }
 
+    /// A random seed photo for the profile and its data, by the usual seed rules. Returns nil
+    /// when the profile has no album, or the album has no photo that can be a seed.
+    public func seedPhoto(
+        for profile: Profile,
+        events: [BrushingEvent],
+        photoService: any PhotoService
+    ) async -> (identifier: String, data: Data)? {
+        guard let albumIdentifier = profile.selectedAlbumIdentifier else { return nil }
+        return await loadSeed(from: albumIdentifier, events: events, photoService: photoService, profileID: profile.id)
+    }
+
+    /// Adds an image that a person made in Image Playground to the cache of the profile.
+    /// Returns false, and adds nothing, when the cache is full.
+    @discardableResult
+    public func addImage(_ data: Data, seedPhotoIdentifier: String, for profile: Profile) async -> Bool {
+        let count = await removeOldStyles(for: profile)
+        guard count < Self.maximumCachedImages else {
+            addLog(.skipped, profile.id, "The cache is full (\(count) images).")
+            return false
+        }
+        let image = PreparedImage(
+            imageData: data, seedPhotoIdentifier: seedPhotoIdentifier, style: profile.generatedImageStyle
+        )
+        let store = store
+        await Task.detached { store.save(image, profile.id) }.value
+        addLog(.generated, profile.id, "Made in Image Playground, \(data.count / 1_024) KB.")
+        return true
+    }
+
     /// Removes all cached images of the profile, also an image in use.
     public func removeAllImages(for profileID: UUID) async {
         let store = store

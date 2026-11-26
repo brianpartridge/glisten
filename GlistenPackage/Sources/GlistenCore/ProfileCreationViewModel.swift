@@ -43,6 +43,8 @@ public final class ProfileCreationViewModel: Identifiable {
     /// The generated images part of the Debug section. Only DEBUG_MENU builds have one, and
     /// only on the edit screen.
     public let generatedImageDebugViewModel: GeneratedImageDebugViewModel?
+    /// Makes pictures in Image Playground for the cache. Only the edit screen has one.
+    public let pictureMakerViewModel: PictureMakerViewModel?
 
     private let profileManager: ProfileManager
     private let existingProfile: Profile?
@@ -68,7 +70,8 @@ public final class ProfileCreationViewModel: Identifiable {
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
-        generatedImageDebugViewModel: GeneratedImageDebugViewModel? = nil
+        generatedImageDebugViewModel: GeneratedImageDebugViewModel? = nil,
+        pictureMakerViewModel: PictureMakerViewModel? = nil
     ) {
         self.profileManager = profileManager
         self.existingProfile = existingProfile
@@ -78,6 +81,7 @@ public final class ProfileCreationViewModel: Identifiable {
         self.albumTitleProvider = albumTitleProvider
         self.notificationScheduler = notificationScheduler
         self.generatedImageDebugViewModel = generatedImageDebugViewModel
+        self.pictureMakerViewModel = pictureMakerViewModel
 
         if let profile = existingProfile {
             state.name = profile.name

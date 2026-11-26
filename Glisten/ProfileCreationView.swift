@@ -180,6 +180,11 @@ struct ProfileCreationView: View {
                         }
                         .pickerStyle(.menu)
                     }
+
+                    if viewModel.state.usesGeneratedImages, systemSupportsImagePlayground,
+                       let pictureMaker = viewModel.pictureMakerViewModel {
+                        PictureMakerRow(viewModel: pictureMaker, style: viewModel.state.generatedImageStyle)
+                    }
                 }
 
                 Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {

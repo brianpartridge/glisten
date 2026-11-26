@@ -21,6 +21,7 @@ final class GeneratedImageFixture {
     let preparer: GeneratedImagePreparer
     let store: PreparedImageStore
     let clock: TestClock<Duration>
+    let preparesImagesDuringBrush: Bool
     /// The brushing screen.
     private(set) lazy var model = makeModel()
 
@@ -31,7 +32,8 @@ final class GeneratedImageFixture {
         photoIdentifier: String? = "photo",
         savedPhotoIdentifier: String? = "saved-photo",
         generator: FakeImageGenerator = FakeImageGenerator(result: .success(Data("generated".utf8))),
-        storedImages: [PreparedImage] = []
+        storedImages: [PreparedImage] = [],
+        preparesImagesDuringBrush: Bool = true
     ) {
         let manager = ProfileManager()
         let profile = Profile(
@@ -65,6 +67,7 @@ final class GeneratedImageFixture {
         self.preparer = preparer
         self.store = store
         self.clock = clock
+        self.preparesImagesDuringBrush = preparesImagesDuringBrush
     }
 
     /// A cached image of the animation style, as a preparation makes it.
@@ -85,7 +88,8 @@ final class GeneratedImageFixture {
                 dismiss: {},
                 brushingDuration: 5,
                 imageGenerator: generator,
-                imagePreparer: preparer
+                imagePreparer: preparer,
+                preparesImagesDuringBrush: preparesImagesDuringBrush
             )
         }
     }

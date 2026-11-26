@@ -188,7 +188,13 @@ public final class ProfileDetailViewModel {
             },
             albumTitleProvider: albumTitleProvider,
             notificationScheduler: notificationScheduler,
-            generatedImageDebugViewModel: makeGeneratedImageDebugViewModel()
+            generatedImageDebugViewModel: makeGeneratedImageDebugViewModel(),
+            pictureMakerViewModel: PictureMakerViewModel(
+                profileID: profileId,
+                profileManager: profileManager,
+                preparer: brushingActivityServices.imagePreparer,
+                photoService: photoService
+            )
         )
     }
 
@@ -226,7 +232,8 @@ public final class ProfileDetailViewModel {
             brushingDuration: services.brushingDuration(),
             controlStyle: services.brushingControlStyle(),
             imageGenerator: services.makeImageGenerator(),
-            imagePreparer: services.imagePreparer
+            imagePreparer: services.imagePreparer,
+            preparesImagesDuringBrush: services.preparesImagesDuringBrush()
         )
         state.navigateToBrushingActivity = true
     }
