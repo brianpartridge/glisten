@@ -85,37 +85,4 @@ struct GeneratedImageCacheTests {
         #expect(store.load(extra.id).isEmpty)
     }
 
-    #if DEBUG_MENU
-    @Test func debugButtonClearsTheProfileCache() async {
-        let manager = ProfileManager()
-        let emma = Profile(name: "Emma", birthday: testBirthday)
-        let noah = Profile(name: "Noah", birthday: testBirthday)
-        manager.addProfile(emma)
-        manager.addProfile(noah)
-        cache(3, for: emma.id)
-        cache(1, for: noah.id)
-        let viewModel = ProfileCreationViewModel(profileManager: manager, existingProfile: emma, dismiss: {})
-
-        await viewModel.clearGeneratedImagesButtonTapped()
-
-        #expect(store.load(emma.id).isEmpty)
-        #expect(store.load(noah.id).count == 1)
-        #expect(viewModel.state.generatedImageCacheMessage == "Removed 3 generated images.")
-
-        await viewModel.clearGeneratedImagesButtonTapped()
-        #expect(viewModel.state.generatedImageCacheMessage == "Removed 0 generated images.")
-    }
-
-    @Test func debugButtonSaysOneImage() async {
-        let manager = ProfileManager()
-        let emma = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(emma)
-        cache(1, for: emma.id)
-        let viewModel = ProfileCreationViewModel(profileManager: manager, existingProfile: emma, dismiss: {})
-
-        await viewModel.clearGeneratedImagesButtonTapped()
-
-        #expect(viewModel.state.generatedImageCacheMessage == "Removed 1 generated image.")
-    }
-    #endif
 }

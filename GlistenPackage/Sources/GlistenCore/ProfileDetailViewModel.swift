@@ -187,8 +187,24 @@ public final class ProfileDetailViewModel {
                 }
             },
             albumTitleProvider: albumTitleProvider,
-            notificationScheduler: notificationScheduler
+            notificationScheduler: notificationScheduler,
+            generatedImageDebugViewModel: makeGeneratedImageDebugViewModel()
         )
+    }
+
+    /// The generated images debug tools for the edit screen. Nil in builds without DEBUG_MENU.
+    private func makeGeneratedImageDebugViewModel() -> GeneratedImageDebugViewModel? {
+        #if DEBUG_MENU
+        GeneratedImageDebugViewModel(
+            profileID: profileId,
+            profileManager: profileManager,
+            preparer: brushingActivityServices.imagePreparer,
+            photoService: photoService,
+            makeImageGenerator: brushingActivityServices.makeImageGenerator
+        )
+        #else
+        nil
+        #endif
     }
 
     /// Creates the brushing screen's view model from the current profile, then pushes the screen.

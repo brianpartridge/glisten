@@ -205,17 +205,8 @@ struct ProfileCreationView: View {
                 }
 
                 #if DEBUG_MENU
-                if viewModel.state.isEditMode {
-                    Section {
-                        Button("Clear Generated Images") {
-                            Task { await viewModel.clearGeneratedImagesButtonTapped() }
-                        }
-                    } header: {
-                        Text("Debug")
-                    } footer: {
-                        Text(viewModel.state.generatedImageCacheMessage
-                            ?? "Removes the cached generated images of this profile. Saved pictures stay in Photos.")
-                    }
+                if let debugViewModel = viewModel.generatedImageDebugViewModel {
+                    GeneratedImageDebugSection(viewModel: debugViewModel)
                 }
                 #endif
 

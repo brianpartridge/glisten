@@ -31,12 +31,13 @@ final class RealImageGenerator: ImageGenerator {
         do {
             creator = try await ImageCreator()
         } catch {
-            throw ImageGenerationError.unavailable
+            throw ImageGenerationError.failed("ImageCreator did not start: \(error) (\(error.localizedDescription))")
         }
         let requested = Self.playgroundStyle(for: style)
         let candidates = [requested] + Self.fallbackStyles
         guard let playgroundStyle = candidates.first(where: creator.availableStyles.contains) else {
-            throw ImageGenerationError.unavailable
+            let available = creator.availableStyles.map(\.id).joined(separator: ", ")
+            throw ImageGenerationError.failed("No supported style. The device offers: \(available).")
         }
         let concepts: [ImagePlaygroundConcept] = [.image(seed)]
         let image: CGImage?

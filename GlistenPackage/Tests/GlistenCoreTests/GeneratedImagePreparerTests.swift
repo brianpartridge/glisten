@@ -29,6 +29,7 @@ struct GeneratedImagePreparerTests {
         withDependencies {
             $0.preparedImageStore = store
             $0.continuousClock = clock
+            $0.date.now = testNow
         } operation: {
             GeneratedImagePreparer()
         }

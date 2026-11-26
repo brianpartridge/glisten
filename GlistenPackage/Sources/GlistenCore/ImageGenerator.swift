@@ -15,13 +15,24 @@ public protocol ImageGenerator: Sendable {
     func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data
 }
 
-public enum ImageGenerationError: Error, Equatable, Sendable {
+public enum ImageGenerationError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The device or the settings do not allow image generation.
     case unavailable
     /// The seed image cannot be read.
     case invalidSeedImage
     /// The generator returned no image.
     case noImage
+    /// The generator failed for the reason in the text.
+    case failed(String)
+
+    public var description: String {
+        switch self {
+        case .unavailable: "Image generation is not available on this device."
+        case .invalidSeedImage: "The seed photo cannot be read."
+        case .noImage: "The generator returned no image."
+        case .failed(let reason): reason
+        }
+    }
 }
 
 /// An `ImageGenerator` for tests and previews. It records each seed image in `seedImages` and

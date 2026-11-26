@@ -32,10 +32,6 @@ public final class ProfileCreationViewModel: Identifiable {
         public var brushingReminder: BrushingReminder = .default
         /// Experimental: reveal a generated image in place of the album photo.
         public var usesGeneratedImages: Bool = false
-        #if DEBUG_MENU
-        /// The result of the debug button that clears the cached generated images.
-        public var generatedImageCacheMessage: String?
-        #endif
         public var generatedImageStyle: GeneratedImageStyle = .animation
 
         public init() {}
@@ -44,6 +40,9 @@ public final class ProfileCreationViewModel: Identifiable {
     public let id = UUID()
     public var state = ViewState()
     public var avatarImageData: Data?
+    /// The generated images part of the Debug section. Only DEBUG_MENU builds have one, and
+    /// only on the edit screen.
+    public let generatedImageDebugViewModel: GeneratedImageDebugViewModel?
 
     private let profileManager: ProfileManager
     private let existingProfile: Profile?
@@ -68,7 +67,8 @@ public final class ProfileCreationViewModel: Identifiable {
         onProfileCreated: ((Profile) -> Void)? = nil,
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
-        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
+        notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        generatedImageDebugViewModel: GeneratedImageDebugViewModel? = nil
     ) {
         self.profileManager = profileManager
         self.existingProfile = existingProfile
@@ -77,6 +77,7 @@ public final class ProfileCreationViewModel: Identifiable {
         self.onProfileDeleted = onProfileDeleted
         self.albumTitleProvider = albumTitleProvider
         self.notificationScheduler = notificationScheduler
+        self.generatedImageDebugViewModel = generatedImageDebugViewModel
 
         if let profile = existingProfile {
             state.name = profile.name
@@ -161,22 +162,6 @@ public final class ProfileCreationViewModel: Identifiable {
         dismiss()
         onProfileDeleted?()
     }
-
-    #if DEBUG_MENU
-    /// Debug menu builds only. Removes all cached generated images of the profile.
-    public func clearGeneratedImagesButtonTapped() async {
-        guard let profile = existingProfile else { return }
-        let store = preparedImageStore
-        let count = await Task.detached {
-            let count = store.load(profile.id).count
-            store.removeAll(profile.id)
-            return count
-        }.value
-        state.generatedImageCacheMessage = count == 1
-            ? "Removed 1 generated image."
-            : "Removed \(count) generated images."
-    }
-    #endif
 
     public func imageSelected(_ imageData: Data?) {
         avatarImageData = imageData

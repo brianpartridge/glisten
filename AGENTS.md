@@ -134,7 +134,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
   FloatingBrushingControl.swift ← Floating brushing control: glass pause button, progress ring, drag to a corner
-  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView, DebugMenuPresenter (window gesture), FakeFilterImageGenerator
+  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView, DebugMenuPresenter (window gesture), FakeFilterImageGenerator, GeneratedImageDebugSection
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -199,7 +199,11 @@ Service boundaries:
 
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`. `FakePhotoService.savedImages` records each `saveImageToLibrary` call, and `savedPhotoIdentifier` sets its result
 - `GeneratedImageStyle.swift` — `GeneratedImageStyle` (Animation, Illustration, Sketch, Mix; raw values are stored)
-- `GeneratedImagePreparer.swift` — `GeneratedImagePreparer`, `PreparedImage`, `PreparedImageStore` (`@Dependency(\.preparedImageStore)`), `SeedPhotoSelection`, and `ImageGeneration` (generation and waits with a timeout)
+- `GeneratedImagePreparer.swift` — `GeneratedImagePreparer` (`@Observable`: `log` and `progress`) and `PreparationProgress`
+- `PreparedImageStore.swift` — `PreparedImage` and `PreparedImageStore` (`@Dependency(\.preparedImageStore)`)
+- `ImageGeneration.swift` — `SeedPhotoSelection`, and `ImageGeneration` (generation with a timeout, and the error text)
+- `GenerationLog.swift` — `GenerationLogEntry` and the log store in `keyValueStore` (`generatedImages.log`, the newest 50 entries)
+- `GeneratedImageDebugViewModel.swift` — the generated images tools of the edit screen's Debug section
 - `ImageGenerator.swift` — `ImageGenerator` protocol + `FakeImageGenerator` + `ImageGenerationError`. `RealImageGenerator` is in the app target
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
 - `KeyValueStore.swift` — `KeyValueStore` protocol + `RealKeyValueStore` (over `UserDefaults`) + `FakeKeyValueStore` (in memory), registered as `@Dependency(\.keyValueStore)`
@@ -289,7 +293,8 @@ Generated images (experimental): when `Profile.usesGeneratedImages` is true and 
 - Completion: the event stores the seed in `photoLocalIdentifier`, so the photo choice rules still apply. The view model saves the generated image to the photo library with `PhotoService.saveImageToLibrary`, writes the new identifier to `generatedPhotoLocalIdentifier`, then calls `finishImage`, which deletes the cache file (`generatedImageSaveTask`). A failed save deletes the file too, so the next brush does not show it again. After a save, `state.isGeneratedImageSaved` is true. Views that show the photo of a brush use `BrushingEvent.displayPhotoLocalIdentifier`, the saved image or else the seed. There is no Save or Share button: the save is automatic, and a parent can share the image from the Photos app.
 - The completion card shows `MadeFromPhotoView`: a thumbnail of the seed (`seedImageData`) and "Saved to Photos" after the save.
 - `RealImageGenerator` uses `ImageCreator` with the requested style. When the device does not offer it, the generator uses the first available style of `.animation`, `.illustration`, and `.sketch`. On iOS 27 and later it asks for the supported size nearest to the screen in pixels (`ImagePlaygroundOptions.sizeSpecification`). iOS 26 has no size option, so the reveal fills the screen as for a photo. It needs a device with Apple Intelligence turned on. Apple deprecates `ImageCreator` in iOS 27.
-- Form: the Image Style picker shows only when the toggle is on. The toggle is disabled when the device cannot generate images, unless the setting is already on or the debug menu selects a fake generator. The footer says that the pictures are made on the device, that Glisten sends no photos anywhere, and that each picture goes to the photo library. Turning the setting off and a style change remove all cached images of the profile. In DEBUG_MENU builds, the edit screen has a Debug section with Clear Generated Images (`clearGeneratedImagesButtonTapped()`), which removes the cached images of that profile.
+- Form: the Image Style picker shows only when the toggle is on. The toggle is disabled when the device cannot generate images, unless the setting is already on or the debug menu selects a fake generator. The footer says that the pictures are made on the device, that Glisten sends no photos anywhere, and that each picture goes to the photo library. Turning the setting off and a style change remove all cached images of the profile. In DEBUG_MENU builds, the edit screen has a Generated Images section (`GeneratedImageDebugSection`, `GeneratedImageDebugViewModel`, made by `ProfileDetailViewModel`). It shows the cache count, the step and elapsed time of a running preparation, and the newest log entries of the profile. Generate Now starts a preparation with the saved profile. Clear Cached Images and Clear Log remove that profile's images and entries.
+- Log: the preparer adds a `GenerationLogEntry` for each generation (with its duration), each failure (with the generator's error text, or a timeout), each skip (full cache, no seed photo, seed load failure), and each `takeImage` (`used`, or `missed` with the counts of cached images, images of another style, and images in use). `RealImageGenerator` puts the `ImageCreator` error in `ImageGenerationError.failed`, so the log shows the real reason.
 - Delete: `ProfileManager.deleteProfile` removes the cache folder of the profile, so each delete path clears it. A generation that ends after a delete can still write a file, so `ProfileManager.removeOrphanedImageCaches()` removes each cache folder that has no profile. `GlistenApp` calls it at launch, and `importProfiles` calls it after an import. It does nothing when the database read fails, so a read error never deletes a cache.
 
 ### Tokens and rewards
