@@ -5,12 +5,35 @@
 //  Created by Brian Partridge on 11/5/25.
 //
 
+import ImagePlayground
 import SwiftUI
 import UIKit
 import GlistenCore
 
 struct ProfileCreationView: View {
     @State var viewModel: ProfileCreationViewModel
+    @Environment(\.supportsImagePlayground) private var systemSupportsImagePlayground
+
+    /// True when the device can generate images. In DEBUG_MENU builds, a fake generator from
+    /// the debug menu counts too.
+    private var supportsImagePlayground: Bool {
+        #if DEBUG_MENU
+        if ImageGeneratorOverride().value != .real { return true }
+        #endif
+        return systemSupportsImagePlayground
+    }
+
+    private var imageGenerationFooter: String {
+        if !supportsImagePlayground {
+            return "Generated images need a device with Apple Intelligence turned on. Brushes reveal the album photo."
+        }
+        var text = "Each brush reveals a new picture that Apple Intelligence makes from a random photo in the album."
+        if viewModel.state.usesGeneratedImages {
+            text += " \(viewModel.state.generatedImageStyle.description)."
+        }
+        return text + " The pictures are made on this iPhone, and Glisten does not send your photos anywhere."
+            + " Each new picture is saved to your photo library."
+    }
 
     var body: some View {
         NavigationStack {
@@ -145,6 +168,20 @@ struct ProfileCreationView: View {
                     .pickerStyle(.menu)
                 }
 
+                Section(header: Text("Experimental"), footer: Text(imageGenerationFooter)) {
+                    Toggle("Generated Images", isOn: $viewModel.state.usesGeneratedImages)
+                        .disabled(!supportsImagePlayground && !viewModel.state.usesGeneratedImages)
+
+                    if viewModel.state.usesGeneratedImages {
+                        Picker("Image Style", selection: $viewModel.state.generatedImageStyle) {
+                            ForEach(GeneratedImageStyle.allCases, id: \.self) { style in
+                                Text(style.rawValue).tag(style)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+
                 Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {
                     Toggle("Morning Reminder", isOn: $viewModel.state.brushingReminder.morningEnabled)
 
@@ -166,6 +203,21 @@ struct ProfileCreationView: View {
                         )
                     }
                 }
+
+                #if DEBUG_MENU
+                if viewModel.state.isEditMode {
+                    Section {
+                        Button("Clear Generated Images") {
+                            Task { await viewModel.clearGeneratedImagesButtonTapped() }
+                        }
+                    } header: {
+                        Text("Debug")
+                    } footer: {
+                        Text(viewModel.state.generatedImageCacheMessage
+                            ?? "Removes the cached generated images of this profile. Saved pictures stay in Photos.")
+                    }
+                }
+                #endif
 
                 if viewModel.state.isEditMode {
                     Section {

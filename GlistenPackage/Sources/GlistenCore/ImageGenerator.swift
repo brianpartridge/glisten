@@ -1,0 +1,57 @@
+//
+//  ImageGenerator.swift
+//  Glisten
+//
+
+import Foundation
+
+/// Makes a new image from a seed image. The app target supplies `RealImageGenerator`, which
+/// uses Apple's on-device image generation. Package code and tests use `FakeImageGenerator`.
+@MainActor
+public protocol ImageGenerator: Sendable {
+    /// Returns the bytes of a new image that looks like the seed image, in `style`.
+    /// `style` is never `.mix`. When the device does not offer `style`, the generator uses
+    /// another style. Throws when the device cannot generate images or the generation fails.
+    func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data
+}
+
+public enum ImageGenerationError: Error, Equatable, Sendable {
+    /// The device or the settings do not allow image generation.
+    case unavailable
+    /// The seed image cannot be read.
+    case invalidSeedImage
+    /// The generator returned no image.
+    case noImage
+}
+
+/// An `ImageGenerator` for tests and previews. It records each seed image in `seedImages` and
+/// each style in `styles`, and returns `result`. When `waitsForCancellation` is true, it
+/// returns only when its task is cancelled.
+@MainActor
+public final class FakeImageGenerator: ImageGenerator {
+    public var result: Result<Data, ImageGenerationError>
+    public var waitsForCancellation: Bool
+    public private(set) var seedImages: [Data] = []
+    public private(set) var styles: [GeneratedImageStyle] = []
+
+    public init(
+        result: Result<Data, ImageGenerationError> = .failure(.unavailable),
+        waitsForCancellation: Bool = false
+    ) {
+        self.result = result
+        self.waitsForCancellation = waitsForCancellation
+    }
+
+    public func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data {
+        seedImages.append(seedImageData)
+        styles.append(style)
+        if waitsForCancellation {
+            // The stream never yields. Its loop ends only when the task is cancelled.
+            let (stream, continuation) = AsyncStream<Void>.makeStream()
+            for await _ in stream {}
+            withExtendedLifetime(continuation) {}
+            throw CancellationError()
+        }
+        return try result.get()
+    }
+}

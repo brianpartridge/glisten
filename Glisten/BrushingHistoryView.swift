@@ -84,7 +84,7 @@ struct BrushingHistoryView: View {
                             .onTapGesture {
                                 if viewModel.state.isEditing {
                                     viewModel.eventTapped(event)
-                                } else if let identifier = event.photoLocalIdentifier {
+                                } else if let identifier = event.displayPhotoLocalIdentifier {
                                     viewModel.photoTapped(identifier: identifier)
                                 }
                             }

@@ -12,9 +12,11 @@ import SQLiteData
 ///
 /// - Version 1 (legacy): a bare JSON array of `LegacyProfile`. It has profiles and events only.
 /// - Version 2: a JSON object with `formatVersion: 2`. See `ExportV2`.
+/// - Version 3: a JSON object with `formatVersion: 3`. See `ExportV3`. The export writes it.
 enum ExportFile {
     case legacy([LegacyProfile])
     case v2(ExportV2.File)
+    case v3(ExportV3.File)
 
     enum FormatError: Error, LocalizedError, Equatable {
         case notAnExportFile
@@ -39,10 +41,14 @@ enum ExportFile {
             return .legacy(try JSONDecoder().decode([LegacyProfile].self, from: data))
         case UInt8(ascii: "{"):
             let header = try JSONDecoder().decode(VersionHeader.self, from: data)
-            guard header.formatVersion == ExportV2.formatVersion else {
+            switch header.formatVersion {
+            case ExportV2.formatVersion:
+                return .v2(try ExportV2.decoder().decode(ExportV2.File.self, from: data))
+            case ExportV3.formatVersion:
+                return .v3(try ExportV2.decoder().decode(ExportV3.File.self, from: data))
+            default:
                 throw FormatError.unsupportedVersion(header.formatVersion)
             }
-            return .v2(try ExportV2.decoder().decode(ExportV2.File.self, from: data))
         default:
             throw FormatError.notAnExportFile
         }
@@ -53,6 +59,7 @@ enum ExportFile {
         switch self {
         case .legacy(let profiles): profiles.count
         case .v2(let file): file.profiles.count
+        case .v3(let file): file.profiles.count
         }
     }
 
@@ -87,7 +94,7 @@ enum ExportV2 {
 
     /// Throws if a ledger amount is outside `maximumLedgerAmount`, or if a profile's running
     /// sum overflows `Int`. A bad ledger would make each balance read fail.
-    static func validateLedger(_ file: File) throws {
+    static func validateLedger(_ file: ExportV3.File) throws {
         for profile in file.profiles {
             var sum = 0
             for entry in profile.tokenLedgerEntries {
@@ -201,6 +208,109 @@ enum ExportV2 {
     }
 }
 
+// MARK: - Version 3
+
+/// Export format version 3. It is version 2 with the generated image settings of each profile
+/// and the saved generated image of each event. These types are frozen: do not change their
+/// fields or coding keys. For a new field, add a version 4.
+///
+/// It uses the encoder, decoder, and date rules of `ExportV2`.
+enum ExportV3 {
+    static let formatVersion = 3
+
+    struct File: Codable, Equatable {
+        var formatVersion: Int
+        var profiles: [ProfileRecord]
+    }
+
+    struct ProfileRecord: Codable, Equatable {
+        var id: UUID
+        var name: String
+        var birthday: Date
+        var avatarImageData: Data?
+        var selectedAlbumIdentifier: String?
+        var imageRevealStyle: String
+        var tintColor: String
+        var morningEnabled: Bool
+        var morningHour: Int
+        var morningMinute: Int
+        var eveningEnabled: Bool
+        var eveningHour: Int
+        var eveningMinute: Int
+        var lastCelebratedMilestone: Int
+        var celebratedStreakStart: Date?
+        var usesGeneratedImages: Bool
+        var generatedImageStyle: String
+        var brushingEvents: [EventRecord]
+        var tokenLedgerEntries: [LedgerEntryRecord]
+    }
+
+    struct EventRecord: Codable, Equatable {
+        var id: UUID
+        var timestamp: Date
+        var photoLocalIdentifier: String?
+        var isStreakKeeper: Bool
+        var generatedPhotoLocalIdentifier: String?
+    }
+
+    struct LedgerEntryRecord: Codable, Equatable {
+        var id: UUID
+        var amount: Int
+        var reason: String
+        var timestamp: Date
+        var brushingEventID: UUID?
+    }
+}
+
+extension ExportV3.File {
+    /// A version 3 file with the data of a version 2 file. The new fields get the database
+    /// defaults: no generated images, the Animation style, and no saved generated image.
+    init(_ file: ExportV2.File) {
+        self.init(
+            formatVersion: ExportV3.formatVersion,
+            profiles: file.profiles.map { profile in
+                ExportV3.ProfileRecord(
+                    id: profile.id,
+                    name: profile.name,
+                    birthday: profile.birthday,
+                    avatarImageData: profile.avatarImageData,
+                    selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+                    imageRevealStyle: profile.imageRevealStyle,
+                    tintColor: profile.tintColor,
+                    morningEnabled: profile.morningEnabled,
+                    morningHour: profile.morningHour,
+                    morningMinute: profile.morningMinute,
+                    eveningEnabled: profile.eveningEnabled,
+                    eveningHour: profile.eveningHour,
+                    eveningMinute: profile.eveningMinute,
+                    lastCelebratedMilestone: profile.lastCelebratedMilestone,
+                    celebratedStreakStart: profile.celebratedStreakStart,
+                    usesGeneratedImages: false,
+                    generatedImageStyle: GeneratedImageStyle.animation.rawValue,
+                    brushingEvents: profile.brushingEvents.map {
+                        ExportV3.EventRecord(
+                            id: $0.id,
+                            timestamp: $0.timestamp,
+                            photoLocalIdentifier: $0.photoLocalIdentifier,
+                            isStreakKeeper: $0.isStreakKeeper,
+                            generatedPhotoLocalIdentifier: nil
+                        )
+                    },
+                    tokenLedgerEntries: profile.tokenLedgerEntries.map {
+                        ExportV3.LedgerEntryRecord(
+                            id: $0.id,
+                            amount: $0.amount,
+                            reason: $0.reason,
+                            timestamp: $0.timestamp,
+                            brushingEventID: $0.brushingEventID
+                        )
+                    }
+                )
+            }
+        )
+    }
+}
+
 // MARK: - Database
 
 enum ExportImportError: Error, LocalizedError, Equatable {
@@ -220,7 +330,7 @@ enum ExportImportError: Error, LocalizedError, Equatable {
     }
 }
 
-extension ExportV2.File {
+extension ExportV3.File {
     /// Reads all profiles, events, and token ledger entries. Call it inside one read
     /// transaction, so the export is a consistent snapshot. Each read error is thrown.
     static func snapshot(_ db: Database) throws -> Self {
@@ -234,9 +344,9 @@ extension ExportV2.File {
             by: \.profileID
         )
         return Self(
-            formatVersion: ExportV2.formatVersion,
+            formatVersion: ExportV3.formatVersion,
             profiles: profiles.map { profile in
-                ExportV2.ProfileRecord(
+                ExportV3.ProfileRecord(
                     id: profile.id,
                     name: profile.name,
                     birthday: profile.birthday,
@@ -252,16 +362,19 @@ extension ExportV2.File {
                     eveningMinute: profile.brushingReminder.eveningMinute,
                     lastCelebratedMilestone: profile.lastCelebratedMilestone,
                     celebratedStreakStart: profile.celebratedStreakStart,
+                    usesGeneratedImages: profile.usesGeneratedImages,
+                    generatedImageStyle: profile.generatedImageStyle.rawValue,
                     brushingEvents: (events[profile.id] ?? []).map {
-                        ExportV2.EventRecord(
+                        ExportV3.EventRecord(
                             id: $0.id,
                             timestamp: $0.timestamp,
                             photoLocalIdentifier: $0.photoLocalIdentifier,
-                            isStreakKeeper: $0.isStreakKeeper
+                            isStreakKeeper: $0.isStreakKeeper,
+                            generatedPhotoLocalIdentifier: $0.generatedPhotoLocalIdentifier
                         )
                     },
                     tokenLedgerEntries: (entries[profile.id] ?? []).map {
-                        ExportV2.LedgerEntryRecord(
+                        ExportV3.LedgerEntryRecord(
                             id: $0.id,
                             amount: $0.amount,
                             reason: $0.reason.rawValue,
@@ -282,60 +395,68 @@ extension ExportFile {
     /// Each insert names its columns, so each column comes from a field of the frozen format.
     /// A column that the format does not have gets its database default.
     func replaceAll(in db: Database) throws {
-        if case .v2(let file) = self {
-            try ExportV2.validateLedger(file)
-        }
-        try Profile.delete().execute(db)
+        let file: ExportV3.File
         switch self {
         case .legacy(let profiles):
+            try Profile.delete().execute(db)
             for profile in profiles {
                 try Self.insertLegacy(profile, in: db)
             }
-        case .v2(let file):
-            for profile in file.profiles {
-                try Self.insertProfile(profile, in: db)
-            }
-            // Insert all events before the ledger, because a ledger entry can link to an event.
-            for profile in file.profiles {
-                for event in profile.brushingEvents {
-                    try BrushingEvent.insert {
-                        ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper)
-                    } values: {
-                        (
-                            event.id,
-                            profile.id,
-                            ExportV2.storedDate(event.timestamp),
-                            event.photoLocalIdentifier,
-                            event.isStreakKeeper
-                        )
-                    }
-                    .execute(db)
+            return
+        case .v2(let version2):
+            file = ExportV3.File(version2)
+        case .v3(let version3):
+            file = version3
+        }
+        try ExportV2.validateLedger(file)
+        try Profile.delete().execute(db)
+        for profile in file.profiles {
+            try Self.insertProfile(profile, in: db)
+        }
+        // Insert all events before the ledger, because a ledger entry can link to an event.
+        for profile in file.profiles {
+            for event in profile.brushingEvents {
+                try BrushingEvent.insert {
+                    (
+                        $0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper,
+                        $0.generatedPhotoLocalIdentifier
+                    )
+                } values: {
+                    (
+                        event.id,
+                        profile.id,
+                        ExportV2.storedDate(event.timestamp),
+                        event.photoLocalIdentifier,
+                        event.isStreakKeeper,
+                        event.generatedPhotoLocalIdentifier
+                    )
                 }
+                .execute(db)
             }
-            for profile in file.profiles {
-                for entry in profile.tokenLedgerEntries {
-                    guard let reason = TokenLedgerReason(rawValue: entry.reason) else {
-                        throw ExportImportError.unknownLedgerReason(entry.reason)
-                    }
-                    try TokenLedgerEntry.insert {
-                        ($0.id, $0.profileID, $0.amount, $0.reason, $0.timestamp, $0.brushingEventID)
-                    } values: {
-                        (
-                            entry.id,
-                            profile.id,
-                            entry.amount,
-                            reason,
-                            ExportV2.storedDate(entry.timestamp),
-                            entry.brushingEventID
-                        )
-                    }
-                    .execute(db)
+        }
+        for profile in file.profiles {
+            for entry in profile.tokenLedgerEntries {
+                guard let reason = TokenLedgerReason(rawValue: entry.reason) else {
+                    throw ExportImportError.unknownLedgerReason(entry.reason)
                 }
+                try TokenLedgerEntry.insert {
+                    ($0.id, $0.profileID, $0.amount, $0.reason, $0.timestamp, $0.brushingEventID)
+                } values: {
+                    (
+                        entry.id,
+                        profile.id,
+                        entry.amount,
+                        reason,
+                        ExportV2.storedDate(entry.timestamp),
+                        entry.brushingEventID
+                    )
+                }
+                .execute(db)
             }
         }
     }
 
-    private static func insertProfile(_ profile: ExportV2.ProfileRecord, in db: Database) throws {
+    private static func insertProfile(_ profile: ExportV3.ProfileRecord, in db: Database) throws {
         try Profile.insert {
             (
                 $0.id, $0.name, $0.birthday, $0.avatarImageData, $0.selectedAlbumIdentifier,
@@ -343,7 +464,8 @@ extension ExportFile {
                 $0.brushingReminder.morningEnabled, $0.brushingReminder.morningHour,
                 $0.brushingReminder.morningMinute, $0.brushingReminder.eveningEnabled,
                 $0.brushingReminder.eveningHour, $0.brushingReminder.eveningMinute,
-                $0.lastCelebratedMilestone, $0.celebratedStreakStart
+                $0.lastCelebratedMilestone, $0.celebratedStreakStart,
+                $0.usesGeneratedImages, $0.generatedImageStyle
             )
         } values: {
             (
@@ -353,7 +475,9 @@ extension ExportFile {
                 ProfileColor(rawValue: profile.tintColor) ?? .blue,
                 profile.morningEnabled, profile.morningHour, profile.morningMinute,
                 profile.eveningEnabled, profile.eveningHour, profile.eveningMinute,
-                profile.lastCelebratedMilestone, profile.celebratedStreakStart.map(ExportV2.storedDate)
+                profile.lastCelebratedMilestone, profile.celebratedStreakStart.map(ExportV2.storedDate),
+                profile.usesGeneratedImages,
+                GeneratedImageStyle(rawValue: profile.generatedImageStyle) ?? .animation
             )
         }
         .execute(db)

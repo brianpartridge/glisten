@@ -77,21 +77,33 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
     public let id: UUID
     public var profileID: UUID
     public var timestamp: Date
+    /// The album photo of the brush. For a generated image, the seed photo. The photo choice
+    /// rules use it.
     public var photoLocalIdentifier: String?
     public var isStreakKeeper: Bool
+    /// The generated image that the brush revealed, after the app saved it to the photo library.
+    public var generatedPhotoLocalIdentifier: String?
 
     public init(
         id: UUID = UUID(),
         profileID: UUID = UUID(),
         timestamp: Date,
         photoLocalIdentifier: String? = nil,
-        isStreakKeeper: Bool = false
+        isStreakKeeper: Bool = false,
+        generatedPhotoLocalIdentifier: String? = nil
     ) {
         self.id = id
         self.profileID = profileID
         self.timestamp = timestamp
         self.photoLocalIdentifier = photoLocalIdentifier
         self.isStreakKeeper = isStreakKeeper
+        self.generatedPhotoLocalIdentifier = generatedPhotoLocalIdentifier
+    }
+
+    /// The image that the brush revealed: the saved generated image, or else the album photo.
+    /// Views that show the photo of a brush use it.
+    public var displayPhotoLocalIdentifier: String? {
+        generatedPhotoLocalIdentifier ?? photoLocalIdentifier
     }
 }
 
@@ -150,6 +162,11 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var lastCelebratedMilestone: Int
     /// The first day of the streak that celebrated `lastCelebratedMilestone`.
     public var celebratedStreakStart: Date?
+    /// Experimental. When true, each brush reveals a new image that the device generates from a
+    /// random album photo, in place of the photo. See `BrushingActivityViewModel.loadPhoto()`.
+    public var usesGeneratedImages: Bool
+    /// The look of the generated images. It has an effect only when `usesGeneratedImages` is true.
+    public var generatedImageStyle: GeneratedImageStyle
 
     public init(
         id: UUID = UUID(),
@@ -161,7 +178,9 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         tintColor: ProfileColor = .blue,
         brushingReminder: BrushingReminder = .default,
         lastCelebratedMilestone: Int = 0,
-        celebratedStreakStart: Date? = nil
+        celebratedStreakStart: Date? = nil,
+        usesGeneratedImages: Bool = false,
+        generatedImageStyle: GeneratedImageStyle = .animation
     ) {
         self.id = id
         self.name = name
@@ -173,5 +192,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         self.brushingReminder = brushingReminder
         self.lastCelebratedMilestone = lastCelebratedMilestone
         self.celebratedStreakStart = celebratedStreakStart
+        self.usesGeneratedImages = usesGeneratedImages
+        self.generatedImageStyle = generatedImageStyle
     }
 }

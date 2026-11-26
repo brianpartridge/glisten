@@ -90,7 +90,7 @@ struct ProfileTransferViewModelTests {
         #expect(vm.state.activeDialog == .fileExporter)
         if let data = vm.exportDocument?.data {
             let decoded = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            #expect(decoded?["formatVersion"] as? Int == 2)
+            #expect(decoded?["formatVersion"] as? Int == 3)
             #expect((decoded?["profiles"] as? [Any])?.isEmpty == true)
         }
     }

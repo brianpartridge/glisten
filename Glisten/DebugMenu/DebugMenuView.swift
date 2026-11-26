@@ -63,6 +63,25 @@ struct DebugMenuView: View {
                         + "Floating is a round button that you can drag to a corner.")
                 }
 
+                Section {
+                    Picker("Image Generator", selection: Binding(
+                        get: { viewModel.state.imageGeneratorMode },
+                        set: { viewModel.imageGeneratorModeSelected($0) }
+                    )) {
+                        ForEach(viewModel.state.imageGeneratorModeOptions, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Image Generator")
+                } footer: {
+                    Text("For profiles with Generated Images. Fake filters the photo after 3 seconds. "
+                        + "Fail always fails. Hang never ends, so no image is made. "
+                        + "A change removes the cached images.")
+                }
+
                 Section("Data") {
                     Button("Export and Import") {
                         viewModel.exportImportButtonTapped()

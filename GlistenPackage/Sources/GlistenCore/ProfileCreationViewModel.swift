@@ -30,6 +30,13 @@ public final class ProfileCreationViewModel: Identifiable {
         public var activeSheet: ActiveSheet?
         public var showingDeleteConfirmation: Bool = false
         public var brushingReminder: BrushingReminder = .default
+        /// Experimental: reveal a generated image in place of the album photo.
+        public var usesGeneratedImages: Bool = false
+        #if DEBUG_MENU
+        /// The result of the debug button that clears the cached generated images.
+        public var generatedImageCacheMessage: String?
+        #endif
+        public var generatedImageStyle: GeneratedImageStyle = .animation
 
         public init() {}
     }
@@ -48,6 +55,7 @@ public final class ProfileCreationViewModel: Identifiable {
 
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.preparedImageStore) private var preparedImageStore
 
     public var canSave: Bool {
         !state.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && avatarImageData != nil
@@ -80,6 +88,8 @@ public final class ProfileCreationViewModel: Identifiable {
             state.imageRevealStyle = profile.imageRevealStyle
             state.tintColor = profile.tintColor
             state.brushingReminder = profile.brushingReminder
+            state.usesGeneratedImages = profile.usesGeneratedImages
+            state.generatedImageStyle = profile.generatedImageStyle
             state.isEditMode = true
             avatarImageData = profile.avatarImageData
 
@@ -104,11 +114,16 @@ public final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder
+                brushingReminder: state.brushingReminder,
+                usesGeneratedImages: state.usesGeneratedImages,
+                generatedImageStyle: state.generatedImageStyle
             )
             guard let updatedProfile = profileManager.updateProfile(id: existing.id, with: edit) else {
                 dismiss()
                 return
+            }
+            if !edit.usesGeneratedImages || edit.generatedImageStyle != existing.generatedImageStyle {
+                preparedImageStore.removeAll(existing.id)
             }
             onProfileCreated?(updatedProfile)
         } else {
@@ -119,7 +134,9 @@ public final class ProfileCreationViewModel: Identifiable {
                 selectedAlbumIdentifier: state.selectedAlbumIdentifier,
                 imageRevealStyle: state.imageRevealStyle,
                 tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder
+                brushingReminder: state.brushingReminder,
+                usesGeneratedImages: state.usesGeneratedImages,
+                generatedImageStyle: state.generatedImageStyle
             )
             profileManager.addProfile(profile)
             onProfileCreated?(profile)
@@ -144,6 +161,22 @@ public final class ProfileCreationViewModel: Identifiable {
         dismiss()
         onProfileDeleted?()
     }
+
+    #if DEBUG_MENU
+    /// Debug menu builds only. Removes all cached generated images of the profile.
+    public func clearGeneratedImagesButtonTapped() async {
+        guard let profile = existingProfile else { return }
+        let store = preparedImageStore
+        let count = await Task.detached {
+            let count = store.load(profile.id).count
+            store.removeAll(profile.id)
+            return count
+        }.value
+        state.generatedImageCacheMessage = count == 1
+            ? "Removed 1 generated image."
+            : "Removed \(count) generated images."
+    }
+    #endif
 
     public func imageSelected(_ imageData: Data?) {
         avatarImageData = imageData

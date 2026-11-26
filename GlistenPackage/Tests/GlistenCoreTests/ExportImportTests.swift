@@ -58,7 +58,9 @@ struct ExportImportTests {
             brushingReminder: BrushingReminder(
                 morningEnabled: true, morningHour: 6, morningMinute: 45,
                 eveningEnabled: true, eveningHour: 20, eveningMinute: 15
-            )
+            ),
+            usesGeneratedImages: true,
+            generatedImageStyle: .sketch
         ))
         manager.setMilestoneRecord(
             StreakMilestoneCalculations.Record(milestone: 7, streakStart: Fixed.streakStart),
@@ -66,7 +68,10 @@ struct ExportImportTests {
         )
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
-        let brush = BrushingEvent(profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
+        let brush = BrushingEvent(
+            profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1",
+            generatedPhotoLocalIdentifier: "generated-1"
+        )
         let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         manager.addEvent(brush)
         manager.addEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
@@ -147,19 +152,23 @@ struct ExportImportTests {
     }
 
     @Test
-    func exportIsVersionTwoWithNestedRows() throws {
+    func exportIsVersionThreeWithNestedRows() throws {
         let manager = ProfileManager()
         seed(manager)
         let data = try manager.exportData()
 
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(object["formatVersion"] as? Int == 2)
+        #expect(object["formatVersion"] as? Int == 3)
         let profiles = try #require(object["profiles"] as? [[String: Any]])
         let emma = try #require(profiles.first { $0["name"] as? String == "Emma" })
         #expect((emma["brushingEvents"] as? [Any])?.count == 3)
         #expect((emma["tokenLedgerEntries"] as? [Any])?.count == 3)
         #expect(emma["lastCelebratedMilestone"] as? Int == 7)
         #expect(emma["celebratedStreakStart"] as? String == "2025-11-13T02:13:20.000Z")
+        #expect(emma["usesGeneratedImages"] as? Bool == true)
+        #expect(emma["generatedImageStyle"] as? String == "Sketch")
+        let events = try #require(emma["brushingEvents"] as? [[String: Any]])
+        #expect(events.compactMap { $0["generatedPhotoLocalIdentifier"] as? String } == ["generated-1"])
         #expect(try ProfileManager.exportProfileCount(in: data) == 2)
     }
 
@@ -174,6 +183,51 @@ struct ExportImportTests {
         let parsed = try #require(ExportV2.date(from: "2025-11-14T06:00:00.123Z"))
         #expect(ExportV2.dateString(from: parsed) == "2025-11-14T06:00:00.123Z")
         #expect(ExportV2.date(from: "2025-11-14") == nil)
+    }
+
+    // MARK: - Version 2
+
+    @Test
+    func versionTwoFileImportsWithGeneratedImageDefaults() throws {
+        let manager = ProfileManager()
+        seed(manager)
+        let current = try ExportV2.decoder().decode(ExportV3.File.self, from: manager.exportData())
+        let emma = try #require(current.profiles.first { $0.id == emmaID })
+        let version2 = ExportV2.File(
+            formatVersion: 2,
+            profiles: [
+                ExportV2.ProfileRecord(
+                    id: emma.id, name: emma.name, birthday: emma.birthday,
+                    avatarImageData: emma.avatarImageData, selectedAlbumIdentifier: emma.selectedAlbumIdentifier,
+                    imageRevealStyle: emma.imageRevealStyle, tintColor: emma.tintColor,
+                    morningEnabled: emma.morningEnabled, morningHour: emma.morningHour,
+                    morningMinute: emma.morningMinute, eveningEnabled: emma.eveningEnabled,
+                    eveningHour: emma.eveningHour, eveningMinute: emma.eveningMinute,
+                    lastCelebratedMilestone: emma.lastCelebratedMilestone,
+                    celebratedStreakStart: emma.celebratedStreakStart,
+                    brushingEvents: emma.brushingEvents.map {
+                        ExportV2.EventRecord(
+                            id: $0.id, timestamp: $0.timestamp,
+                            photoLocalIdentifier: $0.photoLocalIdentifier, isStreakKeeper: $0.isStreakKeeper
+                        )
+                    },
+                    tokenLedgerEntries: []
+                )
+            ]
+        )
+        let data = try ExportV2.encoder().encode(version2)
+
+        try manager.importProfiles(from: data)
+
+        let contents = try DatabaseContents.read()
+        let profile = try #require(contents.profiles.first)
+        #expect(contents.profiles.count == 1)
+        #expect(profile.name == "Emma")
+        #expect(profile.usesGeneratedImages == false)
+        #expect(profile.generatedImageStyle == .animation)
+        #expect(contents.events.count == 3)
+        #expect(contents.events.allSatisfy { $0.generatedPhotoLocalIdentifier == nil })
+        #expect(contents.events.compactMap(\.photoLocalIdentifier) == ["photo-1"])
     }
 
     // MARK: - Legacy format
@@ -253,7 +307,7 @@ struct ExportImportTests {
 
         // The file decodes, but its ledger entry links to an event that does not exist.
         // The foreign key fails after the delete and some inserts.
-        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        var file = try ExportV2.decoder().decode(ExportV3.File.self, from: manager.exportData())
         file.profiles[0].tokenLedgerEntries[0].brushingEventID = UUID()
         let data = try ExportV2.encoder().encode(file)
 
@@ -269,7 +323,7 @@ struct ExportImportTests {
         seed(manager)
         let before = try DatabaseContents.read()
 
-        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        var file = try ExportV2.decoder().decode(ExportV3.File.self, from: manager.exportData())
         file.profiles[0].tokenLedgerEntries[0].reason = "futureReason"
         let data = try ExportV2.encoder().encode(file)
 
@@ -284,12 +338,12 @@ struct ExportImportTests {
         let manager = ProfileManager()
         seed(manager)
         let before = try DatabaseContents.read()
-        let data = Data(#"{"formatVersion": 3, "somethingNew": []}"#.utf8)
+        let data = Data(#"{"formatVersion": 4, "somethingNew": []}"#.utf8)
 
-        #expect(throws: ExportFile.FormatError.unsupportedVersion(3)) {
+        #expect(throws: ExportFile.FormatError.unsupportedVersion(4)) {
             try ProfileManager.exportProfileCount(in: data)
         }
-        #expect(throws: ExportFile.FormatError.unsupportedVersion(3)) {
+        #expect(throws: ExportFile.FormatError.unsupportedVersion(4)) {
             try manager.importProfiles(from: data)
         }
         #expect(throws: ExportFile.FormatError.notAnExportFile) {

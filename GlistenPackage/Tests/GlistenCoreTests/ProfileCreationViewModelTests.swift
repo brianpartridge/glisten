@@ -48,6 +48,94 @@ struct ProfileCreationViewModelTests {
         #expect(dismissed == true)
     }
 
+    @Test func saveStoresTheImageGenerationSetting() {
+        let manager = ProfileManager()
+        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: {})
+        #expect(vm.state.usesGeneratedImages == false)
+        vm.state.name = "New Kid"
+        vm.imageSelected(Data("avatar".utf8))
+        vm.state.usesGeneratedImages = true
+        vm.state.generatedImageStyle = .mix
+        vm.saveButtonTapped()
+        #expect(manager.profiles.first?.usesGeneratedImages == true)
+        #expect(manager.profiles.first?.generatedImageStyle == .mix)
+    }
+
+    @Test func editChangesTheImageStyle() {
+        let manager = ProfileManager()
+        let profile = Profile(
+            name: "Emma", birthday: testBirthday, avatarImageData: Data("a".utf8), generatedImageStyle: .sketch
+        )
+        manager.addProfile(profile)
+        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+        #expect(vm.state.generatedImageStyle == .sketch)
+        vm.state.generatedImageStyle = .illustration
+        vm.saveButtonTapped()
+        #expect(manager.profiles.first?.generatedImageStyle == .illustration)
+    }
+
+    @Test func editTurnsOffTheImageGenerationSetting() {
+        let manager = ProfileManager()
+        let profile = Profile(
+            name: "Emma", birthday: testBirthday, avatarImageData: Data("a".utf8), usesGeneratedImages: true
+        )
+        manager.addProfile(profile)
+        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+        #expect(vm.state.usesGeneratedImages == true)
+        vm.state.usesGeneratedImages = false
+        vm.saveButtonTapped()
+        #expect(manager.profiles.first?.usesGeneratedImages == false)
+    }
+
+    @Test(.dependencies { $0.preparedImageStore = .inMemory() })
+    func turningOffGeneratedImagesRemovesThePreparedImage() {
+        @Dependency(\.preparedImageStore) var store
+        let manager = ProfileManager()
+        let profile = Profile(
+            name: "Emma", birthday: testBirthday, avatarImageData: Data("a".utf8), usesGeneratedImages: true
+        )
+        manager.addProfile(profile)
+        store.save(PreparedImage(imageData: Data(), seedPhotoIdentifier: "seed", style: .animation), profile.id)
+        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+
+        vm.state.usesGeneratedImages = false
+        vm.saveButtonTapped()
+
+        #expect(store.load(profile.id).isEmpty)
+    }
+
+    @Test(.dependencies { $0.preparedImageStore = .inMemory() })
+    func otherEditKeepsThePreparedImage() {
+        @Dependency(\.preparedImageStore) var store
+        let manager = ProfileManager()
+        let profile = Profile(
+            name: "Emma", birthday: testBirthday, avatarImageData: Data("a".utf8), usesGeneratedImages: true
+        )
+        manager.addProfile(profile)
+        let image = PreparedImage(imageData: Data(), seedPhotoIdentifier: "seed", style: .animation)
+        store.save(image, profile.id)
+        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+
+        vm.state.name = "Emma Rose"
+        vm.saveButtonTapped()
+
+        #expect(store.load(profile.id) == [image])
+    }
+
+    @Test(.dependencies { $0.preparedImageStore = .inMemory() })
+    func deleteRemovesThePreparedImage() {
+        @Dependency(\.preparedImageStore) var store
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday, usesGeneratedImages: true)
+        manager.addProfile(profile)
+        store.save(PreparedImage(imageData: Data(), seedPhotoIdentifier: "seed", style: .animation), profile.id)
+        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+
+        vm.deleteConfirmed()
+
+        #expect(store.load(profile.id).isEmpty)
+    }
+
     @Test func saveUpdatesExistingProfile() {
         let manager = ProfileManager()
         let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)

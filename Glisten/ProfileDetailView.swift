@@ -327,7 +327,7 @@ struct ProfileDetailView: View {
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if let identifier = event.photoLocalIdentifier {
+                    if let identifier = event.displayPhotoLocalIdentifier {
                         viewModel.photoTapped(identifier: identifier)
                     }
                 }
@@ -434,7 +434,7 @@ struct ProfileDetailView: View {
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if let identifier = event.photoLocalIdentifier {
+                        if let identifier = event.displayPhotoLocalIdentifier {
                             viewModel.photoTapped(identifier: identifier)
                         }
                     }
@@ -500,7 +500,7 @@ struct BrushingEventRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if event.photoLocalIdentifier != nil {
+            if event.displayPhotoLocalIdentifier != nil {
                 Group {
                     if let thumbnail = thumbnailImage {
                         Image(uiImage: thumbnail)
@@ -539,7 +539,7 @@ struct BrushingEventRow: View {
 
             Spacer()
 
-            if event.photoLocalIdentifier != nil {
+            if event.displayPhotoLocalIdentifier != nil {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -553,7 +553,7 @@ struct BrushingEventRow: View {
         }
 #endif
         .task(id: shouldLoadThumbnail) {
-            if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
+            if shouldLoadThumbnail, let identifier = event.displayPhotoLocalIdentifier {
                 await loadThumbnail(identifier: identifier)
             }
         }
@@ -725,8 +725,30 @@ extension BrushingActivityServices {
                 NotificationCenter.default.removeObserver(observer)
             },
             brushingDuration: { Self.debugBrushingDuration },
-            brushingControlStyle: { Self.debugBrushingControlStyle }
+            brushingControlStyle: { Self.debugBrushingControlStyle },
+            makeImageGenerator: { Self.imageGenerator }
         )
+    }
+
+    /// The real generator, or in DEBUG_MENU builds the generator that the debug menu selects.
+    private static var imageGenerator: any ImageGenerator {
+        let real = RealImageGenerator(targetPixelSize: screenPixelSize)
+        #if DEBUG_MENU
+        switch ImageGeneratorOverride().value {
+        case .real: return real
+        case .fake: return FakeFilterImageGenerator()
+        case .failure: return FakeImageGenerator(result: .failure(.noImage))
+        case .timeout: return FakeImageGenerator(waitsForCancellation: true)
+        }
+        #else
+        return real
+        #endif
+    }
+
+    /// The portrait size of the screen in pixels, for generated images. Nil with no window scene.
+    private static var screenPixelSize: CGSize? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.nativeBounds.size
     }
 
     /// The duration from the debug menu. Builds without DEBUG_MENU never read it.

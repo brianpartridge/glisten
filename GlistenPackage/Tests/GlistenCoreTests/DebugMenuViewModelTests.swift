@@ -123,6 +123,35 @@ struct DebugMenuViewModelTests {
         #expect(BrushingControlStyleOverride().value == .legacy)
     }
 
+    @Test(.dependencies {
+        $0.keyValueStore = FakeKeyValueStore()
+        $0.preparedImageStore = .inMemory()
+    })
+    func imageGeneratorModeSelectedStoresTheValueAndRemovesPreparedImages() throws {
+        @Dependency(\.keyValueStore) var keyValueStore
+        @Dependency(\.preparedImageStore) var preparedImageStore
+        let store = try #require(keyValueStore as? FakeKeyValueStore)
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let image = PreparedImage(imageData: Data(), seedPhotoIdentifier: "seed", style: .sketch)
+        preparedImageStore.save(image, profile.id)
+        let viewModel = makeViewModel(manager: manager)
+        #expect(viewModel.state.imageGeneratorMode == .real)
+        #expect(viewModel.state.imageGeneratorModeOptions == [.real, .fake, .failure, .timeout])
+
+        viewModel.imageGeneratorModeSelected(.timeout)
+
+        #expect(viewModel.state.imageGeneratorMode == .timeout)
+        #expect(ImageGeneratorOverride().value == .timeout)
+        #expect(preparedImageStore.load(profile.id).isEmpty)
+
+        viewModel.imageGeneratorModeSelected(.real)
+
+        #expect(ImageGeneratorOverride().value == .real)
+        #expect(store.keys.isEmpty)
+    }
+
     @Test(.dependencies { $0.keyValueStore = FakeKeyValueStore() })
     func brushingControlStyleSelectedStoresTheValue() throws {
         @Dependency(\.keyValueStore) var keyValueStore

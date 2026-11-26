@@ -68,6 +68,10 @@ public struct BrushingActivityServices {
     public var onRemoveBackgroundObserver: ((Any) -> Void)?
     public var brushingDuration: @MainActor () -> TimeInterval?
     public var brushingControlStyle: @MainActor () -> BrushingControlStyle
+    public var makeImageGenerator: @MainActor () -> any ImageGenerator
+    /// The one preparer of generated images for the app. Keep one services value for the app,
+    /// so all screens share it.
+    public var imagePreparer: GeneratedImagePreparer
 
     public init(
         makeSoundManager: @MainActor @escaping () -> any SoundManager = { FakeSoundManager() },
@@ -75,7 +79,9 @@ public struct BrushingActivityServices {
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil,
         onRemoveBackgroundObserver: ((Any) -> Void)? = nil,
         brushingDuration: @MainActor @escaping () -> TimeInterval? = { nil },
-        brushingControlStyle: @MainActor @escaping () -> BrushingControlStyle = { .legacy }
+        brushingControlStyle: @MainActor @escaping () -> BrushingControlStyle = { .legacy },
+        makeImageGenerator: @MainActor @escaping () -> any ImageGenerator = { FakeImageGenerator() },
+        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer()
     ) {
         self.makeSoundManager = makeSoundManager
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
@@ -83,6 +89,8 @@ public struct BrushingActivityServices {
         self.onRemoveBackgroundObserver = onRemoveBackgroundObserver
         self.brushingDuration = brushingDuration
         self.brushingControlStyle = brushingControlStyle
+        self.makeImageGenerator = makeImageGenerator
+        self.imagePreparer = imagePreparer
     }
 }
 
@@ -157,18 +165,38 @@ public final class BrushingActivityViewModel {
         public var floatingControlCorner: FloatingControlCorner = .bottomTrailing
         /// Whether the floating control shows. It fades out at completion.
         public var isFloatingControlVisible: Bool = true
+        /// True while the image loads, from the cache of generated images or from the photo
+        /// library. The view shows a spinner, and the countdown starts only when this is false.
+        public var isLoadingImage: Bool = false
+        /// True when the brush reveals a generated image. The completion card then shows the
+        /// seed photo, and the completed brush saves the image to the photo library.
+        public var isGeneratedImage: Bool = false
+        /// True after the completed brush saved the generated image to the photo library.
+        public var isGeneratedImageSaved: Bool = false
 
         public init() {}
     }
 
     public var state = ViewState()
     public var backgroundImageData: Data?
+    /// A thumbnail of the seed photo of a generated image, for the completion card.
+    public var seedImageData: Data?
     public let muteWarningViewModel: MuteWarningViewModel
     public let deviceMuteMonitor: DeviceMuteMonitor
 
     private let profileManager: ProfileManager
     private let profile: Profile
     private let photoService: any PhotoService
+    private let imageGenerator: any ImageGenerator
+    private let imagePreparer: GeneratedImagePreparer
+    /// The cached image that this brush uses, when the cache had one.
+    private var preparedImage: PreparedImage?
+    /// True after the completed brush passed its image to the photo library save.
+    private var isPreparedImageFinished = false
+    /// True after `viewDisappeared()`.
+    private var hasDisappeared = false
+    /// The task that saves the generated image after the brush. Tests wait for it.
+    private(set) var generatedImageSaveTask: Task<Void, Never>?
     private var soundManager: any SoundManager
     let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
@@ -187,6 +215,9 @@ public final class BrushingActivityViewModel {
     private var milestonesReached: Set<Int> = []
     private var selectedPhotoLocalIdentifier: String?
     private var handledBrushingState: BrushingState = .none
+    /// True when the view appeared while the image loaded. The countdown then starts when the
+    /// load ends.
+    private var isCountdownWaitingForImage = false
 
     private let countdownDuration = 3
     private static let countdownInterval: Duration = .seconds(1)
@@ -219,11 +250,15 @@ public final class BrushingActivityViewModel {
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingDuration: TimeInterval? = nil,
-        controlStyle: BrushingControlStyle = .legacy
+        controlStyle: BrushingControlStyle = .legacy,
+        imageGenerator: any ImageGenerator = FakeImageGenerator(),
+        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer()
     ) {
         self.profileManager = profileManager
         self.profile = profile
         self.photoService = photoService
+        self.imageGenerator = imageGenerator
+        self.imagePreparer = imagePreparer
         self.dismiss = dismiss
         self.onBrushingCompleted = onBrushingCompleted
         self.soundManager = soundManager ?? FakeSoundManager()
@@ -237,6 +272,7 @@ public final class BrushingActivityViewModel {
         state.profileTintColorRawValue = profile.tintColor.rawValue
         state.imageRevealStyle = profile.imageRevealStyle
         state.photoStatus = profile.selectedAlbumIdentifier == nil ? .unavailable : .loading
+        state.isLoadingImage = profile.selectedAlbumIdentifier != nil
         state.timeline = BrushingTimeline(duration: self.brushingDuration)
         state.controlStyle = controlStyle
     }
@@ -246,7 +282,11 @@ public final class BrushingActivityViewModel {
     public func viewAppeared() {
         soundManager.preloadSounds()
         onSetIdleTimerDisabled?(true)
-        startCountdown()
+        if state.isLoadingImage {
+            isCountdownWaitingForImage = true
+        } else {
+            startCountdown()
+        }
 
         backgroundObserver = onObserveBackground? { [weak self] in
             guard let self else { return }
@@ -257,6 +297,11 @@ public final class BrushingActivityViewModel {
     }
 
     public func viewDisappeared() {
+        hasDisappeared = true
+        isCountdownWaitingForImage = false
+        if let preparedImage, !isPreparedImageFinished {
+            imagePreparer.releaseImage(preparedImage.id, for: profile.id)
+        }
         stopTimer()
         onSetIdleTimerDisabled?(false)
         soundManager.stopBackgroundMusic()
@@ -291,31 +336,54 @@ public final class BrushingActivityViewModel {
         }
     }
 
+    /// Loads the image to reveal. With `usesGeneratedImages`, it is the oldest cached image.
+    /// The brush never waits for a generation: with no cached image, it reveals an album
+    /// photo. The countdown starts when the load ends.
     public func loadPhoto() async {
+        if profile.usesGeneratedImages, profile.selectedAlbumIdentifier != nil,
+           let image = await imagePreparer.takeImage(for: profile) {
+            // The view can close during the load. Then the image stays for the next brush.
+            guard !hasDisappeared else {
+                imagePreparer.releaseImage(image.id, for: profile.id)
+                return
+            }
+            preparedImage = image
+            selectedPhotoLocalIdentifier = image.seedPhotoIdentifier
+            backgroundImageData = image.imageData
+            state.isGeneratedImage = true
+            state.photoStatus = .loaded
+            imageLoadEnded()
+            seedImageData = await photoService.loadThumbnailData(for: image.seedPhotoIdentifier)
+            return
+        }
         let data = await loadPhotoData()
         backgroundImageData = data
         state.photoStatus = data == nil ? .unavailable : .loaded
+        imageLoadEnded()
+    }
+
+    private func imageLoadEnded() {
+        guard state.isLoadingImage else { return }
+        state.isLoadingImage = false
+        guard isCountdownWaitingForImage else { return }
+        isCountdownWaitingForImage = false
+        startCountdown()
     }
 
     private func loadPhotoData() async -> Data? {
         guard let albumId = profile.selectedAlbumIdentifier else { return nil }
         _ = await photoService.requestAuthorization()
 
-        let profileEvents = profileManager.events(for: profile.id)
-        let recentPhotoIdentifiers = profileEvents
-            .sorted(by: { $0.timestamp < $1.timestamp })
-            .compactMap { $0.photoLocalIdentifier }
-        let viewedPhotoIdentifiers = Set(profileEvents.compactMap { $0.photoLocalIdentifier })
-
-        guard let localIdentifier = photoService.getRandomPhotoIdentifier(
+        guard let localIdentifier = SeedPhotoSelection.photoIdentifier(
             from: albumId,
-            viewedIdentifiers: Array(viewedPhotoIdentifiers),
-            recentlyUsedIdentifiers: recentPhotoIdentifiers
+            events: profileManager.events(for: profile.id),
+            photoService: photoService
         ) else { return nil }
 
         selectedPhotoLocalIdentifier = localIdentifier
 
-        return await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800)
+        let size = SeedPhotoSelection.seedSize
+        return await photoService.loadImageData(for: localIdentifier, targetWidth: size, targetHeight: size)
     }
 
     /// Runs the side effects of a change of `state.brushingState`.
@@ -419,7 +487,35 @@ public final class BrushingActivityViewModel {
         )
 
         notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
+        generatedImageBrushCompleted(eventID: newEvent.id)
         onBrushingCompleted?()
+    }
+
+    /// Saves the generated image to the photo library and links it to the event. Then removes
+    /// the image from the cache. A failed save removes it too, so the next brush shows a new
+    /// image and does not try the same save again.
+    private func generatedImageBrushCompleted(eventID: UUID) {
+        guard state.isGeneratedImage, let preparedImage else { return }
+        isPreparedImageFinished = true
+        let profileID = profile.id
+        generatedImageSaveTask = Task { [weak self, photoService, profileManager, imagePreparer] in
+            if let identifier = await photoService.saveImageToLibrary(preparedImage.imageData) {
+                profileManager.setGeneratedPhotoIdentifier(identifier, forEvent: eventID)
+                self?.state.isGeneratedImageSaved = true
+            }
+            await imagePreparer.finishImage(preparedImage.id, for: profileID)
+        }
+    }
+
+    /// Starts the preparation of the image for the next brush, while this brush runs.
+    private func prepareNextImage() {
+        guard profile.usesGeneratedImages else { return }
+        imagePreparer.prepareImage(
+            for: profile,
+            events: profileManager.events(for: profile.id),
+            photoService: photoService,
+            imageGenerator: imageGenerator
+        )
     }
 
     private func makeCompletionSummaryItems(
@@ -508,6 +604,7 @@ extension BrushingActivityViewModel {
         soundManager.startBackgroundMusic()
 
         startBrushingTimer()
+        prepareNextImage()
     }
 
     private func startBrushingTimer() {

@@ -16,6 +16,7 @@ public final class ProfileManager {
     public var profiles: [Profile] = []
 
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.preparedImageStore) private var preparedImageStore
 
     public init() {
         loadProfiles()
@@ -45,7 +46,20 @@ public final class ProfileManager {
                 try Profile.find(profile.id).delete().execute(db)
             }
         }
+        // The database deletes the events and the ledger. Delete the cached images too.
+        preparedImageStore.removeAll(profile.id)
         loadProfiles()
+    }
+
+    /// Removes the cached generated images of each profile that is not in the database. A
+    /// generation that ends after a delete can write to the cache, so the app calls this at
+    /// launch. An import calls it too. It does nothing when the database read fails.
+    public func removeOrphanedImageCaches() {
+        guard let ids = try? database.read({ db in try Profile.select(\.id).fetchAll(db) }) else { return }
+        let profileIDs = Set(ids)
+        for id in preparedImageStore.profileIDs() where !profileIDs.contains(id) {
+            preparedImageStore.removeAll(id)
+        }
     }
 
     public func getProfile(by id: UUID) -> Profile? {
@@ -237,7 +251,7 @@ public final class ProfileManager {
     /// thrown, so a failed read never gives a file with missing data.
     public func exportData() throws -> Data {
         let file = try database.read { db in
-            try ExportV2.File.snapshot(db)
+            try ExportV3.File.snapshot(db)
         }
         return try ExportV2.encoder().encode(file)
     }
@@ -259,6 +273,7 @@ public final class ProfileManager {
             try file.replaceAll(in: db)
         }
         loadProfiles()
+        removeOrphanedImageCaches()
     }
 
     // MARK: - Private
@@ -284,6 +299,8 @@ public struct ProfileEdit: Equatable, Sendable {
     public var imageRevealStyle: ImageRevealStyle
     public var tintColor: ProfileColor
     public var brushingReminder: BrushingReminder
+    public var usesGeneratedImages: Bool
+    public var generatedImageStyle: GeneratedImageStyle
 
     public init(
         name: String,
@@ -292,7 +309,9 @@ public struct ProfileEdit: Equatable, Sendable {
         selectedAlbumIdentifier: String?,
         imageRevealStyle: ImageRevealStyle,
         tintColor: ProfileColor,
-        brushingReminder: BrushingReminder
+        brushingReminder: BrushingReminder,
+        usesGeneratedImages: Bool = false,
+        generatedImageStyle: GeneratedImageStyle = .animation
     ) {
         self.name = name
         self.birthday = birthday
@@ -301,6 +320,8 @@ public struct ProfileEdit: Equatable, Sendable {
         self.imageRevealStyle = imageRevealStyle
         self.tintColor = tintColor
         self.brushingReminder = brushingReminder
+        self.usesGeneratedImages = usesGeneratedImages
+        self.generatedImageStyle = generatedImageStyle
     }
 
     public init(_ profile: Profile) {
@@ -311,7 +332,9 @@ public struct ProfileEdit: Equatable, Sendable {
             selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
             imageRevealStyle: profile.imageRevealStyle,
             tintColor: profile.tintColor,
-            brushingReminder: profile.brushingReminder
+            brushingReminder: profile.brushingReminder,
+            usesGeneratedImages: profile.usesGeneratedImages,
+            generatedImageStyle: profile.generatedImageStyle
         )
     }
 }
@@ -335,6 +358,8 @@ extension ProfileManager {
                         $0.imageRevealStyle = edit.imageRevealStyle
                         $0.tintColor = edit.tintColor
                         $0.brushingReminder = edit.brushingReminder
+                        $0.usesGeneratedImages = edit.usesGeneratedImages
+                        $0.generatedImageStyle = edit.generatedImageStyle
                     }
                     .returning(\.self)
                     .fetchOne(db)
@@ -342,6 +367,23 @@ extension ProfileManager {
         } ?? nil
         loadProfiles()
         return updated
+    }
+}
+
+// MARK: - Generated Images
+
+extension ProfileManager {
+    /// Stores the library identifier of the generated image that the event revealed.
+    public func setGeneratedPhotoIdentifier(_ identifier: String, forEvent eventID: UUID) {
+        let value: String? = identifier
+        withErrorReporting {
+            try database.write { db in
+                try BrushingEvent
+                    .find(eventID)
+                    .update { $0.generatedPhotoLocalIdentifier = value }
+                    .execute(db)
+            }
+        }
     }
 }
 

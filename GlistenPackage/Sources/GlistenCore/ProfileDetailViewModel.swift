@@ -208,7 +208,9 @@ public final class ProfileDetailViewModel {
             notificationScheduler: notificationScheduler,
             deviceMuteMonitor: deviceMuteMonitor,
             brushingDuration: services.brushingDuration(),
-            controlStyle: services.brushingControlStyle()
+            controlStyle: services.brushingControlStyle(),
+            imageGenerator: services.makeImageGenerator(),
+            imagePreparer: services.imagePreparer
         )
         state.navigateToBrushingActivity = true
     }

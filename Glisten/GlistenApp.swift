@@ -34,7 +34,9 @@ struct GlistenApp: App {
         // read and write an empty database in place of the data that is on the device.
         do {
             try bootstrapGlisten()
-            _profileManager = State(initialValue: ProfileManager())
+            let profileManager = ProfileManager()
+            profileManager.removeOrphanedImageCaches()
+            _profileManager = State(initialValue: profileManager)
             _databaseErrorDescription = State(initialValue: nil)
         } catch {
             _profileManager = State(initialValue: nil)
@@ -110,6 +112,7 @@ struct GlistenApp: App {
             return
         }
         let profileManager = ProfileManager()
+        profileManager.removeOrphanedImageCaches()
         self.profileManager = profileManager
         appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
         appDelegate.appRouter = appRouter

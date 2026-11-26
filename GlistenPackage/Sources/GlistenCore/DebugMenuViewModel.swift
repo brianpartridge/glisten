@@ -72,6 +72,54 @@ public struct BrushingControlStyleOverride: Sendable {
     }
 }
 
+// MARK: - Image generator override
+
+/// The image generator that the debug menu selects. Most simulators cannot generate images,
+/// so the fake choices let you test the feature there.
+public enum ImageGeneratorMode: Int, CaseIterable, Sendable {
+    /// Apple's image generation.
+    case real = 0
+    /// A filtered copy of the seed photo, after a short delay.
+    case fake = 1
+    /// A generation that always fails.
+    case failure = 2
+    /// A generation that never ends, so the brush times out.
+    case timeout = 3
+
+    public var title: String {
+        switch self {
+        case .real: "Real"
+        case .fake: "Fake"
+        case .failure: "Fail"
+        case .timeout: "Hang"
+        }
+    }
+}
+
+/// The image generator mode that the debug menu sets. It is kept across launches in
+/// `keyValueStore`. Other builds always use the real generator.
+public struct ImageGeneratorOverride: Sendable {
+    static let key = "debug.imageGeneratorMode"
+
+    @Dependency(\.keyValueStore) private var keyValueStore
+
+    public init() {}
+
+    /// The stored mode, or `.real` when the debug menu set none.
+    public var value: ImageGeneratorMode {
+        ImageGeneratorMode(rawValue: keyValueStore.integer(forKey: Self.key)) ?? .real
+    }
+
+    /// Stores the mode. `.real` removes the stored value.
+    public func setValue(_ mode: ImageGeneratorMode) {
+        if mode == .real {
+            keyValueStore.removeValue(forKey: Self.key)
+        } else {
+            keyValueStore.set(mode.rawValue, forKey: Self.key)
+        }
+    }
+}
+
 // MARK: - Calculations
 
 public enum DebugMenuCalculations {
@@ -124,6 +172,8 @@ public final class DebugMenuViewModel {
         public var defaultBrushingDuration: TimeInterval = 0
         public var brushingControlStyle: BrushingControlStyle = .legacy
         public var brushingControlStyleOptions: [BrushingControlStyle] = BrushingControlStyle.allCases
+        public var imageGeneratorMode: ImageGeneratorMode = .real
+        public var imageGeneratorModeOptions: [ImageGeneratorMode] = ImageGeneratorMode.allCases
         public var profiles: [ProfileRow] = []
         public var statusMessage: String?
         public var activeSheet: ActiveSheet?
@@ -140,6 +190,8 @@ public final class DebugMenuViewModel {
     private let dismiss: () -> Void
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
+    @ObservationIgnored private let imageGeneratorOverride = ImageGeneratorOverride()
+    @ObservationIgnored @Dependency(\.preparedImageStore) private var preparedImageStore
 
     public init(
         profileManager: ProfileManager,
@@ -157,6 +209,7 @@ public final class DebugMenuViewModel {
         state.brushingDuration = brushingDurationOverride.value
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
         state.brushingControlStyle = brushingControlStyleOverride.value
+        state.imageGeneratorMode = imageGeneratorOverride.value
         refreshProfiles()
     }
 
@@ -170,6 +223,15 @@ public final class DebugMenuViewModel {
     public func brushingControlStyleSelected(_ style: BrushingControlStyle) {
         brushingControlStyleOverride.setValue(style)
         state.brushingControlStyle = style
+    }
+
+    /// Stores the mode and removes all prepared images, so the next brush uses the new mode.
+    public func imageGeneratorModeSelected(_ mode: ImageGeneratorMode) {
+        imageGeneratorOverride.setValue(mode)
+        state.imageGeneratorMode = mode
+        for profile in profileManager.profiles {
+            preparedImageStore.removeAll(profile.id)
+        }
     }
 
     public func exportImportButtonTapped() {
@@ -192,7 +254,9 @@ public final class DebugMenuViewModel {
             selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
             imageRevealStyle: profile.imageRevealStyle,
             tintColor: profile.tintColor,
-            brushingReminder: profile.brushingReminder
+            brushingReminder: profile.brushingReminder,
+            usesGeneratedImages: profile.usesGeneratedImages,
+            generatedImageStyle: profile.generatedImageStyle
         )
         profileManager.addProfile(copy)
         for event in profileManager.events(for: profile.id) {
@@ -200,7 +264,8 @@ public final class DebugMenuViewModel {
                 profileID: copy.id,
                 timestamp: event.timestamp,
                 photoLocalIdentifier: event.photoLocalIdentifier,
-                isStreakKeeper: event.isStreakKeeper
+                isStreakKeeper: event.isStreakKeeper,
+                generatedPhotoLocalIdentifier: event.generatedPhotoLocalIdentifier
             ))
         }
         refreshProfiles()

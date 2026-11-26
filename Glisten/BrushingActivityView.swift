@@ -92,7 +92,15 @@ struct BrushingActivityView: View {
                 VStack(spacing: 0) {
                     Spacer()
 
-                    if case .countdown(let remaining) = viewModel.state.brushingState, !usesFloatingControl {
+                    if viewModel.state.isLoadingImage {
+                        centerCard(containerSize: containerSize) {
+                            ProgressView()
+                                .controlSize(.large)
+                                .tint(tintColor)
+                                .accessibilityLabel("Loading the picture")
+                        }
+                        .transition(.opacity)
+                    } else if case .countdown(let remaining) = viewModel.state.brushingState, !usesFloatingControl {
                         centerCard(containerSize: containerSize) {
                             Text("\(remaining)")
                                 .font(.system(size: containerSize * 0.5, weight: .bold))
@@ -121,7 +129,7 @@ struct BrushingActivityView: View {
                     }
                 }
 
-                if usesFloatingControl {
+                if usesFloatingControl, !viewModel.state.isLoadingImage {
                     let frame = geometry.frame(in: .named(Self.screenCoordinateSpace))
                     FloatingBrushingControl(
                         viewModel: viewModel,
@@ -193,11 +201,19 @@ struct BrushingActivityView: View {
             ForEach(viewModel.state.completionSummaryItems) { item in
                 HStack(spacing: 6) {
                     Image(systemName: item.systemImage)
-                        .foregroundStyle(completionColor(for: item.tone))
+                        .foregroundStyle(item.tone.color)
                     Text(item.text)
                         .fontWeight(.semibold)
                 }
                 .font(.system(size: containerSize * 0.09))
+            }
+
+            if viewModel.state.isGeneratedImage {
+                MadeFromPhotoView(
+                    seedImageData: viewModel.seedImageData,
+                    isSaved: viewModel.state.isGeneratedImageSaved,
+                    containerSize: containerSize
+                )
             }
         }
         .padding(.vertical, 24)
@@ -205,14 +221,6 @@ struct BrushingActivityView: View {
         .frame(maxWidth: containerSize * 1.5)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .frame(maxWidth: .infinity)
-    }
-
-    private func completionColor(for tone: BrushingActivityViewModel.ViewState.CompletionTone) -> Color {
-        switch tone {
-        case .token: return .yellow
-        case .dayComplete: return .green
-        case .streak: return .orange
-        }
     }
 
     private func brushingTimerView(elapsed: TimeInterval) -> some View {

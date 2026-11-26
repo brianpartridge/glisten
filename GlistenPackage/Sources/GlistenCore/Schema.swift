@@ -207,6 +207,26 @@ extension DependencyValues {
             }
         }
 
+        migrator.registerMigration("Add usesGeneratedImages to profiles") { db in
+            try #sql("""
+                ALTER TABLE "profiles"
+                ADD COLUMN "usesGeneratedImages" INTEGER NOT NULL ON CONFLICT REPLACE DEFAULT 0
+                """)
+                .execute(db)
+
+            try #sql("""
+                ALTER TABLE "profiles"
+                ADD COLUMN "generatedImageStyle" TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'Animation'
+                """)
+                .execute(db)
+
+            try #sql("""
+                ALTER TABLE "brushingEvents"
+                ADD COLUMN "generatedPhotoLocalIdentifier" TEXT
+                """)
+                .execute(db)
+        }
+
         try migrator.migrate(database)
         defaultDatabase = database
     }

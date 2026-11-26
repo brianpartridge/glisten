@@ -91,6 +91,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It shows the version as "v<version> (<build>)".
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
+- It sets the image generator for generated images (`ImageGeneratorOverride`): Real, Fake (`FakeFilterImageGenerator`: a filtered copy of the seed after 3 seconds), Fail, or Hang (never ends, so no image is made until the 120 s timeout). A change removes all cached images. Builds without the menu always use Real. Use Fake to test generated images in a simulator that cannot generate images.
 - It opens the export and import sheet.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
@@ -127,11 +128,13 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   GlistenApp.swift           ← App entry point, AppDelegate, wires real services into VMs
   *View.swift                ← SwiftUI views (one per screen, plus shared components)
   PhotoService.swift         ← RealPhotoService (Photos framework)
+  ImageGenerator.swift       ← RealImageGenerator (ImagePlayground ImageCreator)
+  MadeFromPhotoView.swift    ← "Made from this photo" row on the completion card for a generated image
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
   Mute.swift                 ← Detects the hardware mute switch (plays mute.aiff)
   MuteWarningButton.swift    ← Yellow mute bar button and its popover (MuteWarningToolbarItem)
   FloatingBrushingControl.swift ← Floating brushing control: glass pause button, progress ring, drag to a corner
-  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView and DebugMenuPresenter (window gesture)
+  DebugMenu/                 ← DEBUG_MENU only: DebugMenuView, DebugMenuPresenter (window gesture), FakeFilterImageGenerator
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
@@ -194,7 +197,10 @@ Pure logic (enum namespaces, injectable dates and calendars):
 
 Service boundaries:
 
-- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`
+- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`. `FakePhotoService.savedImages` records each `saveImageToLibrary` call, and `savedPhotoIdentifier` sets its result
+- `GeneratedImageStyle.swift` — `GeneratedImageStyle` (Animation, Illustration, Sketch, Mix; raw values are stored)
+- `GeneratedImagePreparer.swift` — `GeneratedImagePreparer`, `PreparedImage`, `PreparedImageStore` (`@Dependency(\.preparedImageStore)`), `SeedPhotoSelection`, and `ImageGeneration` (generation and waits with a timeout)
+- `ImageGenerator.swift` — `ImageGenerator` protocol + `FakeImageGenerator` + `ImageGenerationError`. `RealImageGenerator` is in the app target
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
 - `KeyValueStore.swift` — `KeyValueStore` protocol + `RealKeyValueStore` (over `UserDefaults`) + `FakeKeyValueStore` (in memory), registered as `@Dependency(\.keyValueStore)`
 
@@ -216,8 +222,8 @@ Tables (all `STRICT`, UUID text primary keys):
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
-| `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it. `usesGeneratedImages` (INTEGER, NOT NULL, default 0) and `generatedImageStyle` (TEXT, NOT NULL, default 'Animation') are the experimental image generation settings |
+| `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events. `generatedPhotoLocalIdentifier` (TEXT, nullable) is the saved generated image of the brush |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
 
 Rules:
@@ -231,9 +237,9 @@ Rules:
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator sets `eraseDatabaseOnSchemaChange`. A migration that you append keeps the simulator data. The simulator database is erased when an older branch runs after a newer migration was applied, or when an applied migration was edited, renamed, or removed. A device never erases the database.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
-- Export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The export writes format version 2: a JSON object with `formatVersion: 2` and `profiles`. Each profile holds all its data columns, the milestone record, its `brushingEvents` (with `isStreakKeeper`), and its `tokenLedgerEntries` (with `brushingEventID`). Dates are ISO 8601 strings with milliseconds.
-- The `ExportV2` types are frozen. Do not encode the `@Table` structs in an export. For a new field, add a version 3 with its own types and keep the version 2 decoder. A new column that the format does not carry gets its database default on import.
-- Import reads version 2 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
+- Export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The export writes format version 3: a JSON object with `formatVersion: 3` and `profiles`. Each profile holds all its data columns, the milestone record, the generated image settings, its `brushingEvents` (with `isStreakKeeper` and `generatedPhotoLocalIdentifier`), and its `tokenLedgerEntries` (with `brushingEventID`). Version 3 uses the encoder, decoder, and date rules of `ExportV2`. Dates are ISO 8601 strings with milliseconds.
+- The `ExportV2` and `ExportV3` types are frozen. Do not encode the `@Table` structs in an export. For a new field, add a version 4 with its own types and keep the older decoders. An import changes a version 2 file into version 3 (`ExportV3.File.init(_:)`) with the database defaults for the new fields, then inserts version 3. A new column that the format does not carry gets its database default on import.
+- Import reads versions 2 and 3 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
 - Import replaces all profiles, events, and ledger entries in one write transaction, so an error changes nothing. Each insert names its columns.
 - Export reads all tables in one read transaction and throws on a read error, so a failed read never gives a partial file.
 
@@ -271,6 +277,21 @@ Floating control (issue #72): when `state.controlStyle` is `.floating`, `Brushin
 
 Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this profile has never seen; otherwise avoid the most recently used half of the album.
 
+Generated images (experimental): when `Profile.usesGeneratedImages` is true and the profile has an album, a brush can reveal an image that `ImageGenerator` made from a random album photo, the seed. Generated images are best effort: a brush never waits for a generation.
+
+- `GeneratedImagePreparer` makes the images. There is one for the app, in `BrushingActivityServices.imagePreparer`. It runs at most one preparation for each profile. It keeps the images in `@Dependency(\.preparedImageStore)`: one JSON file for each image, in a folder for each profile (`Caches/PreparedImages/<profile UUID>/`), so the system can delete them when it needs space. Tests and previews keep them in memory. All file reads and writes run off the main actor.
+- Cache rules: each profile has at most `GeneratedImagePreparer.maximumCachedImages` (3) images, in use or not. A preparation makes no image when the cache is full. An image counts only while its `style` is the profile's current `generatedImageStyle`, and a preparation removes images of an old style that no brush uses. A generation that takes longer than `GeneratedImagePreparer.generationTimeout` (120 s) is cancelled.
+- A preparation starts only when brushing starts (`startBrushing()`), so the next image is made during the brush. The first brush of a profile has no cached image, so it reveals an album photo.
+- Loading: `state.isLoadingImage` is true for each brush with an album until `loadPhoto()` ends. The view shows a spinner, and `viewAppeared()` does not start the countdown. `loadPhoto()` takes the oldest cached image with `takeImage(for:)`, or else loads an album photo. Then the countdown starts, unless the view disappeared.
+- Images in use: a taken image is in use, so no other brush gets it. A brush that closes before completion calls `releaseImage`, so the next brush can use the image. A view that closed during the load releases the image at once.
+- Seed choice: `SeedPhotoSelection` uses the usual photo choice rules and passes the saved generated images of the profile's events as `excludedIdentifiers`. `RealPhotoService` also adds each saved image to the "Glisten Pictures" album (its identifier is in `UserDefaults`), skips all photos of that album as seeds, and does not list that album in the album picker. So a generated image is never a seed, also when the database has no link to it.
+- Style: the generator gets the profile's `generatedImageStyle`. For `.mix`, the preparer picks one of `drawableStyles` with `@Dependency(\.withRandomNumberGenerator)`.
+- Completion: the event stores the seed in `photoLocalIdentifier`, so the photo choice rules still apply. The view model saves the generated image to the photo library with `PhotoService.saveImageToLibrary`, writes the new identifier to `generatedPhotoLocalIdentifier`, then calls `finishImage`, which deletes the cache file (`generatedImageSaveTask`). A failed save deletes the file too, so the next brush does not show it again. After a save, `state.isGeneratedImageSaved` is true. Views that show the photo of a brush use `BrushingEvent.displayPhotoLocalIdentifier`, the saved image or else the seed. There is no Save or Share button: the save is automatic, and a parent can share the image from the Photos app.
+- The completion card shows `MadeFromPhotoView`: a thumbnail of the seed (`seedImageData`) and "Saved to Photos" after the save.
+- `RealImageGenerator` uses `ImageCreator` with the requested style. When the device does not offer it, the generator uses the first available style of `.animation`, `.illustration`, and `.sketch`. On iOS 27 and later it asks for the supported size nearest to the screen in pixels (`ImagePlaygroundOptions.sizeSpecification`). iOS 26 has no size option, so the reveal fills the screen as for a photo. It needs a device with Apple Intelligence turned on. Apple deprecates `ImageCreator` in iOS 27.
+- Form: the Image Style picker shows only when the toggle is on. The toggle is disabled when the device cannot generate images, unless the setting is already on or the debug menu selects a fake generator. The footer says that the pictures are made on the device, that Glisten sends no photos anywhere, and that each picture goes to the photo library. Turning the setting off and a style change remove all cached images of the profile. In DEBUG_MENU builds, the edit screen has a Debug section with Clear Generated Images (`clearGeneratedImagesButtonTapped()`), which removes the cached images of that profile.
+- Delete: `ProfileManager.deleteProfile` removes the cache folder of the profile, so each delete path clears it. A generation that ends after a delete can still write a file, so `ProfileManager.removeOrphanedImageCaches()` removes each cache folder that has no profile. `GlistenApp` calls it at launch, and `importProfiles` calls it after an import. It does nothing when the database read fails, so a read error never deletes a cache.
+
 ### Tokens and rewards
 
 `TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`) and redemption (`redeemStreakKeeper`, transactional). The balance is `max(0, SUM(amount))`. The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules. Only the Streak Keeper is implemented; badges are a design only.
@@ -291,7 +312,7 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - `NotificationScheduler` — injected into all VMs that schedule notifications; `FakeNotificationScheduler` is the default (used in tests); `RealNotificationScheduler.shared` is passed from `GlistenApp`
 - `PhotoService` — protocol in package; `RealPhotoService` in Xcode target; `FakePhotoService` in package for tests
 - UIKit closures — `onSetIdleTimerDisabled`, `onObserveBackground`, `onUpdateTipParameters`, etc. are injected as optional closures; views or `GlistenApp` provide them, tests omit them
-- `BrushingActivityServices` — the sound manager factory, UIKit closures, and the brush duration and control style providers for the brushing screen. Both values are read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
+- `BrushingActivityServices` — the sound manager factory, the image generator factory, the one `GeneratedImagePreparer`, UIKit closures, and the brush duration and control style providers for the brushing screen. Both values are read when a brush starts, so debug menu changes apply to the next brush. `GlistenApp` passes `.live` to `ProfileListViewModel`, which passes it to each `ProfileDetailViewModel`
 - `DeviceMuteMonitor` — made once by `GlistenApp` with an `onRegisterMuteCallback` closure over `Mute.shared`. `Mute.shared.notify` holds one callback, so never register it from a screen. Pass the monitor down: `ProfileListViewModel` → `ProfileDetailViewModel` → `BrushingActivityViewModel` (`deviceMuteMonitor:`). The default is a monitor that is never muted
 - The brushing screen's view model: `ProfileDetailViewModel.startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile, with the parent's `BrushingActivityServices`, `DeviceMuteMonitor`, `notificationScheduler`, and photo service. The navigation destination only shows it, and `brushingActivityDisappeared(_:)` releases it
 
