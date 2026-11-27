@@ -138,7 +138,7 @@ struct DebugMenuViewModelTests {
         preparedImageStore.save(image, profile.id)
         let viewModel = makeViewModel(manager: manager)
         #expect(viewModel.state.imageGeneratorMode == .real)
-        #expect(viewModel.state.imageGeneratorModeOptions == [.real, .fake, .failure, .timeout])
+        #expect(viewModel.state.imageGeneratorModeOptions == [.real, .slow, .failure, .timeout])
 
         viewModel.imageGeneratorModeSelected(.timeout)
 

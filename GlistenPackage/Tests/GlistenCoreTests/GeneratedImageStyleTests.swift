@@ -12,6 +12,10 @@ struct GeneratedImageStyleTests {
         #expect(GeneratedImageStyle.allCases.map(\.rawValue) == ["Animation", "Illustration", "Sketch", "Mix"])
     }
 
+    @Test func titlesAreTheNewNames() {
+        #expect(GeneratedImageStyle.allCases.map(\.title) == ["Cartoon", "Comic", "Sketch", "Mix"])
+    }
+
     @Test(arguments: GeneratedImageStyle.drawableStyles)
     func drawableStyleResolvesToItself(style: GeneratedImageStyle) {
         var generator = SeededRandomNumberGenerator(seed: 0)

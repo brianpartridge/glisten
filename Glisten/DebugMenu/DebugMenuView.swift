@@ -77,7 +77,7 @@ struct DebugMenuView: View {
                 } header: {
                     Text("Image Generator")
                 } footer: {
-                    Text("For profiles with Generated Images. Fake filters the photo after 3 seconds. "
+                    Text("For profiles with Generated Images. Slow waits 5 seconds before the filter. "
                         + "Fail always fails. Hang never ends, so no image is made. "
                         + "A change removes the cached images.")
                 }

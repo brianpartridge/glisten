@@ -74,13 +74,12 @@ public struct BrushingControlStyleOverride: Sendable {
 
 // MARK: - Image generator override
 
-/// The image generator that the debug menu selects. Most simulators cannot generate images,
-/// so the fake choices let you test the feature there.
+/// The image generator that the debug menu selects.
 public enum ImageGeneratorMode: Int, CaseIterable, Sendable {
-    /// Apple's image generation.
+    /// The Core Image generator.
     case real = 0
-    /// A filtered copy of the seed photo, after a short delay.
-    case fake = 1
+    /// The Core Image generator after a 5 second delay, so you can watch the progress.
+    case slow = 1
     /// A generation that always fails.
     case failure = 2
     /// A generation that never ends, so the brush times out.
@@ -88,8 +87,8 @@ public enum ImageGeneratorMode: Int, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .real: "Real"
-        case .fake: "Fake"
+        case .real: "Normal"
+        case .slow: "Slow"
         case .failure: "Fail"
         case .timeout: "Hang"
         }

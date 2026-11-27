@@ -71,7 +71,7 @@ struct GeneratedImageDebugViewModelTests {
 
         #expect(viewModel.state.message == "No image. See the log.")
         #expect(viewModel.logEntries.first?.outcome == .failed)
-        #expect(viewModel.logEntries.first?.detail == "Animation: The generator returned no image.")
+        #expect(viewModel.logEntries.first?.detail == "Cartoon: The generator returned no image.")
     }
 
     @Test func generateNowNeedsTheSetting() async {

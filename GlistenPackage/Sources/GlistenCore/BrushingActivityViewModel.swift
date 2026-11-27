@@ -72,9 +72,6 @@ public struct BrushingActivityServices {
     /// The one preparer of generated images for the app. Keep one services value for the app,
     /// so all screens share it.
     public var imagePreparer: GeneratedImagePreparer
-    /// Whether a brush makes the next image in the background. iOS 27 has no background
-    /// generation, so the live value is false there, unless the debug menu selects a fake.
-    public var preparesImagesDuringBrush: @MainActor () -> Bool
 
     public init(
         makeSoundManager: @MainActor @escaping () -> any SoundManager = { FakeSoundManager() },
@@ -84,8 +81,7 @@ public struct BrushingActivityServices {
         brushingDuration: @MainActor @escaping () -> TimeInterval? = { nil },
         brushingControlStyle: @MainActor @escaping () -> BrushingControlStyle = { .legacy },
         makeImageGenerator: @MainActor @escaping () -> any ImageGenerator = { FakeImageGenerator() },
-        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer(),
-        preparesImagesDuringBrush: @MainActor @escaping () -> Bool = { true }
+        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer()
     ) {
         self.makeSoundManager = makeSoundManager
         self.onSetIdleTimerDisabled = onSetIdleTimerDisabled
@@ -95,7 +91,6 @@ public struct BrushingActivityServices {
         self.brushingControlStyle = brushingControlStyle
         self.makeImageGenerator = makeImageGenerator
         self.imagePreparer = imagePreparer
-        self.preparesImagesDuringBrush = preparesImagesDuringBrush
     }
 }
 
@@ -194,7 +189,6 @@ public final class BrushingActivityViewModel {
     private let photoService: any PhotoService
     private let imageGenerator: any ImageGenerator
     private let imagePreparer: GeneratedImagePreparer
-    private let preparesImagesDuringBrush: Bool
     /// The cached image that this brush uses, when the cache had one.
     private var preparedImage: PreparedImage?
     /// True after the completed brush passed its image to the photo library save.
@@ -258,15 +252,13 @@ public final class BrushingActivityViewModel {
         brushingDuration: TimeInterval? = nil,
         controlStyle: BrushingControlStyle = .legacy,
         imageGenerator: any ImageGenerator = FakeImageGenerator(),
-        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer(),
-        preparesImagesDuringBrush: Bool = true
+        imagePreparer: GeneratedImagePreparer = GeneratedImagePreparer()
     ) {
         self.profileManager = profileManager
         self.profile = profile
         self.photoService = photoService
         self.imageGenerator = imageGenerator
         self.imagePreparer = imagePreparer
-        self.preparesImagesDuringBrush = preparesImagesDuringBrush
         self.dismiss = dismiss
         self.onBrushingCompleted = onBrushingCompleted
         self.soundManager = soundManager ?? FakeSoundManager()
@@ -517,7 +509,7 @@ public final class BrushingActivityViewModel {
 
     /// Starts the preparation of the image for the next brush, while this brush runs.
     private func prepareNextImage() {
-        guard profile.usesGeneratedImages, preparesImagesDuringBrush else { return }
+        guard profile.usesGeneratedImages else { return }
         imagePreparer.prepareImage(
             for: profile,
             events: profileManager.events(for: profile.id),

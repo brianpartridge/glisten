@@ -17,11 +17,21 @@ public enum GeneratedImageStyle: String, Codable, CaseIterable, Sendable, QueryB
     /// The styles that the generator can draw. `mix` is not one of them.
     public static let drawableStyles: [GeneratedImageStyle] = [.animation, .illustration, .sketch]
 
+    /// The name that the app shows. The raw values are the names of an earlier design.
+    public var title: String {
+        switch self {
+        case .animation: "Cartoon"
+        case .illustration: "Comic"
+        case .sketch: "Sketch"
+        case .mix: "Mix"
+        }
+    }
+
     public var description: String {
         switch self {
-        case .animation: return "A bright 3D cartoon"
-        case .illustration: return "A flat drawing with bold shapes"
-        case .sketch: return "A pencil sketch"
+        case .animation: return "Bright, flat colors with dark outlines"
+        case .illustration: return "A comic book look with halftone dots"
+        case .sketch: return "Pencil lines on light gray"
         case .mix: return "A different style for each brush"
         }
     }

@@ -726,41 +726,23 @@ extension BrushingActivityServices {
             },
             brushingDuration: { Self.debugBrushingDuration },
             brushingControlStyle: { Self.debugBrushingControlStyle },
-            makeImageGenerator: { Self.imageGenerator },
-            preparesImagesDuringBrush: { Self.preparesImagesDuringBrush }
+            makeImageGenerator: { Self.imageGenerator }
         )
     }
 
-    /// The real generator, or in DEBUG_MENU builds the generator that the debug menu selects.
+    /// The Core Image generator, or in DEBUG_MENU builds the generator that the debug menu
+    /// selects.
     private static var imageGenerator: any ImageGenerator {
-        let real = RealImageGenerator(targetPixelSize: screenPixelSize)
         #if DEBUG_MENU
         switch ImageGeneratorOverride().value {
-        case .real: return real
-        case .fake: return FakeFilterImageGenerator()
+        case .real: return CoreImageFilterGenerator()
+        case .slow: return CoreImageFilterGenerator(delay: .seconds(5))
         case .failure: return FakeImageGenerator(result: .failure(.noImage))
         case .timeout: return FakeImageGenerator(waitsForCancellation: true)
         }
         #else
-        return real
+        return CoreImageFilterGenerator()
         #endif
-    }
-
-    /// False on iOS 27 and later, where `ImageCreator` throws `notSupported`. There a parent
-    /// makes pictures in the Image Playground sheet. A fake generator from the debug menu
-    /// still runs during brushes.
-    private static var preparesImagesDuringBrush: Bool {
-        #if DEBUG_MENU
-        if ImageGeneratorOverride().value != .real { return true }
-        #endif
-        if #available(iOS 27.0, *) { return false }
-        return true
-    }
-
-    /// The portrait size of the screen in pixels, for generated images. Nil with no window scene.
-    private static var screenPixelSize: CGSize? {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.screen.nativeBounds.size
     }
 
     /// The duration from the debug menu. Builds without DEBUG_MENU never read it.

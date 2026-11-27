@@ -83,7 +83,7 @@ public final class GeneratedImagePreparer {
             return nil
         }
         imagesInUse[profile.id, default: []].insert(image.id)
-        addLog(.used, profile.id, "The brush took a \(image.style.rawValue) image. Cached: \(images.count).")
+        addLog(.used, profile.id, "The brush took a \(image.style.title) image. Cached: \(images.count).")
         return image
     }
 
@@ -97,35 +97,6 @@ public final class GeneratedImagePreparer {
         releaseImage(imageID, for: profileID)
         let store = store
         await Task.detached { store.remove(imageID, profileID) }.value
-    }
-
-    /// A random seed photo for the profile and its data, by the usual seed rules. Returns nil
-    /// when the profile has no album, or the album has no photo that can be a seed.
-    public func seedPhoto(
-        for profile: Profile,
-        events: [BrushingEvent],
-        photoService: any PhotoService
-    ) async -> (identifier: String, data: Data)? {
-        guard let albumIdentifier = profile.selectedAlbumIdentifier else { return nil }
-        return await loadSeed(from: albumIdentifier, events: events, photoService: photoService, profileID: profile.id)
-    }
-
-    /// Adds an image that a person made in Image Playground to the cache of the profile.
-    /// Returns false, and adds nothing, when the cache is full.
-    @discardableResult
-    public func addImage(_ data: Data, seedPhotoIdentifier: String, for profile: Profile) async -> Bool {
-        let count = await removeOldStyles(for: profile)
-        guard count < Self.maximumCachedImages else {
-            addLog(.skipped, profile.id, "The cache is full (\(count) images).")
-            return false
-        }
-        let image = PreparedImage(
-            imageData: data, seedPhotoIdentifier: seedPhotoIdentifier, style: profile.generatedImageStyle
-        )
-        let store = store
-        await Task.detached { store.save(image, profile.id) }.value
-        addLog(.generated, profile.id, "Made in Image Playground, \(data.count / 1_024) KB.")
-        return true
     }
 
     /// Removes all cached images of the profile, also an image in use.
@@ -187,7 +158,7 @@ public final class GeneratedImagePreparer {
             case .success(let generated):
                 data = generated
             case .failure(let failure):
-                self.addLog(.failed, profile.id, "\(drawnStyle.rawValue): \(failure.description)", since: start)
+                self.addLog(.failed, profile.id, "\(drawnStyle.title): \(failure.description)", since: start)
                 return nil
             }
             self.progress[profile.id]?.phase = .saving
@@ -196,7 +167,8 @@ public final class GeneratedImagePreparer {
             )
             await Task.detached { store.save(image, profile.id) }.value
             let kilobytes = data.count / 1_024
-            self.addLog(.generated, profile.id, "\(drawnStyle.rawValue), \(kilobytes) KB.", since: start)
+            let detail = "\(drawnStyle.title), \(kilobytes) KB, \(imageGenerator.name)."
+            self.addLog(.generated, profile.id, detail, since: start)
             return image
         }
         preparations[profile.id] = task

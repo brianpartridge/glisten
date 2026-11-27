@@ -58,19 +58,19 @@ struct GenerationLogTests {
         let entry = try #require(preparer.log.last)
         #expect(entry.outcome == .generated)
         #expect(entry.profileID == profile.id)
-        #expect(entry.detail.hasPrefix("Animation"))
+        #expect(entry.detail.hasPrefix("Cartoon"))
         #expect(entry.duration == 0)
     }
 
     @Test func logRecordsTheErrorOfAFailure() async throws {
         let preparer = makePreparer()
-        let generator = FakeImageGenerator(result: .failure(.failed("conceptsRequirePersonIdentity")))
+        let generator = FakeImageGenerator(result: .failure(.failed("a test failure")))
 
         _ = await prepare(preparer, generator: generator)?.value
 
         let entry = try #require(preparer.log.last)
         #expect(entry.outcome == .failed)
-        #expect(entry.detail == "Animation: conceptsRequirePersonIdentity")
+        #expect(entry.detail == "Cartoon: a test failure")
     }
 
     @Test func logRecordsAFullCache() async throws {
@@ -95,7 +95,7 @@ struct GenerationLogTests {
             _ = await task?.value
 
             #expect(preparer.log.last?.outcome == .failed)
-            #expect(preparer.log.last?.detail == "Animation: No image after 120 seconds.")
+            #expect(preparer.log.last?.detail == "Cartoon: No image after 120 seconds.")
         }
     }
 

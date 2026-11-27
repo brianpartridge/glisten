@@ -5,13 +5,22 @@
 
 import Foundation
 
-/// Makes a new image from a seed image. The app target supplies `RealImageGenerator`, which
-/// uses Apple's on-device image generation. Package code and tests use `FakeImageGenerator`.
+/// Makes a new image from a seed image. This is the one point where an image engine plugs in.
+///
+/// The app uses only this protocol. `GeneratedImagePreparer` calls it, and
+/// `BrushingActivityServices.makeImageGenerator` picks the implementation:
+/// - `CoreImageFilterGenerator`: built-in Core Image filters. It is the live engine.
+/// - `FakeImageGenerator`: tests, and the Fail and Hang modes of the debug menu.
+///
+/// To add an engine, add a type that conforms to this protocol, and return it from
+/// `makeImageGenerator` in `BrushingActivityServices.live`. Nothing else changes.
 @MainActor
 public protocol ImageGenerator: Sendable {
+    /// A short name for the log, for example "Core Image".
+    var name: String { get }
+
     /// Returns the bytes of a new image that looks like the seed image, in `style`.
-    /// `style` is never `.mix`. When the device does not offer `style`, the generator uses
-    /// another style. Throws when the device cannot generate images or the generation fails.
+    /// `style` is never `.mix`. Throws when the generation fails.
     func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data
 }
 
@@ -44,6 +53,8 @@ public final class FakeImageGenerator: ImageGenerator {
     public var waitsForCancellation: Bool
     public private(set) var seedImages: [Data] = []
     public private(set) var styles: [GeneratedImageStyle] = []
+
+    public var name: String { "Fake" }
 
     public init(
         result: Result<Data, ImageGenerationError> = .failure(.unavailable),

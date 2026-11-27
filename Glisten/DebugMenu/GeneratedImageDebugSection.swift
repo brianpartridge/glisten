@@ -75,7 +75,7 @@ private struct ProgressRow: View {
             ProgressView()
             VStack(alignment: .leading, spacing: 2) {
                 Text(progress.phase.rawValue)
-                Text(progress.style.rawValue)
+                Text(progress.style.title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -5,29 +5,14 @@
 //  Created by Brian Partridge on 11/5/25.
 //
 
-import ImagePlayground
 import SwiftUI
 import UIKit
 import GlistenCore
 
 struct ProfileCreationView: View {
     @State var viewModel: ProfileCreationViewModel
-    @Environment(\.supportsImagePlayground) private var systemSupportsImagePlayground
-
-    /// True when the device can generate images. In DEBUG_MENU builds, a fake generator from
-    /// the debug menu counts too.
-    private var supportsImagePlayground: Bool {
-        #if DEBUG_MENU
-        if ImageGeneratorOverride().value != .real { return true }
-        #endif
-        return systemSupportsImagePlayground
-    }
-
     private var imageGenerationFooter: String {
-        if !supportsImagePlayground {
-            return "Generated images need a device with Apple Intelligence turned on. Brushes reveal the album photo."
-        }
-        var text = "Each brush reveals a new picture that Apple Intelligence makes from a random photo in the album."
+        var text = "Each brush reveals a picture that the app makes from a random photo in the album."
         if viewModel.state.usesGeneratedImages {
             text += " \(viewModel.state.generatedImageStyle.description)."
         }
@@ -170,20 +155,14 @@ struct ProfileCreationView: View {
 
                 Section(header: Text("Experimental"), footer: Text(imageGenerationFooter)) {
                     Toggle("Generated Images", isOn: $viewModel.state.usesGeneratedImages)
-                        .disabled(!supportsImagePlayground && !viewModel.state.usesGeneratedImages)
 
                     if viewModel.state.usesGeneratedImages {
                         Picker("Image Style", selection: $viewModel.state.generatedImageStyle) {
                             ForEach(GeneratedImageStyle.allCases, id: \.self) { style in
-                                Text(style.rawValue).tag(style)
+                                Text(style.title).tag(style)
                             }
                         }
                         .pickerStyle(.menu)
-                    }
-
-                    if viewModel.state.usesGeneratedImages, systemSupportsImagePlayground,
-                       let pictureMaker = viewModel.pictureMakerViewModel {
-                        PictureMakerRow(viewModel: pictureMaker, style: viewModel.state.generatedImageStyle)
                     }
                 }
 

@@ -187,23 +187,6 @@ struct BrushingActivityImageGenerationTests {
         }
     }
 
-    @Test func brushWithoutBackgroundGenerationPreparesNothing() async {
-        await withMainSerialExecutor {
-            let fixture = GeneratedImageFixture(storedImages: [Fixture.cachedImage()], preparesImagesDuringBrush: false)
-            fixture.model.viewAppeared()
-            await fixture.model.loadPhoto()
-
-            await fixture.clock.advance(by: .seconds(3))
-            await Task.megaYield()
-
-            #expect(fixture.model.state.brushingState == .brushing(elapsed: 0))
-            #expect(fixture.model.state.isGeneratedImage)
-            #expect(fixture.generator.seedImages.isEmpty)
-            #expect(fixture.store.load(fixture.profile.id).count == 1)
-            fixture.model.viewDisappeared()
-        }
-    }
-
     @Test func nothingIsPreparedBeforeBrushingStarts() async {
         let fixture = Fixture()
         fixture.model.viewAppeared()
