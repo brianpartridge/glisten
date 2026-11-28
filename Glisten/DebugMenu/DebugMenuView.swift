@@ -90,6 +90,9 @@ struct DebugMenuView: View {
                 )
 
                 Section("Data") {
+                    NavigationLink("Storage") {
+                        StorageView(downloader: .shared)
+                    }
                     Button("Export and Import") {
                         viewModel.exportImportButtonTapped()
                     }
