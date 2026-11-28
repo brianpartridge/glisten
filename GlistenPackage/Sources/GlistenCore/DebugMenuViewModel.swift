@@ -255,6 +255,16 @@ public final class DebugMenuViewModel {
         )
     }
 
+    /// The SD Tuning screen for the album of the profile.
+    public func makeStableDiffusionTuningViewModel(profileID: UUID) -> StableDiffusionTuningViewModel {
+        let profile = profileManager.getProfile(by: profileID)
+        return StableDiffusionTuningViewModel(
+            profileName: profile?.name ?? "",
+            albumIdentifier: profile?.selectedAlbumIdentifier,
+            photoService: photoService
+        )
+    }
+
     public func exportImportButtonTapped() {
         profileTransferViewModel = ProfileTransferViewModel(
             profileManager: profileManager,

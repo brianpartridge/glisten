@@ -42,7 +42,7 @@ struct StableDiffusionGeneratorTests {
     }
 
     @Test func eachDrawableStyleHasItsOwnPrompt() {
-        let prompts = Set(GeneratedImageStyle.drawableStyles.map(StableDiffusionGenerator.prompt(for:)))
+        let prompts = Set(GeneratedImageStyle.drawableStyles.map { StableDiffusionSettings.defaults(for: $0).prompt })
 
         #expect(prompts.count == GeneratedImageStyle.drawableStyles.count)
     }

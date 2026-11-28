@@ -100,12 +100,19 @@ struct DebugMenuView: View {
                             NavigationLink("\(profile.name): Filter Demo") {
                                 FilterDemoView(viewModel: viewModel.makeFilterDemoViewModel(profileID: profile.id))
                             }
+                            NavigationLink("\(profile.name): SD Tuning") {
+                                StableDiffusionTuningView(
+                                    viewModel: viewModel.makeStableDiffusionTuningViewModel(profileID: profile.id)
+                                )
+                            }
                         }
                     } header: {
                         Text("Generated Images")
                     } footer: {
                         Text("Cached Images shows the images that wait for the next brushes. "
-                            + "Filter Demo applies each filter to photos from the profile's album.")
+                            + "Filter Demo applies each filter to photos from the profile's album. "
+                            + "SD Tuning generates Stable Diffusion images from one album photo "
+                            + "with settings that you change.")
                     }
 
                     Section {

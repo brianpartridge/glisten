@@ -13,18 +13,24 @@ import UniformTypeIdentifiers
 
 /// An `ImageGenerator` that runs Stable Diffusion 1.5 on the device, from the seed photo.
 ///
-/// It uses image-to-image: the seed photo is the start, and `strength` controls how far the
-/// result moves from it. The model must be in `StableDiffusionModel.folder`. The debug menu
+/// It uses image-to-image: the seed photo is the start, and the `StableDiffusionSettings` of
+/// the style control the prompt and how far the result moves from it. The model must be in
+/// `StableDiffusionModel.folder`. The debug menu
 /// downloads it. Each generation loads the model and unloads it at the end, so the app uses
 /// the memory only while it generates. The safety checker blocks unsafe results.
 @MainActor
 public final class StableDiffusionGenerator: ImageGenerator {
+    /// The result of one generation.
+    public struct Output: Sendable {
+        public var imageData: Data
+        /// The random seed that the generation used.
+        public var seed: UInt32
+        /// The load time, the step time, and the peak memory, for the log.
+        public var detail: String
+    }
+
     /// The side of the square image that the model uses.
     nonisolated static let imageSide = 512
-    /// How far the result moves from the seed photo, from 0 to 1.
-    nonisolated static let strength: Float = 0.6
-    /// The steps for a strength of 1. The pipeline runs `stepCount * strength` steps.
-    nonisolated static let stepCount = 25
 
     public var name: String { "Stable Diffusion" }
     /// The first load compiles the model for the Neural Engine. That can take minutes.
@@ -32,13 +38,29 @@ public final class StableDiffusionGenerator: ImageGenerator {
     public private(set) var lastDetail: String?
 
     private let modelFolder: URL
+    private let settings: @MainActor (GeneratedImageStyle) -> StableDiffusionSettings
 
-    public init(modelFolder: URL = StableDiffusionModel.folder) {
+    /// `settings` gives the settings for a style. By default, the settings that the debug
+    /// tuning screen saved, or the defaults in the code.
+    public init(
+        modelFolder: URL = StableDiffusionModel.folder,
+        settings: @escaping @MainActor (GeneratedImageStyle) -> StableDiffusionSettings = {
+            StableDiffusionSettingsOverride().settings(for: $0)
+        }
+    ) {
         self.modelFolder = modelFolder
+        self.settings = settings
     }
 
     public func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data {
         lastDetail = nil
+        let output = try await generate(from: seedImageData, settings: settings(style))
+        lastDetail = output.detail
+        return output.imageData
+    }
+
+    /// Generates one image with the settings. The debug tuning screen calls this directly.
+    public func generate(from seedImageData: Data, settings: StableDiffusionSettings) async throws -> Output {
         guard StableDiffusionModel.isInstalled else {
             throw ImageGenerationError.failed(
                 "The Stable Diffusion model is not downloaded. Download it in the debug menu."
@@ -46,44 +68,20 @@ public final class StableDiffusionGenerator: ImageGenerator {
         }
         let folder = modelFolder
         let cancelled = CancellationFlag()
-        let output = try await withTaskCancellationHandler {
-            try await Task.detached(priority: .utility) {
-                try Self.run(seed: seedImageData, style: style, folder: folder, cancelled: cancelled)
+        return try await withTaskCancellationHandler {
+            try await Task.detached(priority: .userInitiated) {
+                try Self.run(seed: seedImageData, settings: settings, folder: folder, cancelled: cancelled)
             }.value
         } onCancel: {
             cancelled.set()
         }
-        lastDetail = output.detail
-        return output.imageData
     }
-
-    // MARK: - Prompts
-
-    nonisolated static func prompt(for style: GeneratedImageStyle) -> String {
-        switch style {
-        case .animation, .mix:
-            "a colorful 3d animated movie scene, cute cartoon characters, bright flat colors, "
-                + "soft lighting, cheerful, for children"
-        case .illustration:
-            "a comic book illustration, bold black ink outlines, halftone shading, vibrant colors"
-        case .sketch:
-            "a pencil sketch drawing, graphite shading, hand drawn, on white paper"
-        }
-    }
-
-    nonisolated static let negativePrompt =
-        "photo, photorealistic, blurry, low quality, scary, dark, text, watermark, deformed, ugly"
 
     // MARK: - Generation
 
-    private struct Output: Sendable {
-        var imageData: Data
-        var detail: String
-    }
-
     private nonisolated static func run(
         seed: Data,
-        style: GeneratedImageStyle,
+        settings: StableDiffusionSettings,
         folder: URL,
         cancelled: CancellationFlag
     ) throws -> Output {
@@ -107,13 +105,13 @@ public final class StableDiffusionGenerator: ImageGenerator {
         let loaded = clock.now
         try checkCancellation(cancelled)
 
-        var configuration = PipelineConfiguration(prompt: prompt(for: style))
-        configuration.negativePrompt = negativePrompt
+        var configuration = PipelineConfiguration(prompt: settings.prompt)
+        configuration.negativePrompt = settings.negativePrompt
         configuration.startingImage = startingImage
-        configuration.strength = strength
-        configuration.stepCount = stepCount
-        configuration.seed = UInt32.random(in: 0...UInt32.max)
-        configuration.guidanceScale = 7.5
+        configuration.strength = settings.strength
+        configuration.stepCount = settings.stepCount
+        configuration.seed = settings.seed ?? UInt32.random(in: 0...UInt32.max)
+        configuration.guidanceScale = settings.guidanceScale
         configuration.schedulerType = .dpmSolverMultistepScheduler
 
         var steps = 0
@@ -132,9 +130,10 @@ public final class StableDiffusionGenerator: ImageGenerator {
         }
         guard let data = jpegData(from: image) else { throw ImageGenerationError.noImage }
 
-        let detail = "load \(seconds(loaded - start)), \(steps) steps in \(seconds(generated - loaded)), "
+        let detail = "seed \(configuration.seed), load \(seconds(loaded - start)), "
+            + "\(steps) steps in \(seconds(generated - loaded)), "
             + "peak memory \(StableDiffusionModel.sizeText(Int64(peakMemory)))"
-        return Output(imageData: data, detail: detail)
+        return Output(imageData: data, seed: configuration.seed, detail: detail)
     }
 
     private nonisolated static func checkCancellation(_ cancelled: CancellationFlag) throws {
