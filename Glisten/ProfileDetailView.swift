@@ -739,6 +739,7 @@ extension BrushingActivityServices {
         case .slow: return CoreImageFilterGenerator(delay: .seconds(5))
         case .failure: return FakeImageGenerator(result: .failure(.noImage))
         case .timeout: return FakeImageGenerator(waitsForCancellation: true)
+        case .stableDiffusion: return StableDiffusionGenerator()
         }
         #else
         return CoreImageFilterGenerator()

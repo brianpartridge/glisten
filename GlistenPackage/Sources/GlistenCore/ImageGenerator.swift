@@ -10,6 +10,7 @@ import Foundation
 /// The app uses only this protocol. `GeneratedImagePreparer` calls it, and
 /// `BrushingActivityServices.makeImageGenerator` picks the implementation:
 /// - `CoreImageFilterGenerator`: built-in Core Image filters. It is the live engine.
+/// - `StableDiffusionGenerator`: Stable Diffusion on the device. The debug menu selects it.
 /// - `FakeImageGenerator`: tests, and the Fail and Hang modes of the debug menu.
 ///
 /// To add an engine, add a type that conforms to this protocol, and return it from
@@ -22,6 +23,17 @@ public protocol ImageGenerator: Sendable {
     /// Returns the bytes of a new image that looks like the seed image, in `style`.
     /// `style` is never `.mix`. Throws when the generation fails.
     func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data
+
+    /// The longest time that one generation can take. A longer generation is cancelled.
+    var timeout: Duration { get }
+
+    /// More text for the log about the last generation, for example the times of its steps.
+    var lastDetail: String? { get }
+}
+
+public extension ImageGenerator {
+    var timeout: Duration { GeneratedImagePreparer.generationTimeout }
+    var lastDetail: String? { nil }
 }
 
 public enum ImageGenerationError: Error, Equatable, Sendable, CustomStringConvertible {

@@ -1,5 +1,5 @@
 {
-  "originHash" : "14ee14fb15b5cfd4db551f694f9c7d0c5ccc0e443caec6aa0da96dbb0989a535",
+  "originHash" : "1c43503fd81fc8f196d13cc363033316f7b5bbcadf3e2831f97599e0954a078f",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -20,12 +20,30 @@
       }
     },
     {
+      "identity" : "ml-stable-diffusion",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/ml-stable-diffusion",
+      "state" : {
+        "revision" : "5a170d29cf38e674b80541d7ce22929c6a11cdde",
+        "version" : "1.1.1"
+      }
+    },
+    {
       "identity" : "sqlite-data",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/sqlite-data",
       "state" : {
         "revision" : "0c79d7a5748fc6d9ce7a1ba2b50f31b175305049",
         "version" : "1.6.6"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
       }
     },
     {

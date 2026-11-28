@@ -84,6 +84,8 @@ public enum ImageGeneratorMode: Int, CaseIterable, Sendable {
     case failure = 2
     /// A generation that never ends, so the brush times out.
     case timeout = 3
+    /// Stable Diffusion on the device. It needs the model from the debug menu.
+    case stableDiffusion = 4
 
     public var title: String {
         switch self {
@@ -91,6 +93,7 @@ public enum ImageGeneratorMode: Int, CaseIterable, Sendable {
         case .slow: "Slow"
         case .failure: "Fail"
         case .timeout: "Hang"
+        case .stableDiffusion: "SD"
         }
     }
 }

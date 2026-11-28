@@ -24,6 +24,7 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0"),
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.0.0"),
         .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
+        .package(url: "https://github.com/apple/ml-stable-diffusion", from: "1.1.1"),
     ],
     targets: [
         .target(
@@ -32,6 +33,7 @@ let package = Package(
                 .product(name: "SQLiteData", package: "sqlite-data"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "Clocks", package: "swift-clocks"),
+                .product(name: "StableDiffusion", package: "ml-stable-diffusion"),
             ],
             swiftSettings: debugMenuSettings
         ),

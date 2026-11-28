@@ -39,7 +39,8 @@ public struct PreparationProgress: Equatable, Sendable {
 /// main actor. Each step that matters goes to `log`.
 @MainActor @Observable
 public final class GeneratedImagePreparer {
-    /// The longest time that one generation can take. A longer generation is cancelled.
+    /// The longest time that one generation can take, when the generator does not give one.
+    /// A longer generation is cancelled.
     public static let generationTimeout: Duration = .seconds(120)
     /// The most images in the cache for one profile, in use or not. No preparation starts
     /// when the cache has this many.
@@ -151,7 +152,7 @@ public final class GeneratedImagePreparer {
             self.progress[profile.id]?.phase = .generating
             let result = await ImageGeneration.generate(
                 from: seed, style: drawnStyle, generator: imageGenerator,
-                clock: clock, timeout: Self.generationTimeout
+                clock: clock, timeout: imageGenerator.timeout
             )
             let data: Data
             switch result {
@@ -167,7 +168,8 @@ public final class GeneratedImagePreparer {
             )
             await Task.detached { store.save(image, profile.id) }.value
             let kilobytes = data.count / 1_024
-            let detail = "\(drawnStyle.title), \(kilobytes) KB, \(imageGenerator.name)."
+            let more = imageGenerator.lastDetail.map { ", \($0)" } ?? ""
+            let detail = "\(drawnStyle.title), \(kilobytes) KB, \(imageGenerator.name)\(more)."
             self.addLog(.generated, profile.id, detail, since: start)
             return image
         }
