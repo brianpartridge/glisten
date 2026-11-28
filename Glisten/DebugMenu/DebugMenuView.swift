@@ -83,7 +83,11 @@ struct DebugMenuView: View {
                         + "A change removes the cached images.")
                 }
 
-                StableDiffusionModelSection(downloader: .shared)
+                StableDiffusionModelSection(
+                    downloader: .shared,
+                    selection: viewModel.state.stableDiffusionModel,
+                    onSelect: { viewModel.stableDiffusionModelSelected($0) }
+                )
 
                 Section("Data") {
                     Button("Export and Import") {

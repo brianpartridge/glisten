@@ -152,6 +152,34 @@ struct DebugMenuViewModelTests {
         #expect(store.keys.isEmpty)
     }
 
+    @Test(.dependencies {
+        $0.keyValueStore = FakeKeyValueStore()
+        $0.preparedImageStore = .inMemory()
+    })
+    func stableDiffusionModelSelectedStoresTheValueAndRemovesPreparedImages() throws {
+        @Dependency(\.keyValueStore) var keyValueStore
+        @Dependency(\.preparedImageStore) var preparedImageStore
+        let store = try #require(keyValueStore as? FakeKeyValueStore)
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let image = PreparedImage(imageData: Data(), seedPhotoIdentifier: "seed", style: .sketch)
+        preparedImageStore.save(image, profile.id)
+        let viewModel = makeViewModel(manager: manager)
+        #expect(viewModel.state.stableDiffusionModel == .stableDiffusion15)
+
+        viewModel.stableDiffusionModelSelected(.toonYou)
+
+        #expect(viewModel.state.stableDiffusionModel == .toonYou)
+        #expect(StableDiffusionModelSelection().value.id == .toonYou)
+        #expect(makeViewModel(manager: manager).state.stableDiffusionModel == .toonYou)
+        #expect(preparedImageStore.load(profile.id).isEmpty)
+
+        viewModel.stableDiffusionModelSelected(.stableDiffusion15)
+
+        #expect(store.keys.isEmpty)
+    }
+
     @Test(.dependencies { $0.keyValueStore = FakeKeyValueStore() })
     func brushingControlStyleSelectedStoresTheValue() throws {
         @Dependency(\.keyValueStore) var keyValueStore

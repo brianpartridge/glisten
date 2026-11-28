@@ -176,6 +176,7 @@ public final class DebugMenuViewModel {
         public var brushingControlStyleOptions: [BrushingControlStyle] = BrushingControlStyle.allCases
         public var imageGeneratorMode: ImageGeneratorMode = .real
         public var imageGeneratorModeOptions: [ImageGeneratorMode] = ImageGeneratorMode.allCases
+        public var stableDiffusionModel: StableDiffusionModel.Key = .stableDiffusion15
         public var profiles: [ProfileRow] = []
         public var statusMessage: String?
         public var activeSheet: ActiveSheet?
@@ -194,6 +195,7 @@ public final class DebugMenuViewModel {
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
     @ObservationIgnored private let imageGeneratorOverride = ImageGeneratorOverride()
+    @ObservationIgnored private let stableDiffusionModelSelection = StableDiffusionModelSelection()
     @ObservationIgnored @Dependency(\.preparedImageStore) private var preparedImageStore
 
     public init(
@@ -215,6 +217,7 @@ public final class DebugMenuViewModel {
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
         state.brushingControlStyle = brushingControlStyleOverride.value
         state.imageGeneratorMode = imageGeneratorOverride.value
+        state.stableDiffusionModel = stableDiffusionModelSelection.value.id
         refreshProfiles()
     }
 
@@ -234,6 +237,16 @@ public final class DebugMenuViewModel {
     public func imageGeneratorModeSelected(_ mode: ImageGeneratorMode) {
         imageGeneratorOverride.setValue(mode)
         state.imageGeneratorMode = mode
+        for profile in profileManager.profiles {
+            preparedImageStore.removeAll(profile.id)
+        }
+    }
+
+    /// Stores the model for Stable Diffusion generations and removes all prepared images, so
+    /// the next brush uses an image of the new model.
+    public func stableDiffusionModelSelected(_ id: StableDiffusionModel.Key) {
+        stableDiffusionModelSelection.setValue(id)
+        state.stableDiffusionModel = id
         for profile in profileManager.profiles {
             preparedImageStore.removeAll(profile.id)
         }

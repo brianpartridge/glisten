@@ -9,51 +9,73 @@
 import SwiftUI
 import GlistenCore
 
-/// Downloads or removes the Stable Diffusion model that the SD image generator uses.
+/// Selects the Stable Diffusion model that the SD image generator uses, and downloads or
+/// removes each model.
 struct StableDiffusionModelSection: View {
     let downloader: StableDiffusionModelDownloader
+    let selection: StableDiffusionModel.Key
+    let onSelect: (StableDiffusionModel.Key) -> Void
 
     var body: some View {
         Section {
-            switch downloader.status {
-            case .notInstalled:
-                LabeledContent("Model", value: "Not downloaded")
-                Button("Download Model (\(StableDiffusionModel.sizeText(StableDiffusionModel.totalSize)))") {
-                    downloader.startDownload()
-                }
-            case .downloading(let received, let total):
-                ProgressView(value: Double(received), total: Double(max(total, 1))) {
-                    Text("Downloading")
-                } currentValueLabel: {
-                    Text("\(StableDiffusionModel.sizeText(received)) of \(StableDiffusionModel.sizeText(total))")
-                }
-                Button("Cancel Download", role: .cancel) {
-                    downloader.cancelDownload()
-                }
-            case .installed:
-                LabeledContent("Model", value: "Downloaded")
-                Button("Remove Model", role: .destructive) {
-                    downloader.removeModel()
-                }
-            case .failed(let message):
-                LabeledContent("Model", value: "Download failed")
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Button("Try Again") {
-                    downloader.startDownload()
+            Picker("Use", selection: Binding(get: { selection }, set: onSelect)) {
+                ForEach(StableDiffusionModel.all) { model in
+                    Text(model.title).tag(model.id)
                 }
             }
+            .pickerStyle(.segmented)
+            ForEach(StableDiffusionModel.all) { model in
+                ModelRow(model: model, downloader: downloader)
+            }
         } header: {
-            Text("Stable Diffusion Model")
+            Text("Stable Diffusion Models")
         } footer: {
-            Text("Apple's Stable Diffusion 1.5 model from Hugging Face. Use Wi-Fi, and keep the app open "
-                + "until the download ends. The first generation after a download can take some minutes.")
+            Text("SD and SD Tuning use the selected model. A change removes the cached images. "
+                + "Download only one model at a time, on Wi-Fi, and keep the app open until it ends. "
+                + "The first generation after a download can take some minutes.")
         }
         .onChange(of: downloader.isDownloading, initial: true) { _, isDownloading in
             // The screen must not lock, because the download stops when the app goes to the background.
             UIApplication.shared.isIdleTimerDisabled = isDownloading
         }
+    }
+}
+
+/// The status of one model, with its download or remove button.
+private struct ModelRow: View {
+    let model: StableDiffusionModel
+    let downloader: StableDiffusionModelDownloader
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(model.title).font(.headline)
+            Text(model.summary).font(.footnote).foregroundStyle(.secondary)
+            switch downloader.status(of: model.id) {
+            case .notInstalled:
+                Button("Download (about \(StableDiffusionModel.sizeText(model.approximateSize)))") {
+                    downloader.startDownload(model.id)
+                }
+                .disabled(downloader.isDownloading)
+            case .downloading(let received, let total):
+                ProgressView(value: Double(received), total: Double(max(total, 1))) {
+                    Text("\(StableDiffusionModel.sizeText(received)) of \(StableDiffusionModel.sizeText(total))")
+                        .font(.footnote)
+                }
+                Button("Cancel Download", role: .cancel) { downloader.cancelDownload() }
+            case .installed:
+                HStack {
+                    Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Spacer()
+                    Button("Remove", role: .destructive) { downloader.removeModel(model.id) }
+                }
+            case .failed(let message):
+                Text("Download failed: \(message)").font(.footnote).foregroundStyle(.red)
+                Button("Try Again") { downloader.startDownload(model.id) }
+                    .disabled(downloader.isDownloading)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.vertical, 4)
     }
 }
 #endif

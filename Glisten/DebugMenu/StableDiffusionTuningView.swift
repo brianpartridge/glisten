@@ -76,7 +76,8 @@ struct StableDiffusionTuningView: View {
                 if let detail = viewModel.state.detail {
                     Text(detail)
                 }
-                Text("The model uses the center square of the photo. Tap an image to enlarge it.")
+                Text("Model: \(viewModel.state.modelTitle). Select the model in the debug menu. "
+                    + "The model uses the center square of the photo. Tap an image to enlarge it.")
             }
         }
     }

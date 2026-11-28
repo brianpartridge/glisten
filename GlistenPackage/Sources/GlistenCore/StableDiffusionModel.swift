@@ -3,59 +3,59 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 
-// MARK: - Model files
-
-/// The files of Apple's 6-bit Stable Diffusion 1.5 model, compiled for the Neural Engine.
+/// A Stable Diffusion model that the app can download from Hugging Face, compiled for the
+/// Neural Engine.
 ///
-/// The app downloads each file from Hugging Face into `folder`. The folder is in Application
-/// Support and is not in the backup. The model is ready when the marker file is there.
-public enum StableDiffusionModel {
-    /// The Hugging Face folder that has the compiled model.
-    static let sourceURL = URL(string: "https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized")!
-        .appending(path: "resolve/main/split_einsum_v2/compiled")
+/// Each model has its own folder in Application Support. The folder is not in the backup. A
+/// model is ready when its marker file is there. The debug menu downloads the models, and
+/// `StableDiffusionModelSelection` stores the model that generations use.
+public struct StableDiffusionModel: Identifiable, Hashable, Sendable {
+    /// Stored in `keyValueStore`, and the name of the model folder, so do not rename them.
+    public enum Key: String, CaseIterable, Sendable {
+        case stableDiffusion15 = "StableDiffusion15"
+        case toonYou = "ToonYou5"
+        case dreamShaper = "DreamShaper8"
+    }
+
+    struct File: Hashable, Sendable {
+        var path: String
+        var size: Int64
+    }
+
+    /// A part of a model download.
+    enum Part: Hashable, Sendable {
+        /// Files in a folder on the server.
+        case files(base: URL, files: [File])
+        /// The files in `folder` inside a zip on the server, except the paths that start with
+        /// one of `skipping`. The paths in the model folder do not have the `folder` prefix.
+        case zip(url: URL, folder: String, skipping: [String])
+    }
+
+    public let id: Key
+    public let title: String
+    public let summary: String
+    /// The download size, before the app reads the zip. The progress uses the real size.
+    public let approximateSize: Int64
+    let parts: [Part]
 
     /// The name of the file that shows that all files downloaded.
     static let markerName = "download-complete"
 
-    /// Each file, with its size in bytes.
-    static let files: [(path: String, size: Int64)] = {
-        var files: [(String, Int64)] = [("merges.txt", 524_657), ("vocab.json", 862_328)]
-        // The sizes of metadata.json, coremldata.bin, model.mil, and weights/weight.bin.
-        let models: [(name: String, sizes: [Int64])] = [
-            ("SafetyChecker", [4_339, 1_415, 374_111, 607_990_114]),
-            ("TextEncoder", [2_771, 825, 208_229, 139_866_304]),
-            ("Unet", [3_705, 1_207, 3_040_467, 645_167_616]),
-            ("VAEDecoder", [2_472, 755, 181_386, 98_993_280]),
-            ("VAEEncoder", [2_460, 761, 139_736, 68_338_112])
-        ]
-        let names = ["metadata.json", "coremldata.bin", "model.mil", "weights/weight.bin"]
-        for model in models {
-            let folder = "\(model.name).mlmodelc"
-            files.append(("\(folder)/analytics/coremldata.bin", 207))
-            for (name, size) in zip(names, model.sizes) {
-                files.append(("\(folder)/\(name)", size))
-            }
-        }
-        return files
-    }()
-
-    /// The size of all files, in bytes.
-    public static var totalSize: Int64 { files.reduce(0) { $0 + $1.size } }
-
     /// The folder that holds the model files.
-    public static var folder: URL {
-        URL.applicationSupportDirectory.appending(path: "Models/StableDiffusion15", directoryHint: .isDirectory)
+    public var folder: URL {
+        URL.applicationSupportDirectory.appending(path: "Models/\(id.rawValue)", directoryHint: .isDirectory)
     }
 
     /// True when all files downloaded.
-    public static var isInstalled: Bool {
-        FileManager.default.fileExists(atPath: folder.appending(path: markerName).path)
+    public var isInstalled: Bool {
+        FileManager.default.fileExists(atPath: folder.appending(path: Self.markerName).path)
     }
 
     /// Removes the model files.
-    public static func remove() {
+    public func remove() {
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -65,142 +65,118 @@ public enum StableDiffusionModel {
     }
 }
 
-// MARK: - Downloader
+// MARK: - Catalog
 
-/// Downloads the Stable Diffusion model. One downloader lives for the whole app, so a
-/// download continues when the debug menu closes. Keep the app open while it runs.
-@MainActor @Observable
-public final class StableDiffusionModelDownloader {
-    public static let shared = StableDiffusionModelDownloader()
+extension StableDiffusionModel {
+    public static let all: [StableDiffusionModel] = [stableDiffusion15, toonYou, dreamShaper]
 
-    public enum Status: Equatable, Sendable {
-        case notInstalled
-        case downloading(received: Int64, total: Int64)
-        case installed
-        case failed(String)
+    public static func model(_ id: Key) -> StableDiffusionModel {
+        all.first { $0.id == id } ?? stableDiffusion15
     }
 
-    public private(set) var status: Status
+    /// Apple's 6-bit Stable Diffusion 1.5.
+    static let stableDiffusion15 = StableDiffusionModel(
+        id: .stableDiffusion15,
+        title: "SD 1.5",
+        summary: "Apple's 6-bit Stable Diffusion 1.5. Trained mostly on photos.",
+        approximateSize: 1_565_708_085,
+        parts: [.files(
+            base: appleBaseURL,
+            files: appleFiles(for: ["SafetyChecker", "TextEncoder", "Unet", "VAEDecoder", "VAEEncoder"])
+        )]
+    )
 
-    @ObservationIgnored private var download: Task<Void, Never>?
-    @ObservationIgnored private var currentTask: URLSessionDownloadTask?
-
-    init() {
-        status = StableDiffusionModel.isInstalled ? .installed : .notInstalled
-    }
-
-    public var isDownloading: Bool { download != nil }
-
-    /// Starts the download. Files that downloaded before are not downloaded again.
-    public func startDownload() {
-        guard download == nil else { return }
-        status = .downloading(received: 0, total: StableDiffusionModel.totalSize)
-        download = Task {
-            defer {
-                download = nil
-                currentTask = nil
-            }
-            do {
-                try await downloadAllFiles()
-                status = .installed
-            } catch is CancellationError {
-                status = .notInstalled
-            } catch {
-                status = .failed(error.localizedDescription)
-            }
-        }
-    }
-
-    public func cancelDownload() {
-        download?.cancel()
-        currentTask?.cancel()
-    }
-
-    public func removeModel() {
-        cancelDownload()
-        StableDiffusionModel.remove()
-        status = .notInstalled
-    }
-
-    private func downloadAllFiles() async throws {
-        let folder = StableDiffusionModel.folder
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var backupFolder = folder
-        try backupFolder.setResourceValues(values)
-
-        let total = StableDiffusionModel.totalSize
-        var received: Int64 = 0
-        for file in StableDiffusionModel.files {
-            try Task.checkCancellation()
-            let destination = folder.appending(path: file.path)
-            if Self.fileSize(at: destination) == file.size {
-                received += file.size
-                status = .downloading(received: received, total: total)
-                continue
-            }
-            let alreadyReceived = received
-            try await downloadFile(
-                from: StableDiffusionModel.sourceURL.appending(path: file.path),
-                to: destination
-            ) { [weak self] bytes in
-                self?.status = .downloading(received: alreadyReceived + bytes, total: total)
-            }
-            guard Self.fileSize(at: destination) == file.size else {
-                throw URLError(.cannotDecodeContentData)
-            }
-            received += file.size
-        }
-        let marker = folder.appending(path: StableDiffusionModel.markerName)
-        FileManager.default.createFile(atPath: marker.path, contents: nil)
-    }
-
-    /// Downloads one file. Calls `progress` with the bytes received, about two times a second.
-    private func downloadFile(
-        from source: URL,
-        to destination: URL,
-        progress: @escaping @MainActor (Int64) -> Void
-    ) async throws {
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+    /// ToonYou beta 5: a 2D cartoon look. 16-bit.
+    static let toonYou = StableDiffusionModel(
+        id: .toonYou,
+        title: "ToonYou",
+        summary: "ToonYou beta 5. A 2D cartoon look with clean lines and bright colors.",
+        approximateSize: 2_590_000_000,
+        parts: communityParts(
+            repository: "coreml-toonYou-beta5pruned_cn",
+            zipPath: "split_einsum/toonYou-beta5pruned_split-einsum_cn.zip",
+            folder: "toonYou-beta5pruned_split-einsum_cn"
         )
-        let finished = AsyncStream<Result<Void, any Error>>.makeStream()
-        let task = URLSession.shared.downloadTask(with: source) { location, response, error in
-            let result: Result<Void, any Error>
-            if let error {
-                result = .failure(error)
-            } else if let location, (response as? HTTPURLResponse)?.statusCode == 200 {
-                // The system removes `location` when this closure returns, so move it now.
-                result = Result {
-                    try? FileManager.default.removeItem(at: destination)
-                    try FileManager.default.moveItem(at: location, to: destination)
-                }
-            } else {
-                result = .failure(URLError(.badServerResponse))
-            }
-            finished.continuation.yield(result)
-            finished.continuation.finish()
-        }
-        currentTask = task
-        task.resume()
+    )
 
-        let watcher = Task {
-            while !Task.isCancelled {
-                progress(task.countOfBytesReceived)
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
-        defer { watcher.cancel() }
-        for await result in finished.stream {
-            try Task.checkCancellation()
-            try result.get()
-            return
-        }
-        throw CancellationError()
+    /// DreamShaper 8: a painted illustration look. 16-bit.
+    static let dreamShaper = StableDiffusionModel(
+        id: .dreamShaper,
+        title: "DreamShaper",
+        summary: "DreamShaper 8. A painted illustration look that follows many styles.",
+        approximateSize: 2_590_000_000,
+        parts: communityParts(
+            repository: "cormel-DreamShaper-v8_cn",
+            zipPath: "split_einsum/DreamShaper-v8_split-einsum_cn.zip",
+            folder: "DreamShaper-v8_split-einsum_cn"
+        )
+    )
+
+    /// The folder of Apple's compiled model on Hugging Face.
+    static let appleBaseURL = URL(string: "https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized")!
+        .appending(path: "resolve/main/split_einsum_v2/compiled")
+
+    /// A community model from a zip, without the ControlNet U-Net, which the app does not use
+    /// yet. The zips have no safety checker, so the app adds Apple's. It works with each
+    /// Stable Diffusion 1.5 model, because it checks only the result image.
+    static func communityParts(repository: String, zipPath: String, folder: String) -> [Part] {
+        let zipURL = URL(string: "https://huggingface.co/coreml-community")!
+            .appending(path: "\(repository)/resolve/main/\(zipPath)")
+        return [
+            .zip(url: zipURL, folder: folder, skipping: ["ControlledUnet.mlmodelc/"]),
+            .files(base: appleBaseURL, files: appleFiles(for: ["SafetyChecker"]))
+        ]
     }
 
-    private nonisolated static func fileSize(at url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+    /// The files of the named models of Apple's compiled Stable Diffusion 1.5, with their sizes.
+    static func appleFiles(for names: [String]) -> [File] {
+        // The sizes of metadata.json, coremldata.bin, model.mil, and weights/weight.bin.
+        let sizes: [String: [Int64]] = [
+            "SafetyChecker": [4_339, 1_415, 374_111, 607_990_114],
+            "TextEncoder": [2_771, 825, 208_229, 139_866_304],
+            "Unet": [3_705, 1_207, 3_040_467, 645_167_616],
+            "VAEDecoder": [2_472, 755, 181_386, 98_993_280],
+            "VAEEncoder": [2_460, 761, 139_736, 68_338_112]
+        ]
+        let fileNames = ["metadata.json", "coremldata.bin", "model.mil", "weights/weight.bin"]
+        var files: [File] = []
+        if names.contains("TextEncoder") {
+            files += [File(path: "merges.txt", size: 524_657), File(path: "vocab.json", size: 862_328)]
+        }
+        for name in names {
+            let folder = "\(name).mlmodelc"
+            files.append(File(path: "\(folder)/analytics/coremldata.bin", size: 207))
+            for (fileName, size) in zip(fileNames, sizes[name] ?? []) {
+                files.append(File(path: "\(folder)/\(fileName)", size: size))
+            }
+        }
+        return files
+    }
+}
+
+// MARK: - Selection
+
+/// The model that Stable Diffusion generations use. The debug menu sets it. Kept across
+/// launches in `keyValueStore`. The default is SD 1.5.
+public struct StableDiffusionModelSelection: Sendable {
+    static let key = "debug.stableDiffusionModel"
+
+    @Dependency(\.keyValueStore) private var keyValueStore
+
+    public init() {}
+
+    public var value: StableDiffusionModel {
+        let id = keyValueStore.data(forKey: Self.key)
+            .flatMap { String(bytes: $0, encoding: .utf8) }
+            .flatMap(StableDiffusionModel.Key.init(rawValue:))
+        return .model(id ?? .stableDiffusion15)
+    }
+
+    public func setValue(_ id: StableDiffusionModel.Key) {
+        if id == .stableDiffusion15 {
+            keyValueStore.removeValue(forKey: Self.key)
+        } else {
+            keyValueStore.set(Data(id.rawValue.utf8), forKey: Self.key)
+        }
     }
 }

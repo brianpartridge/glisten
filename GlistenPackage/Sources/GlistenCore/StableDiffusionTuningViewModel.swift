@@ -15,6 +15,8 @@ import Foundation
 public final class StableDiffusionTuningViewModel {
     public struct ViewState: Equatable, Sendable {
         public var profileName: String
+        /// The model that generations use. The debug menu selects it.
+        public var modelTitle = StableDiffusionModelSelection().value.title
         public var style: GeneratedImageStyle = .animation
         public var settings = StableDiffusionSettings.defaults(for: .animation)
         /// The settings that brushes use for the style now.

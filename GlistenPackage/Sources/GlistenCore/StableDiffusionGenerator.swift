@@ -14,8 +14,8 @@ import UniformTypeIdentifiers
 /// An `ImageGenerator` that runs Stable Diffusion 1.5 on the device, from the seed photo.
 ///
 /// It uses image-to-image: the seed photo is the start, and the `StableDiffusionSettings` of
-/// the style control the prompt and how far the result moves from it. The model must be in
-/// `StableDiffusionModel.folder`. The debug menu
+/// the style control the prompt and how far the result moves from it. It uses the model that
+/// `StableDiffusionModelSelection` stores, which must be downloaded. The debug menu
 /// downloads it. Each generation loads the model and unloads it at the end, so the app uses
 /// the memory only while it generates. The safety checker blocks unsafe results.
 @MainActor
@@ -41,20 +41,20 @@ public final class StableDiffusionGenerator: ImageGenerator {
     public var timeout: Duration { .seconds(600) }
     public private(set) var lastDetail: String?
 
-    private let modelFolder: URL
+    private let model: @MainActor () -> StableDiffusionModel
     private let settings: @MainActor (GeneratedImageStyle) -> StableDiffusionSettings
     private let describePhoto: @Sendable (CGImage) async throws -> String
 
     /// `settings` gives the settings for a style. By default, the settings that the debug
     /// tuning screen saved, or the defaults in the code.
     public init(
-        modelFolder: URL = StableDiffusionModel.folder,
+        model: @escaping @MainActor () -> StableDiffusionModel = { StableDiffusionModelSelection().value },
         settings: @escaping @MainActor (GeneratedImageStyle) -> StableDiffusionSettings = {
             StableDiffusionSettingsOverride().settings(for: $0)
         },
         describePhoto: @escaping @Sendable (CGImage) async throws -> String = PhotoDescriber.describe
     ) {
-        self.modelFolder = modelFolder
+        self.model = model
         self.settings = settings
         self.describePhoto = describePhoto
     }
@@ -68,9 +68,10 @@ public final class StableDiffusionGenerator: ImageGenerator {
 
     /// Generates one image with the settings. The debug tuning screen calls this directly.
     public func generate(from seedImageData: Data, settings: StableDiffusionSettings) async throws -> Output {
-        guard StableDiffusionModel.isInstalled else {
+        let model = model()
+        guard model.isInstalled else {
             throw ImageGenerationError.failed(
-                "The Stable Diffusion model is not downloaded. Download it in the debug menu."
+                "The \(model.title) model is not downloaded. Download it in the debug menu."
             )
         }
         guard let startingImage = Self.squareImage(from: seedImageData, side: Self.imageSide) else {
@@ -78,7 +79,7 @@ public final class StableDiffusionGenerator: ImageGenerator {
         }
         let description = try await describe(startingImage, if: settings.describesPhoto)
         let prompt = settings.fullPrompt(description: description.text)
-        let folder = modelFolder
+        let folder = model.folder
         let cancelled = CancellationFlag()
         var output = try await withTaskCancellationHandler {
             try await Task.detached(priority: .userInitiated) {
@@ -91,7 +92,7 @@ public final class StableDiffusionGenerator: ImageGenerator {
             cancelled.set()
         }
         output.photoDescription = description.text
-        output.detail = "\(description.detail), \(output.detail)"
+        output.detail = "\(model.title), \(description.detail), \(output.detail)"
         return output
     }
 

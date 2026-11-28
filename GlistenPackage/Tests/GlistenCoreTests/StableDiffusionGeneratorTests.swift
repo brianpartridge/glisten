@@ -53,8 +53,12 @@ struct StableDiffusionGeneratorTests {
     }
 
     @Test func modelHasAllFilesOfTheHuggingFaceFolder() {
-        #expect(StableDiffusionModel.files.count == 27)
-        #expect(StableDiffusionModel.totalSize == 1_565_708_085)
-        #expect(Set(StableDiffusionModel.files.map(\.path)).count == 27)
+        let files = StableDiffusionModel.appleFiles(
+            for: ["SafetyChecker", "TextEncoder", "Unet", "VAEDecoder", "VAEEncoder"]
+        )
+
+        #expect(files.count == 27)
+        #expect(Set(files.map(\.path)).count == 27)
+        #expect(files.map(\.size).reduce(0, +) == 1_565_708_085)
     }
 }
