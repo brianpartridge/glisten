@@ -390,6 +390,38 @@ public final class ProfileManager {
         return safetyBackup
     }
 
+    // MARK: - Automatic Backups
+
+    /// Writes an automatic backup into `directory` when the newest one is 24 hours old or
+    /// older, then keeps only the newest 7. A database with no profiles gets no automatic
+    /// backup, so empty backups never push out good ones.
+    /// - Returns: The URL of the new backup, or nil when no backup was due.
+    @discardableResult
+    public func writeAutomaticBackupIfDue(
+        in directory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL? {
+        guard !profiles.isEmpty,
+              BackupPackage.isAutomaticBackupDue(in: directory, now: now)
+        else { return nil }
+        return try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: directory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild,
+            prefix: BackupPackage.automaticBackupPrefix,
+            keep: BackupPackage.automaticBackupLimit
+        )
+    }
+
+    /// `Documents/Automatic Backups`. The Files app shows it, so a parent can restore it.
+    public nonisolated static var defaultAutomaticBackupDirectory: URL {
+        URL.documentsDirectory.appending(path: "Automatic Backups", directoryHint: .isDirectory)
+    }
+
     // MARK: - Private
 
     private func loadProfiles() {

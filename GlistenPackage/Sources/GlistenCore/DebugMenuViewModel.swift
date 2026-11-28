@@ -127,6 +127,16 @@ public final class DebugMenuViewModel {
         public var profiles: [ProfileRow] = []
         public var statusMessage: String?
         public var activeSheet: ActiveSheet?
+        /// The iCloud sync facts: account, engine, last sync, errors. Empty with no controller.
+        public var syncRows: [SyncRow] = []
+        public var isSyncNowEnabled: Bool = false
+        public var isSyncing: Bool = false
+
+        public struct SyncRow: Equatable, Sendable, Identifiable {
+            public let label: String
+            public let value: String
+            public var id: String { label }
+        }
 
         public init() {}
     }
@@ -142,6 +152,9 @@ public final class DebugMenuViewModel {
     private let buildNumber: String?
     private let transferWorkDirectory: URL
     private let safetyBackupDirectory: URL
+    private let syncController: SyncController?
+    @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored nonisolated(unsafe) private var syncStatusTask: Task<Void, Never>?
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
 
@@ -153,6 +166,7 @@ public final class DebugMenuViewModel {
         buildNumber: String?,
         transferWorkDirectory: URL = ProfileTransferViewModel.defaultWorkDirectory,
         safetyBackupDirectory: URL = ProfileTransferViewModel.defaultSafetyBackupDirectory,
+        syncController: SyncController? = nil,
         dismiss: @escaping () -> Void
     ) {
         self.profileManager = profileManager
@@ -162,12 +176,107 @@ public final class DebugMenuViewModel {
         self.safetyBackupDirectory = safetyBackupDirectory
         self.navigationStore = navigationStore
         self.notificationScheduler = notificationScheduler
+        self.syncController = syncController
         self.dismiss = dismiss
         state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
         state.brushingDuration = brushingDurationOverride.value
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
         state.brushingControlStyle = brushingControlStyleOverride.value
         refreshProfiles()
+        refreshSyncStatus()
+        if let syncController {
+            syncStatusTask = Task { [weak self] in
+                for await _ in Observations({ Self.syncSnapshot(syncController) }) {
+                    guard let self else { return }
+                    self.refreshSyncStatus()
+                }
+            }
+        }
+    }
+
+    deinit {
+        syncStatusTask?.cancel()
+    }
+
+    /// The controller values that the sync rows show. A change to one updates the rows.
+    private struct SyncSnapshot: Equatable, Sendable {
+        var hasEngine: Bool
+        var isSynchronizing: Bool
+        var lastSyncEnded: Date?
+        var startError: String?
+        var lastAccountChange: SyncController.AccountChange?
+        var accountStatus: String?
+    }
+
+    private static func syncSnapshot(_ controller: SyncController) -> SyncSnapshot {
+        SyncSnapshot(
+            hasEngine: controller.engine != nil,
+            isSynchronizing: controller.isSynchronizing,
+            lastSyncEnded: controller.lastSyncEnded,
+            startError: controller.startError,
+            lastAccountChange: controller.lastAccountChange,
+            accountStatus: controller.accountStatus
+        )
+    }
+
+    // MARK: - Sync
+
+    public func viewAppeared() async {
+        await syncController?.refreshAccountStatus()
+        refreshSyncStatus()
+    }
+
+    public func syncNowButtonTapped() async {
+        guard let syncController else { return }
+        state.isSyncing = true
+        do {
+            try await syncController.syncNow()
+            state.statusMessage = "Sync finished."
+        } catch {
+            state.statusMessage = "Sync failed: \(error.localizedDescription)"
+        }
+        state.isSyncing = false
+        refreshSyncStatus()
+    }
+
+    private func refreshSyncStatus() {
+        guard let syncController else {
+            state.syncRows = []
+            state.isSyncNowEnabled = false
+            return
+        }
+        typealias Row = ViewState.SyncRow
+        var rows = [
+            Row(label: "Account", value: syncController.accountStatus ?? "Checking"),
+            Row(label: "Engine", value: syncController.engine == nil
+                ? "Not Running"
+                : (syncController.isSynchronizing ? "Running, Syncing" : "Running")),
+            Row(label: "Last Sync End", value: syncController.lastSyncEnded.map(formattedDate) ?? "None"),
+        ]
+        if let startError = syncController.startError {
+            rows.append(Row(label: "Start Error", value: startError))
+        }
+        if let change = syncController.lastAccountChange {
+            var value = "\(change.kind.rawValue), \(formattedDate(change.date))"
+            if let backup = change.backupURL {
+                value += ", backup \(backup.lastPathComponent)"
+            }
+            if let error = change.backupError {
+                value += ", backup failed: \(error)"
+            }
+            rows.append(Row(label: "Last Account Change", value: value))
+        }
+        state.syncRows = rows
+        state.isSyncNowEnabled = syncController.engine != nil
+    }
+
+    /// For example "Nov 10, 2026 at 10:40 AM", in the calendar's time zone and locale.
+    private func formattedDate(_ date: Date) -> String {
+        var style = Date.FormatStyle(date: .abbreviated, time: .shortened)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        style.locale = calendar.locale ?? Locale(identifier: "en_US_POSIX")
+        return date.formatted(style)
     }
 
     // MARK: - Actions
@@ -183,6 +292,10 @@ public final class DebugMenuViewModel {
     }
 
     public func exportImportButtonTapped() {
+        var syncBeforeRestore: (@MainActor () async throws -> Void)?
+        if let syncController {
+            syncBeforeRestore = { try await syncController.syncNow() }
+        }
         profileTransferViewModel = ProfileTransferViewModel(
             profileManager: profileManager,
             dismiss: { [weak self] in
@@ -191,7 +304,8 @@ public final class DebugMenuViewModel {
             appVersion: appVersion ?? "?",
             appBuild: buildNumber ?? "?",
             workDirectory: transferWorkDirectory,
-            safetyBackupDirectory: safetyBackupDirectory
+            safetyBackupDirectory: safetyBackupDirectory,
+            syncBeforeRestore: syncBeforeRestore
         )
         state.activeSheet = .transfer
     }

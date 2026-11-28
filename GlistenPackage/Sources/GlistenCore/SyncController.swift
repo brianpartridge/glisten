@@ -52,6 +52,8 @@ public final class SyncController: SyncEngineDelegate {
     /// The time when the engine last went from synchronizing to not synchronizing.
     public private(set) var lastSyncEnded: Date?
     public private(set) var isSynchronizing = false
+    /// The iCloud account status, for example "Available". Nil until the first check.
+    public private(set) var accountStatus: String?
 
     public let accountChangeBackupDirectory: URL
     private let appVersion: String
@@ -122,6 +124,29 @@ public final class SyncController: SyncEngineDelegate {
     public func syncNow() async throws {
         guard let engine else { throw SyncControllerError.notRunning(startError) }
         try await engine.syncChanges()
+    }
+
+    /// Reads the iCloud account status. Only the live app asks CloudKit. Other contexts set
+    /// "Not checked".
+    public func refreshAccountStatus() async {
+        @Dependency(\.context) var context
+        guard context == .live else {
+            accountStatus = "Not checked"
+            return
+        }
+        do {
+            let status = try await CKContainer(identifier: GlistenSync.containerIdentifier).accountStatus()
+            accountStatus = switch status {
+            case .available: "Available"
+            case .noAccount: "No Account"
+            case .restricted: "Restricted"
+            case .couldNotDetermine: "Could Not Determine"
+            case .temporarilyUnavailable: "Temporarily Unavailable"
+            @unknown default: "Unknown"
+            }
+        } catch {
+            accountStatus = "Error: \(error.localizedDescription)"
+        }
     }
 
     private func observeStatus(of engine: SyncEngine) {

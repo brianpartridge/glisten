@@ -359,3 +359,167 @@ struct BackupWithSyncTests {
         #expect(staged.profiles.map(\.id) == [profileID])
     }
 }
+
+// MARK: - Debug menu sync lines
+
+#if DEBUG_MENU
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+struct DebugMenuSyncTests {
+    private func makeMenu(syncController: SyncController?) -> DebugMenuViewModel {
+        DebugMenuViewModel(
+            profileManager: ProfileManager(),
+            navigationStore: NavigationStore(),
+            appVersion: "1.0",
+            buildNumber: "1",
+            syncController: syncController,
+            dismiss: {}
+        )
+    }
+
+    @Test
+    func noControllerShowsNoSyncLines() {
+        let menu = makeMenu(syncController: nil)
+
+        #expect(menu.state.syncRows.isEmpty)
+        #expect(!menu.state.isSyncNowEnabled)
+    }
+
+    @Test
+    func stoppedSyncShowsNotRunningAndDisablesSyncNow() async {
+        let controller = SyncController(accountChangeBackupDirectory: URL(filePath: "/nonexistent"), appVersion: "1", appBuild: "1")
+        let menu = makeMenu(syncController: controller)
+
+        await menu.viewAppeared()
+
+        #expect(menu.state.syncRows.map(\.label) == ["Account", "Engine", "Last Sync End"])
+        #expect(menu.state.syncRows.map(\.value) == ["Not checked", "Not Running", "None"])
+        #expect(!menu.state.isSyncNowEnabled)
+
+        await menu.syncNowButtonTapped()
+        #expect(menu.state.statusMessage?.hasPrefix("Sync failed:") == true)
+    }
+
+    @Test
+    func runningSyncShowsTheAccountChange() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account"),
+            appVersion: "1",
+            appBuild: "1"
+        )
+        let engine = try #require(controller.start(database: synced.database, startImmediately: false))
+        let menu = makeMenu(syncController: controller)
+        #expect(menu.state.isSyncNowEnabled)
+        #expect(menu.state.syncRows.first { $0.label == "Engine" }?.value == "Running")
+
+        await controller.syncEngine(engine, accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "new")))
+        await menu.viewAppeared()
+
+        let change = try #require(menu.state.syncRows.first { $0.label == "Last Account Change" })
+        #expect(change.value.hasPrefix("Sign In, "))
+    }
+}
+#endif
+
+// MARK: - Onboarding
+
+@MainActor
+struct OnboardingGuardTests {
+    @Test
+    func createSheetOpensOnlyWithNoProfiles() {
+        let empty = NavigationStore()
+        empty.onboardingCompleted(hasProfiles: false)
+        #expect(empty.shouldShowOnboardingCreate)
+
+        let synced = NavigationStore()
+        synced.onboardingCompleted(hasProfiles: true)
+        #expect(!synced.shouldShowOnboardingCreate)
+    }
+
+    @Test
+    func syncedProfilesCompleteOnboarding() {
+        #expect(NavigationStore.shouldCompleteOnboarding(hasCompletedOnboarding: false, hasProfiles: true))
+        #expect(!NavigationStore.shouldCompleteOnboarding(hasCompletedOnboarding: false, hasProfiles: false))
+        #expect(!NavigationStore.shouldCompleteOnboarding(hasCompletedOnboarding: true, hasProfiles: true))
+    }
+}
+
+// MARK: - Automatic backups
+
+@MainActor
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+struct AutomaticBackupTests {
+    private func write(_ manager: ProfileManager, in directory: URL, at now: Date) throws -> URL? {
+        try manager.writeAutomaticBackupIfDue(in: directory, now: now, appVersion: "1.0", appBuild: "1")
+    }
+
+    @Test
+    func firstBackupIsWrittenAtOnce() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+
+        let backup = try #require(try write(manager, in: directory.url, at: testNow))
+
+        #expect(backup.lastPathComponent == "Glisten-Automatic-2026-11-10T10-40-00.000Z.glistenbackup")
+    }
+
+    @Test
+    func nextBackupWaitsFor24Hours() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        _ = try write(manager, in: directory.url, at: testNow)
+
+        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
+        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(24 * 3600)) != nil)
+    }
+
+    @Test
+    func onlyTheNewestSevenAreKept() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
+
+        for day in 0..<9 {
+            _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
+        }
+
+        let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
+        #expect(names.count == 7)
+        #expect(names.first == "Glisten-Automatic-2026-11-18T10-40-00.000Z.glistenbackup")
+        #expect(names.last == "Glisten-Automatic-2026-11-12T10-40-00.000Z.glistenbackup")
+        #expect(FileManager.default.fileExists(atPath: directory.url.appending(path: "Notes.txt").path))
+    }
+
+    @Test
+    func noBackupWhenThereAreNoProfiles() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+
+        #expect(try write(manager, in: directory.url, at: testNow) == nil)
+    }
+
+    @Test
+    func filenameDateRoundTrips() throws {
+        let name = BackupPackage.safetyBackupFilename(for: testNow, prefix: BackupPackage.automaticBackupPrefix)
+        let date = try #require(BackupPackage.backupDate(fromFilename: name, prefix: BackupPackage.automaticBackupPrefix))
+        #expect(date == testNow)
+        #expect(BackupPackage.backupDate(fromFilename: "Glisten-Automatic-garbage.glistenbackup", prefix: BackupPackage.automaticBackupPrefix) == nil)
+    }
+}

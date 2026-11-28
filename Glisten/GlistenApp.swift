@@ -20,6 +20,10 @@ struct GlistenApp: App {
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var databaseErrorDescription: String?
+    /// iCloud sync. It is made before the bootstrap, so the bootstrap can start the engine.
+    @State private var syncController: SyncController
+    /// Reschedules reminders when a reminder changes, also by iCloud sync.
+    @State private var reminderSync: ReminderSync?
     /// Made one time, so `Mute.shared` gets one callback for the whole app.
     @State private var deviceMuteMonitor = DeviceMuteMonitor { callback in
         Mute.shared.notify = callback
@@ -32,12 +36,17 @@ struct GlistenApp: App {
     init() {
         // Do not create ProfileManager or a view model when the bootstrap fails. They would
         // read and write an empty database in place of the data that is on the device.
+        let syncController = SyncController(appVersion: Self.appVersion, appBuild: Self.appBuild)
+        _syncController = State(initialValue: syncController)
         do {
-            try bootstrapGlisten()
-            _profileManager = State(initialValue: ProfileManager())
+            try bootstrapGlisten(syncController: syncController)
+            let profileManager = ProfileManager()
+            _profileManager = State(initialValue: profileManager)
+            _reminderSync = State(initialValue: Self.makeReminderSync(profileManager: profileManager))
             _databaseErrorDescription = State(initialValue: nil)
         } catch {
             _profileManager = State(initialValue: nil)
+            _reminderSync = State(initialValue: nil)
             _databaseErrorDescription = State(initialValue: String(describing: error))
         }
         _navigationStore = State(initialValue: NavigationStore())
@@ -91,12 +100,54 @@ struct GlistenApp: App {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active, let profileManager {
                 RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
+                writeAutomaticBackupIfDue(profileManager: profileManager)
             }
         }
         .onChange(of: hasCompletedOnboarding) { _, completed in
             if completed {
-                navigationStore.shouldShowOnboardingCreate = true
+                navigationStore.onboardingCompleted(hasProfiles: !(profileManager?.profiles.isEmpty ?? true))
             }
+        }
+        .onChange(of: profileManager?.profiles.isEmpty ?? true, initial: true) { _, isEmpty in
+            // Profiles from iCloud sync skip the welcome screen and the create sheet.
+            if NavigationStore.shouldCompleteOnboarding(
+                hasCompletedOnboarding: hasCompletedOnboarding,
+                hasProfiles: !isEmpty
+            ) {
+                hasCompletedOnboarding = true
+            }
+        }
+    }
+
+    private static var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
+    private static var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    }
+
+    private static func makeReminderSync(profileManager: ProfileManager) -> ReminderSync {
+        let reminderSync = ReminderSync(
+            profileManager: profileManager,
+            notificationScheduler: RealNotificationScheduler.shared
+        )
+        reminderSync.start()
+        return reminderSync
+    }
+
+    /// A daily backup into Documents/Automatic Backups. It is the safety net if iCloud data
+    /// is deleted. A failure changes no data, so the app only logs it.
+    private func writeAutomaticBackupIfDue(profileManager: ProfileManager) {
+        do {
+            try profileManager.writeAutomaticBackupIfDue(
+                in: ProfileManager.defaultAutomaticBackupDirectory,
+                now: Date(),
+                appVersion: Self.appVersion,
+                appBuild: Self.appBuild
+            )
+        } catch {
+            print("Automatic backup failed: \(error)")
         }
     }
 
@@ -104,13 +155,14 @@ struct GlistenApp: App {
     /// On success it creates `ProfileManager` and does the work that `.onAppear` skipped.
     private func retryBootstrap() {
         do {
-            try bootstrapGlisten()
+            try bootstrapGlisten(syncController: syncController)
         } catch {
             databaseErrorDescription = String(describing: error)
             return
         }
         let profileManager = ProfileManager()
         self.profileManager = profileManager
+        reminderSync = Self.makeReminderSync(profileManager: profileManager)
         appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
         appDelegate.appRouter = appRouter
         connectDebugMenu(profileManager: profileManager)
@@ -121,6 +173,7 @@ struct GlistenApp: App {
         #if DEBUG_MENU
         debugMenuPresenter.profileManager = profileManager
         debugMenuPresenter.navigationStore = navigationStore
+        debugMenuPresenter.syncController = syncController
         #endif
     }
 }
