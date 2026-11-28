@@ -55,32 +55,36 @@ public final class CachedImagesViewModel {
 // MARK: - Filter demo
 
 /// The Filter Demo screen of the debug menu: a grid of photos sampled from the album of a
-/// profile, with one style applied. Each style is filtered one time and kept, so a change
-/// back to a style is instant.
+/// profile, with one `PhotoFilter` applied. Each filter is applied one time and kept, so a
+/// change back to a filter is instant.
 @MainActor @Observable
 public final class FilterDemoViewModel {
-    /// A choice of the segmented control. `nil` style is the original photo.
+    /// A choice of the filter buttons. A `nil` filter is the original photo.
     public struct Choice: Hashable, Sendable, Identifiable {
-        public let style: GeneratedImageStyle?
-        public var id: String { style?.rawValue ?? "Original" }
-        public var title: String { style?.title ?? "Original" }
+        public let filter: PhotoFilter?
+        public var id: String { filter?.rawValue ?? "original" }
+        public var title: String { filter?.title ?? "Original" }
+
+        public init(filter: PhotoFilter?) {
+            self.filter = filter
+        }
     }
 
     public struct Sample: Equatable, Sendable, Identifiable {
         public let id: String
         public var original: Data
-        /// The filtered image of each style that is done.
-        public var filtered: [GeneratedImageStyle: Data] = [:]
+        /// The filtered image of each filter that is done.
+        public var filtered: [PhotoFilter: Data] = [:]
 
         public func image(for choice: Choice) -> Data? {
-            guard let style = choice.style else { return original }
-            return filtered[style]
+            guard let filter = choice.filter else { return original }
+            return filtered[filter]
         }
     }
 
     public struct ViewState: Equatable, Sendable {
         public var profileName: String
-        public var selection = Choice(style: .animation)
+        public var selection = Choice(filter: .cartoon)
         public var samples: [Sample] = []
         public var isLoading = false
         public var message: String?
@@ -90,8 +94,8 @@ public final class FilterDemoViewModel {
         }
     }
 
-    /// Original, then each drawable style.
-    public static let choices: [Choice] = [Choice(style: nil)] + GeneratedImageStyle.drawableStyles.map(Choice.init)
+    /// Original, then each filter of the catalog.
+    public static let choices: [Choice] = [Choice(filter: nil)] + PhotoFilter.allCases.map(Choice.init)
     /// The number of photos in the grid.
     public static let sampleCount = 12
     /// The size for which each photo loads. The photo keeps its aspect ratio.
@@ -100,18 +104,20 @@ public final class FilterDemoViewModel {
     public var state: ViewState
     private let albumIdentifier: String?
     private let photoService: any PhotoService
-    private let imageGenerator: any ImageGenerator
+    private let render: @Sendable (Data, PhotoFilter) async throws -> Data
     @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
 
     public init(
         profileName: String,
         albumIdentifier: String?,
         photoService: any PhotoService,
-        imageGenerator: any ImageGenerator = CoreImageFilterGenerator()
+        render: @escaping @Sendable (Data, PhotoFilter) async throws -> Data = { data, filter in
+            try await Task.detached(priority: .userInitiated) { try filter.render(data) }.value
+        }
     ) {
         self.albumIdentifier = albumIdentifier
         self.photoService = photoService
-        self.imageGenerator = imageGenerator
+        self.render = render
         state = ViewState(profileName: profileName)
     }
 
@@ -156,17 +162,19 @@ public final class FilterDemoViewModel {
         state.message = samples.isEmpty ? "The album has no photos." : nil
     }
 
-    /// Filters each sample that has no image for the selected style yet.
+    /// Filters each sample that has no image for the selected filter yet.
     private func filterSelection() async {
-        guard let style = state.selection.style else { return }
+        guard let filter = state.selection.filter else { return }
         state.isLoading = true
         defer { state.isLoading = false }
-        for index in state.samples.indices where state.samples[index].filtered[style] == nil {
-            let original = state.samples[index].original
-            let filtered = try? await imageGenerator.generateImage(from: original, style: style)
+        for index in state.samples.indices where state.samples[index].filtered[filter] == nil {
+            let sample = state.samples[index]
+            let filtered = try? await render(sample.original, filter)
             // The samples can change during the await. Check the sample before the write.
-            guard index < state.samples.count, state.samples[index].original == original else { return }
-            state.samples[index].filtered[style] = filtered
+            guard index < state.samples.count, state.samples[index].id == sample.id else { return }
+            state.samples[index].filtered[filter] = filtered
+            // A new selection during the await starts its own pass.
+            guard state.selection.filter == filter else { return }
         }
     }
 

@@ -19,16 +19,9 @@ struct FilterDemoView: View {
 
     var body: some View {
         ScrollView {
-            Picker("Filter", selection: Binding(
-                get: { viewModel.state.selection },
-                set: { choice in Task { await viewModel.choiceSelected(choice) } }
-            )) {
-                ForEach(FilterDemoViewModel.choices) { choice in
-                    Text(choice.title).tag(choice)
-                }
+            FilterButtons(selection: viewModel.state.selection) { choice in
+                Task { await viewModel.choiceSelected(choice) }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
 
             if let message = viewModel.state.message {
                 Text(message)
@@ -61,6 +54,32 @@ struct FilterDemoView: View {
             EnlargedSampleView(sample: sample, viewModel: viewModel)
         }
         .task { await viewModel.viewAppeared() }
+    }
+}
+
+/// A row of filter buttons that scrolls sideways. The selected filter is tinted.
+private struct FilterButtons: View {
+    let selection: FilterDemoViewModel.Choice
+    let onSelect: (FilterDemoViewModel.Choice) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FilterDemoViewModel.choices) { choice in
+                        Button(choice.title) { onSelect(choice) }
+                            .buttonStyle(.bordered)
+                            .tint(choice == selection ? .accentColor : .secondary)
+                            .fontWeight(choice == selection ? .semibold : .regular)
+                            .id(choice.id)
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .onChange(of: selection) { _, newValue in
+                withAnimation { proxy.scrollTo(newValue.id, anchor: .center) }
+            }
+        }
     }
 }
 

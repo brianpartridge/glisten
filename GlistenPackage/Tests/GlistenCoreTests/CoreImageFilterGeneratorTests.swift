@@ -50,6 +50,21 @@ struct CoreImageFilterGeneratorTests {
         #expect(Set([cartoon, comic, sketch]).count == 3)
     }
 
+    @Test(arguments: PhotoFilter.allCases)
+    func eachCatalogFilterKeepsTheImageSize(filter: PhotoFilter) throws {
+        let seed = try seedImage()
+
+        let output = try filter.render(seed)
+
+        #expect(try pixelSize(of: output) == CGSize(width: 120, height: 80))
+    }
+
+    @Test func stylesUseTheirFilters() {
+        #expect(CoreImageFilterGenerator.filter(for: .animation) == .cartoon)
+        #expect(CoreImageFilterGenerator.filter(for: .illustration) == .comic)
+        #expect(CoreImageFilterGenerator.filter(for: .sketch) == .sketch)
+    }
+
     @Test func dataThatIsNotAnImageThrows() async {
         await #expect(throws: ImageGenerationError.invalidSeedImage) {
             try await CoreImageFilterGenerator().generateImage(from: Data("not an image".utf8), style: .sketch)

@@ -49,10 +49,16 @@ struct GeneratedImageDebugScreensTests {
 
     // MARK: - Filter demo
 
+    /// Records each filter that the demo applies, and returns its title as the image data.
+    @MainActor
+    private final class RenderLog {
+        var filters: [PhotoFilter] = []
+    }
+
     private func makeDemo(
         albumIdentifier: String? = "album",
         photos: [String] = (1...20).map { "photo-\($0)" },
-        generator: FakeImageGenerator = FakeImageGenerator(result: .success(Data("filtered".utf8)))
+        log: RenderLog = RenderLog()
     ) -> FilterDemoViewModel {
         var photoService = FakePhotoService(imageData: Data("photo".utf8))
         photoService.albumPhotoIdentifiers = photos
@@ -60,26 +66,31 @@ struct GeneratedImageDebugScreensTests {
             profileName: "Emma",
             albumIdentifier: albumIdentifier,
             photoService: photoService,
-            imageGenerator: generator
+            render: { _, filter in
+                await MainActor.run { log.filters.append(filter) }
+                return Data(filter.title.utf8)
+            }
         )
     }
 
-    @Test func choicesAreOriginalThenEachStyle() {
-        #expect(FilterDemoViewModel.choices.map(\.title) == ["Original", "Cartoon", "Comic", "Sketch"])
+    @Test func choicesAreOriginalThenEachFilter() {
+        let titles = FilterDemoViewModel.choices.map(\.title)
+        #expect(titles.first == "Original")
+        #expect(titles.count == PhotoFilter.allCases.count + 1)
+        #expect(titles.contains("Pixel Art"))
     }
 
     @Test func demoSamplesTwelveDifferentPhotosAndFiltersThem() async {
-        let generator = FakeImageGenerator(result: .success(Data("filtered".utf8)))
-        let viewModel = makeDemo(generator: generator)
+        let log = RenderLog()
+        let viewModel = makeDemo(log: log)
 
         await viewModel.viewAppeared()
 
         #expect(viewModel.state.samples.count == 12)
         #expect(Set(viewModel.state.samples.map(\.id)).count == 12)
-        #expect(viewModel.state.selection.style == .animation)
-        #expect(generator.styles == Array(repeating: .animation, count: 12))
-        let first = viewModel.state.samples.first
-        #expect(first?.image(for: viewModel.state.selection) == Data("filtered".utf8))
+        #expect(viewModel.state.selection.filter == .cartoon)
+        #expect(log.filters == Array(repeating: .cartoon, count: 12))
+        #expect(viewModel.state.samples.first?.image(for: viewModel.state.selection) == Data("Cartoon".utf8))
         #expect(viewModel.state.isLoading == false)
     }
 
@@ -91,39 +102,39 @@ struct GeneratedImageDebugScreensTests {
         #expect(Set(viewModel.state.samples.map(\.id)) == ["a", "b", "c"])
     }
 
-    @Test func eachStyleIsFilteredOneTime() async {
-        let generator = FakeImageGenerator(result: .success(Data("filtered".utf8)))
-        let viewModel = makeDemo(photos: ["a", "b"], generator: generator)
+    @Test func eachFilterIsAppliedOneTime() async {
+        let log = RenderLog()
+        let viewModel = makeDemo(photos: ["a", "b"], log: log)
         await viewModel.viewAppeared()
 
-        await viewModel.choiceSelected(FilterDemoViewModel.Choice(style: .sketch))
-        await viewModel.choiceSelected(FilterDemoViewModel.Choice(style: .animation))
-        await viewModel.choiceSelected(FilterDemoViewModel.Choice(style: .sketch))
+        await viewModel.choiceSelected(FilterDemoViewModel.Choice(filter: .pixelArt))
+        await viewModel.choiceSelected(FilterDemoViewModel.Choice(filter: .cartoon))
+        await viewModel.choiceSelected(FilterDemoViewModel.Choice(filter: .pixelArt))
 
-        #expect(generator.styles == [.animation, .animation, .sketch, .sketch])
+        #expect(log.filters == [.cartoon, .cartoon, .pixelArt, .pixelArt])
     }
 
     @Test func originalShowsThePhotoAndFiltersNothing() async {
-        let generator = FakeImageGenerator(result: .success(Data("filtered".utf8)))
-        let viewModel = makeDemo(photos: ["a"], generator: generator)
+        let log = RenderLog()
+        let viewModel = makeDemo(photos: ["a"], log: log)
         await viewModel.viewAppeared()
 
-        await viewModel.choiceSelected(FilterDemoViewModel.Choice(style: nil))
+        await viewModel.choiceSelected(FilterDemoViewModel.Choice(filter: nil))
 
         #expect(viewModel.state.samples.first?.image(for: viewModel.state.selection) == Data("photo".utf8))
-        #expect(generator.styles == [.animation])
+        #expect(log.filters == [.cartoon])
     }
 
     @Test func newPhotosSamplesAgain() async {
-        let generator = FakeImageGenerator(result: .success(Data("filtered".utf8)))
-        let viewModel = makeDemo(generator: generator)
+        let log = RenderLog()
+        let viewModel = makeDemo(log: log)
         await viewModel.viewAppeared()
         let firstSamples = viewModel.state.samples.map(\.id)
 
         await viewModel.reshuffleButtonTapped()
 
         #expect(viewModel.state.samples.map(\.id) != firstSamples)
-        #expect(generator.styles.count == 24)
+        #expect(log.filters.count == 24)
     }
 
     @Test func profileWithoutAlbumShowsAMessage() async {
