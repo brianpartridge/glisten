@@ -10,24 +10,23 @@ import UniformTypeIdentifiers
 
 // MARK: - FileDocument
 
+/// A backup package for the file exporter. It gives the package folder that
+/// `ProfileManager.writeBackup` wrote. The app never opens a backup as a document.
 public struct GlistenBackupDocument: FileDocument {
-    public static var readableContentTypes: [UTType] { [.json] }
+    public static var readableContentTypes: [UTType] { [.glistenBackup] }
 
-    public var data: Data
+    public var packageURL: URL
 
-    public init(data: Data) {
-        self.data = data
+    public init(packageURL: URL) {
+        self.packageURL = packageURL
     }
 
     public init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
+        throw CocoaError(.fileReadUnsupportedScheme)
     }
 
     public func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        try FileWrapper(url: packageURL, options: .immediate)
     }
 }
 
@@ -42,38 +41,109 @@ public final class ProfileTransferViewModel {
             case importConfirmation
         }
 
+        /// The facts about a picked file that the import confirmation shows.
+        public struct ImportSummary: Equatable, Sendable {
+            public enum Kind: Equatable, Sendable {
+                case package
+                case json
+            }
+
+            public var profileCount: Int
+            /// The backup date and time, for a package. Nil for a JSON file.
+            public var createdText: String?
+            public var kind: Kind
+        }
+
         public var profileCount: Int = 0
         public var activeDialog: ActiveDialog?
-        public var importProfileCount: Int = 0
+        public var importSummary: ImportSummary?
         public var resultMessage: String?
         public var isError: Bool = false
+
+        public let backUpButtonTitle = "Back Up All Data"
+        public let importButtonTitle = "Restore from Backup"
+        public let navigationTitle = "Back Up and Restore"
+        public let importConfirmationTitle = "Replace All Data?"
+
+        /// The message of the import confirmation.
+        public var importConfirmationMessage: String {
+            guard let summary = importSummary else { return "" }
+            let profiles = summary.profileCount == 1 ? "1 profile" : "\(summary.profileCount) profiles"
+            let source = switch summary.kind {
+            case .package:
+                "the backup from \(summary.createdText ?? "an unknown date")"
+            case .json:
+                "the file"
+            }
+            return "This replaces all current data with \(profiles) from \(source). "
+                + "Glisten saves a copy of the current data first."
+        }
 
         public init() {}
     }
 
+    private enum PendingImport {
+        case package(URL)
+        case json(Data)
+    }
+
     public var state = ViewState()
     public var exportDocument: GlistenBackupDocument?
-    public var exportFilename: String = "GlistenProfiles.json"
-    public var pendingImportData: Data?
+    public var exportFilename: String = ""
+
+    @ObservationIgnored private var pendingImport: PendingImport?
+    @ObservationIgnored private var exportDirectory: URL?
+    @ObservationIgnored private var pickedDirectory: URL?
 
     private let profileManager: ProfileManager
     private let dismiss: () -> Void
+    private let appVersion: String
+    private let appBuild: String
+    private let workDirectory: URL
+    private let safetyBackupDirectory: URL
+    private let copyPickedItem: (URL, URL) throws -> Void
     private let readFile: (URL) throws -> Data
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
-    /// - Parameter readFile: Reads the bytes of a file that the file importer picked.
-    ///   The default reads the real file with security-scoped access. Tests pass a closure
-    ///   that returns data in memory, so they never touch the disk.
+    /// - Parameters:
+    ///   - workDirectory: A folder for temporary files: the export package and the copy of a
+    ///     picked package. Each action removes its files when it is done.
+    ///   - safetyBackupDirectory: The folder for the backup of the current data that each
+    ///     import writes first.
+    ///   - copyPickedItem: Copies a picked item (first URL) to a new place (second URL). The
+    ///     default uses security-scoped access and file coordination.
+    ///   - readFile: Reads the bytes of a picked JSON file. The default uses security-scoped
+    ///     access. Tests give data in memory.
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
+        appVersion: String,
+        appBuild: String,
+        workDirectory: URL,
+        safetyBackupDirectory: URL,
+        copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModel.copySecurityScopedItem(from:to:),
         readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:)
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
+        self.appVersion = appVersion
+        self.appBuild = appBuild
+        self.workDirectory = workDirectory
+        self.safetyBackupDirectory = safetyBackupDirectory
+        self.copyPickedItem = copyPickedItem
         self.readFile = readFile
         state.profileCount = profileManager.profiles.count
+    }
+
+    /// A folder in the temporary directory for the transfer screen's files.
+    public nonisolated static var defaultWorkDirectory: URL {
+        FileManager.default.temporaryDirectory.appending(path: "Backup Work", directoryHint: .isDirectory)
+    }
+
+    /// `Documents/Pre-Import Backups`. The Files app shows it, so a parent can restore it.
+    public nonisolated static var defaultSafetyBackupDirectory: URL {
+        URL.documentsDirectory.appending(path: "Pre-Import Backups", directoryHint: .isDirectory)
     }
 
     /// Reads a file from outside the app sandbox, such as a file that the file importer picked.
@@ -85,28 +155,48 @@ public final class ProfileTransferViewModel {
         return try Data(contentsOf: url)
     }
 
-    // MARK: - Actions
-
-    /// Formats the export date as `yyyy-MM-dd` in the time zone of the injected calendar.
-    private func filenameDateSuffix() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = calendar.timeZone
-        return formatter.string(from: now)
+    /// Copies a picked file or package to `destination`.
+    ///
+    /// An item in the app's own folders needs no security-scoped access, so the copy also runs
+    /// when the access is not given. File coordination downloads an item that is in iCloud.
+    public nonisolated static func copySecurityScopedItem(from source: URL, to destination: URL) throws {
+        let isAccessing = source.startAccessingSecurityScopedResource()
+        defer { if isAccessing { source.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
+            do {
+                try FileManager.default.copyItem(at: url, to: destination)
+            } catch {
+                copyError = error
+            }
+        }
+        if let error = coordinationError ?? copyError {
+            throw error
+        }
     }
 
-    public func exportButtonTapped() {
+    // MARK: - Actions
+
+    public func backUpButtonTapped() {
+        removeExportDirectory()
+        let directory = workDirectory.appending(path: "Export-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let filename = BackupPackage.filename(for: now, calendar: calendar)
         do {
-            let data = try profileManager.exportData()
-            exportDocument = GlistenBackupDocument(data: data)
-            let dateSuffix = filenameDateSuffix()
-            exportFilename = "GlistenProfiles-\(dateSuffix).json"
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            exportDirectory = directory
+            let packageURL = try profileManager.writeBackup(
+                to: directory.appending(path: filename, directoryHint: .isDirectory),
+                now: now,
+                appVersion: appVersion,
+                appBuild: appBuild
+            )
+            exportDocument = GlistenBackupDocument(packageURL: packageURL)
+            exportFilename = filename
             state.activeDialog = .fileExporter
         } catch {
-            state.resultMessage = "Export failed: \(error.localizedDescription)"
-            state.isError = true
+            removeExportDirectory()
+            showError("Backup failed: \(error.localizedDescription)")
         }
     }
 
@@ -115,50 +205,145 @@ public final class ProfileTransferViewModel {
     }
 
     public func fileImported(result: Result<URL, Error>) {
+        removePickedDirectory()
+        pendingImport = nil
+        state.importSummary = nil
         switch result {
         case .success(let url):
             do {
-                let data = try readFile(url)
-                let profileCount = try ProfileManager.exportProfileCount(in: data)
-                pendingImportData = data
-                state.importProfileCount = profileCount
+                if url.pathExtension.lowercased() == BackupPackage.pathExtension {
+                    try preparePackageImport(from: url)
+                } else {
+                    try prepareJSONImport(from: url)
+                }
                 state.activeDialog = .importConfirmation
             } catch {
-                state.resultMessage = "Import failed: \(error.localizedDescription)"
-                state.isError = true
+                removePickedDirectory()
+                pendingImport = nil
+                state.importSummary = nil
+                showError("Import failed: \(error.localizedDescription)")
             }
         case .failure(let error):
-            state.resultMessage = "Import failed: \(error.localizedDescription)"
-            state.isError = true
+            showError("Import failed: \(error.localizedDescription)")
         }
     }
 
     public func importConfirmed() {
-        guard let data = pendingImportData else { return }
+        guard let pendingImport else { return }
+        self.pendingImport = nil
+        defer {
+            removePickedDirectory()
+            state.importSummary = nil
+        }
         do {
-            try profileManager.importProfiles(from: data)
+            let safetyBackup: URL
+            switch pendingImport {
+            case .package(let url):
+                safetyBackup = try profileManager.importBackup(
+                    at: url,
+                    workDir: workDirectory,
+                    safetyBackupDirectory: safetyBackupDirectory,
+                    now: now,
+                    appVersion: appVersion,
+                    appBuild: appBuild
+                )
+            case .json(let data):
+                safetyBackup = try profileManager.importProfiles(
+                    from: data,
+                    safetyBackupDirectory: safetyBackupDirectory,
+                    now: now,
+                    appVersion: appVersion,
+                    appBuild: appBuild
+                )
+            }
             state.profileCount = profileManager.profiles.count
-            state.resultMessage = "Imported \(profileManager.profiles.count) profiles successfully."
+            let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
+            state.resultMessage = "Restored \(profiles). The old data is saved in "
+                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)."
             state.isError = false
         } catch {
-            state.resultMessage = "Import failed: \(error.localizedDescription)"
-            state.isError = true
+            showError("Import failed: \(error.localizedDescription)")
         }
-        pendingImportData = nil
+    }
+
+    public func importCancelled() {
+        pendingImport = nil
+        state.importSummary = nil
+        removePickedDirectory()
     }
 
     public func fileExported(result: Result<URL, Error>) {
+        removeExportDirectory()
         switch result {
         case .success:
-            state.resultMessage = "Exported \(state.profileCount) profiles successfully."
+            let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
+            state.resultMessage = "Backed up \(profiles)."
             state.isError = false
         case .failure(let error):
-            state.resultMessage = "Export failed: \(error.localizedDescription)"
-            state.isError = true
+            showError("Backup failed: \(error.localizedDescription)")
         }
     }
 
+    public func exportCancelled() {
+        removeExportDirectory()
+    }
+
     public func doneButtonTapped() {
+        removeExportDirectory()
+        removePickedDirectory()
         dismiss()
+    }
+
+    // MARK: - Private
+
+    private func preparePackageImport(from url: URL) throws {
+        let directory = workDirectory.appending(path: "Picked-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        pickedDirectory = directory
+        let copy = directory.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
+        try copyPickedItem(url, copy)
+        let summary = try ProfileManager.inspectBackup(at: copy, workDir: workDirectory)
+        pendingImport = .package(copy)
+        state.importSummary = ViewState.ImportSummary(
+            profileCount: summary.profileCount,
+            createdText: summary.createdAt.map(formattedDate),
+            kind: .package
+        )
+    }
+
+    private func prepareJSONImport(from url: URL) throws {
+        let data = try readFile(url)
+        let profileCount = try ProfileManager.exportProfileCount(in: data)
+        pendingImport = .json(data)
+        state.importSummary = ViewState.ImportSummary(profileCount: profileCount, createdText: nil, kind: .json)
+    }
+
+    /// For example "Nov 10, 2026 at 10:40 AM", in the calendar's time zone and locale.
+    private func formattedDate(_ date: Date) -> String {
+        var style = Date.FormatStyle(date: .abbreviated, time: .shortened)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        style.locale = calendar.locale ?? Locale(identifier: "en_US_POSIX")
+        return date.formatted(style)
+    }
+
+    private func showError(_ message: String) {
+        state.resultMessage = message
+        state.isError = true
+    }
+
+    private func removeExportDirectory() {
+        if let exportDirectory {
+            try? FileManager.default.removeItem(at: exportDirectory)
+        }
+        exportDirectory = nil
+        exportDocument = nil
+    }
+
+    private func removePickedDirectory() {
+        if let pickedDirectory {
+            try? FileManager.default.removeItem(at: pickedDirectory)
+        }
+        pickedDirectory = nil
     }
 }

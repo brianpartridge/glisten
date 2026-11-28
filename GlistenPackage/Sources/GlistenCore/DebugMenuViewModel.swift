@@ -138,6 +138,10 @@ public final class DebugMenuViewModel {
     private let navigationStore: NavigationStore
     private let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
+    private let appVersion: String?
+    private let buildNumber: String?
+    private let transferWorkDirectory: URL
+    private let safetyBackupDirectory: URL
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
 
@@ -147,9 +151,15 @@ public final class DebugMenuViewModel {
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         appVersion: String?,
         buildNumber: String?,
+        transferWorkDirectory: URL = ProfileTransferViewModel.defaultWorkDirectory,
+        safetyBackupDirectory: URL = ProfileTransferViewModel.defaultSafetyBackupDirectory,
         dismiss: @escaping () -> Void
     ) {
         self.profileManager = profileManager
+        self.appVersion = appVersion
+        self.buildNumber = buildNumber
+        self.transferWorkDirectory = transferWorkDirectory
+        self.safetyBackupDirectory = safetyBackupDirectory
         self.navigationStore = navigationStore
         self.notificationScheduler = notificationScheduler
         self.dismiss = dismiss
@@ -177,7 +187,11 @@ public final class DebugMenuViewModel {
             profileManager: profileManager,
             dismiss: { [weak self] in
                 self?.transferSheetDismissed()
-            }
+            },
+            appVersion: appVersion ?? "?",
+            appBuild: buildNumber ?? "?",
+            workDirectory: transferWorkDirectory,
+            safetyBackupDirectory: safetyBackupDirectory
         )
         state.activeSheet = .transfer
     }

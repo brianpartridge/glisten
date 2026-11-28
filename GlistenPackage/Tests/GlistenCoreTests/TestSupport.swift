@@ -9,6 +9,7 @@
 import Clocks
 import ConcurrencyExtras
 import Foundation
+@testable import GlistenCore
 
 extension Calendar {
     /// A Gregorian calendar in a fixed time zone, so a test does not depend on the Mac's settings.
@@ -60,5 +61,41 @@ final class BrushTime: Sendable {
     /// Moves only the date, with no clock tick. This is the gap between two timer ticks.
     func advanceDateOnly(seconds: Double) {
         elapsedMilliseconds.withValue { $0 += Int((seconds * 1_000).rounded()) }
+    }
+}
+
+/// A new, empty folder in the temporary directory for one test. Call `remove()` in a `defer`.
+/// Backup tests may write files only here.
+final class TemporaryDirectory {
+    let url: URL
+
+    init() throws {
+        url = FileManager.default.temporaryDirectory
+            .appending(path: "GlistenTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    deinit {
+        remove()
+    }
+}
+
+extension ProfileManager {
+    /// Imports a JSON export. The safety backup goes into a temporary folder that is removed
+    /// at once. Tests of the safety backup call the full method.
+    func importProfiles(from data: Data) throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        try importProfiles(
+            from: data,
+            safetyBackupDirectory: directory.url,
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
     }
 }

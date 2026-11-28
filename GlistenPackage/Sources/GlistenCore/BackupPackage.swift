@@ -1,0 +1,473 @@
+//
+//  BackupPackage.swift
+//  Glisten
+//
+
+import CryptoKit
+import Dependencies
+import Foundation
+import SQLiteData
+import UniformTypeIdentifiers
+
+// MARK: - File type
+
+extension UTType {
+    /// A Glisten backup: a package folder with the extension `glistenbackup`.
+    ///
+    /// The app's Info.plist exports this type. It conforms to `com.apple.package` and
+    /// `public.composite-content`, so the Files app shows the folder as one file.
+    public static let glistenBackup = UTType(
+        exportedAs: "net.brianpartridge.glisten.backup",
+        conformingTo: .package
+    )
+}
+
+// MARK: - Manifest
+
+/// The `manifest.json` file of a backup package. Format version 1 is frozen: do not change
+/// these fields or their coding keys. For a new field, add a new format version.
+public struct BackupManifest: Codable, Equatable, Sendable {
+    /// The package format version. See `BackupPackage.formatVersion`.
+    public var formatVersion: Int
+    /// The time of the backup, as an ISO 8601 string with milliseconds in UTC.
+    public var createdAt: String
+    public var appVersion: String
+    public var appBuild: String
+    /// The identifiers of the migrations that the database has, in the order that they ran.
+    public var migrations: [String]
+    public var profileCount: Int
+    public var brushingEventCount: Int
+    public var tokenLedgerEntryCount: Int
+    /// Always `Glisten.sqlite`.
+    public var databaseFilename: String
+    /// The SHA-256 hash of the database file, as lowercase hexadecimal.
+    public var databaseSHA256: String
+
+    /// The parsed `createdAt` value, or nil if the string is not valid.
+    public var createdDate: Date? {
+        ExportV2.date(from: createdAt)
+    }
+}
+
+/// The facts that the import confirmation shows about a backup.
+public struct BackupSummary: Equatable, Sendable {
+    public var profileCount: Int
+    public var createdAt: Date?
+    public var appVersion: String
+
+    public init(profileCount: Int, createdAt: Date?, appVersion: String) {
+        self.profileCount = profileCount
+        self.createdAt = createdAt
+        self.appVersion = appVersion
+    }
+}
+
+// MARK: - Errors
+
+/// Why a backup cannot be read or restored. The messages are for a parent, not a developer.
+public enum BackupPackageError: Error, LocalizedError, Equatable {
+    case notABackup
+    case unsupportedFormatVersion(Int)
+    case newerSchema([String])
+    case divergentHistory
+    case checksumMismatch
+    case damaged(String)
+    case countMismatch
+    case safetyBackupFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notABackup:
+            "This file is not a Glisten backup."
+        case .unsupportedFormatVersion(let version):
+            "This backup uses a newer format (version \(version)). Update Glisten, then try again."
+        case .newerSchema:
+            "This backup was made by a newer version of Glisten. Update Glisten, then try again."
+        case .divergentHistory:
+            "This backup was made by a different version of Glisten that this version cannot read."
+        case .checksumMismatch:
+            "This backup is damaged. Its data changed after it was made."
+        case .damaged(let reason):
+            "This backup is damaged. \(reason)"
+        case .countMismatch:
+            "This backup is damaged. Some of its data is missing."
+        case .safetyBackupFailed(let reason):
+            "Glisten could not save a copy of the current data, so nothing changed. \(reason)"
+        }
+    }
+}
+
+// MARK: - Package
+
+/// Reads and writes Glisten backup packages.
+///
+/// A package is a folder that holds `Glisten.sqlite`, a copy of the database made with
+/// `VACUUM INTO`, and `manifest.json`. The manifest is written last, so a package with no
+/// manifest is not complete.
+public enum BackupPackage {
+    public static let formatVersion = 1
+    public static let pathExtension = "glistenbackup"
+    public static let databaseFilename = "Glisten.sqlite"
+    public static let manifestFilename = "manifest.json"
+    /// The name prefix of each safety backup. Only files with this prefix are pruned.
+    public static let safetyBackupPrefix = "Glisten-Pre-Import-"
+    /// The number of safety backups to keep.
+    public static let safetyBackupLimit = 5
+
+    /// The rows of a staged backup, read from a copy that was migrated to the current schema.
+    struct StagedBackup: Equatable {
+        var manifest: BackupManifest
+        var profiles: [Profile]
+        var events: [BrushingEvent]
+        var entries: [TokenLedgerEntry]
+
+        var summary: BackupSummary {
+            BackupSummary(
+                profileCount: profiles.count,
+                createdAt: manifest.createdDate,
+                appVersion: manifest.appVersion
+            )
+        }
+    }
+
+    /// For example `Glisten-2026-11-10.glistenbackup`, with the day in the calendar's time zone.
+    public static func filename(for date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        return "Glisten-\(formatter.string(from: date)).\(pathExtension)"
+    }
+
+    /// For example `Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup`. The time is in
+    /// UTC with milliseconds, so the names sort in time order.
+    static func safetyBackupFilename(for date: Date) -> String {
+        let stamp = ExportV2.dateString(from: date).replacingOccurrences(of: ":", with: "-")
+        return "\(safetyBackupPrefix)\(stamp).\(pathExtension)"
+    }
+
+    // MARK: Write
+
+    /// Writes a backup of `database` to a new package at `packageURL`.
+    ///
+    /// The package must not exist. If a step fails, the partial package is removed.
+    /// - Returns: `packageURL`.
+    @discardableResult
+    static func write(
+        from database: any DatabaseWriter,
+        to packageURL: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: packageURL, withIntermediateDirectories: false)
+        do {
+            let databaseURL = packageURL.appending(path: databaseFilename)
+            try database.vacuum(into: databaseURL.path)
+
+            // Read the facts from the copy, not from the live database, so they match the file.
+            var configuration = Configuration()
+            configuration.readonly = true
+            let copy = try DatabaseQueue(path: databaseURL.path, configuration: configuration)
+            let facts = try copy.read { db in
+                (
+                    migrations: try GlistenSchema.appliedMigrations(db),
+                    profiles: try Profile.fetchCount(db),
+                    events: try BrushingEvent.fetchCount(db),
+                    entries: try TokenLedgerEntry.fetchCount(db)
+                )
+            }
+            try copy.close()
+
+            let manifest = BackupManifest(
+                formatVersion: formatVersion,
+                createdAt: ExportV2.dateString(from: now),
+                appVersion: appVersion,
+                appBuild: appBuild,
+                migrations: facts.migrations,
+                profileCount: facts.profiles,
+                brushingEventCount: facts.events,
+                tokenLedgerEntryCount: facts.entries,
+                databaseFilename: databaseFilename,
+                databaseSHA256: try sha256(of: databaseURL)
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(manifest)
+                .write(to: packageURL.appending(path: manifestFilename), options: .atomic)
+            return packageURL
+        } catch {
+            try? fileManager.removeItem(at: packageURL)
+            throw error
+        }
+    }
+
+    // MARK: Stage
+
+    /// Checks a backup package and reads its rows. The package itself is never changed.
+    ///
+    /// The database is copied into a new folder in `workDir`, checked, migrated to the current
+    /// schema, and read. The copy is removed before this function returns. Never open the copy
+    /// with a `SyncEngine`.
+    static func stage(_ packageURL: URL, in workDir: URL) throws -> StagedBackup {
+        let manifest = try readManifest(in: packageURL)
+
+        let fileManager = FileManager.default
+        let stagingDir = workDir.appending(path: "Staged-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: stagingDir) }
+
+        let sourceURL = packageURL.appending(path: databaseFilename)
+        let stagedURL = stagingDir.appending(path: databaseFilename)
+        guard fileManager.fileExists(atPath: sourceURL.path) else {
+            throw BackupPackageError.damaged("It has no database.")
+        }
+        try fileManager.copyItem(at: sourceURL, to: stagedURL)
+        guard try sha256(of: stagedURL) == manifest.databaseSHA256.lowercased() else {
+            throw BackupPackageError.checksumMismatch
+        }
+
+        let queue: DatabaseQueue
+        do {
+            queue = try DatabaseQueue(path: stagedURL.path)
+        } catch {
+            throw BackupPackageError.damaged("Its database cannot be opened.")
+        }
+        defer { try? queue.close() }
+
+        try checkIntegrity(of: queue)
+        try checkHistory(of: queue, manifest: manifest)
+
+        do {
+            try stagingMigrator().migrate(queue)
+        } catch {
+            throw BackupPackageError.damaged("Its data cannot be updated to this version of Glisten.")
+        }
+
+        let staged = try readRows(of: queue, manifest: manifest)
+        guard staged.profiles.count == manifest.profileCount,
+              staged.events.count == manifest.brushingEventCount,
+              staged.entries.count == manifest.tokenLedgerEntryCount
+        else {
+            throw BackupPackageError.countMismatch
+        }
+        do {
+            for (profileID, entries) in Dictionary(grouping: staged.entries, by: \.profileID) {
+                try ExportV2.validateLedger(profileID: profileID, amounts: entries.map(\.amount))
+            }
+        } catch {
+            throw BackupPackageError.damaged(error.localizedDescription)
+        }
+        return staged
+    }
+
+    /// Decodes the manifest. A newer format version is reported before other fields are read.
+    static func readManifest(in packageURL: URL) throws -> BackupManifest {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: packageURL.path, isDirectory: &isDirectory),
+              isDirectory.boolValue
+        else {
+            throw BackupPackageError.notABackup
+        }
+        guard let data = try? Data(contentsOf: packageURL.appending(path: manifestFilename)) else {
+            throw BackupPackageError.notABackup
+        }
+        guard let header = try? JSONDecoder().decode(VersionHeader.self, from: data) else {
+            throw BackupPackageError.notABackup
+        }
+        guard header.formatVersion == formatVersion else {
+            throw BackupPackageError.unsupportedFormatVersion(header.formatVersion)
+        }
+        guard let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else {
+            throw BackupPackageError.damaged("Its description file cannot be read.")
+        }
+        guard manifest.databaseFilename == databaseFilename else {
+            throw BackupPackageError.damaged("Its description file cannot be read.")
+        }
+        return manifest
+    }
+
+    private struct VersionHeader: Decodable {
+        let formatVersion: Int
+    }
+
+    private static func checkIntegrity(of queue: DatabaseQueue) throws {
+        let result: [String]
+        do {
+            result = try queue.read { db in
+                try String.fetchAll(db, sql: "PRAGMA integrity_check")
+            }
+        } catch {
+            throw BackupPackageError.damaged("Its database cannot be read.")
+        }
+        guard result == ["ok"] else {
+            throw BackupPackageError.damaged("Its database has errors.")
+        }
+    }
+
+    /// The applied migrations must be the first migrations of this app, in order.
+    private static func checkHistory(of queue: DatabaseQueue, manifest: BackupManifest) throws {
+        let migrator = stagingMigrator()
+        let history: (all: Set<String>, applied: [String], completed: [String])
+        do {
+            history = try queue.read { db in
+                (
+                    try migrator.appliedIdentifiers(db),
+                    try migrator.appliedMigrations(db),
+                    try migrator.completedMigrations(db)
+                )
+            }
+        } catch {
+            throw BackupPackageError.damaged("Its database cannot be read.")
+        }
+        let known = Set(migrator.migrations)
+        let unknown = history.all.subtracting(known)
+        guard unknown.isEmpty else {
+            let ordered = manifest.migrations.filter(unknown.contains)
+            throw BackupPackageError.newerSchema(ordered.isEmpty ? unknown.sorted() : ordered)
+        }
+        guard !history.applied.isEmpty else {
+            throw BackupPackageError.notABackup
+        }
+        guard history.applied == history.completed else {
+            throw BackupPackageError.divergentHistory
+        }
+        guard history.applied == manifest.migrations else {
+            throw BackupPackageError.damaged("Its description does not match its data.")
+        }
+    }
+
+    private static func readRows(of queue: DatabaseQueue, manifest: BackupManifest) throws -> StagedBackup {
+        let violations: Int
+        do {
+            violations = try queue.read { db in
+                try Int.fetchOne(db, sql: "SELECT count(*) FROM pragma_foreign_key_check()") ?? 0
+            }
+        } catch {
+            throw BackupPackageError.damaged("Its database cannot be read.")
+        }
+        guard violations == 0 else {
+            throw BackupPackageError.damaged("Some of its data is not linked correctly.")
+        }
+        do {
+            return try queue.read { db in
+                StagedBackup(
+                    manifest: manifest,
+                    profiles: try Profile.order(by: \.id).fetchAll(db),
+                    events: try BrushingEvent.order(by: \.id).fetchAll(db),
+                    entries: try TokenLedgerEntry.order(by: \.id).fetchAll(db)
+                )
+            }
+        } catch {
+            // For example, an enum value that this version does not know.
+            throw BackupPackageError.damaged("Some of its data cannot be read by this version of Glisten.")
+        }
+    }
+
+    /// The migrator for a staged copy. It never erases, and its data migrations read an empty
+    /// store, so live defaults never go into a restored file.
+    private static func stagingMigrator() -> DatabaseMigrator {
+        GlistenSchema.makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues._current,
+            eraseOnSchemaChange: false
+        )
+    }
+
+    static func sha256(of url: URL) throws -> String {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: Restore
+
+    /// Deletes all profiles, with their events and ledger entries, then inserts the staged rows.
+    ///
+    /// Call it inside one write transaction. The rows come from a copy that was migrated to the
+    /// current schema, so a full-row insert carries every column, also columns that a later
+    /// version adds. This is the one place where a full-row `@Table` insert is correct.
+    static func replaceAll(with staged: StagedBackup, in db: Database) throws {
+        try Profile.delete().execute(db)
+        for var profile in staged.profiles {
+            profile.birthday = ExportV2.storedDate(profile.birthday)
+            profile.celebratedStreakStart = profile.celebratedStreakStart.map(ExportV2.storedDate)
+            try Profile.insert { profile }.execute(db)
+        }
+        // Insert all events before the ledger, because a ledger entry can link to an event.
+        for var event in staged.events {
+            event.timestamp = ExportV2.storedDate(event.timestamp)
+            try BrushingEvent.insert { event }.execute(db)
+        }
+        for var entry in staged.entries {
+            entry.timestamp = ExportV2.storedDate(entry.timestamp)
+            try TokenLedgerEntry.insert { entry }.execute(db)
+        }
+    }
+
+    // MARK: Safety backups
+
+    /// Writes a safety backup of `database` into `directory`, then keeps only the newest
+    /// `safetyBackupLimit` safety backups.
+    ///
+    /// Throws `safetyBackupFailed` if the backup cannot be written. Then the caller must not
+    /// change the database.
+    static func writeSafetyBackup(
+        of database: any DatabaseWriter,
+        in directory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        let fileManager = FileManager.default
+        let packageURL: URL
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Two imports in one millisecond would have the same name. Move the time forward,
+            // so the names stay in time order.
+            var date = now
+            var candidate = directory.appending(path: safetyBackupFilename(for: date))
+            while fileManager.fileExists(atPath: candidate.path) {
+                date = date.addingTimeInterval(0.001)
+                candidate = directory.appending(path: safetyBackupFilename(for: date))
+            }
+            packageURL = try write(
+                from: database,
+                to: candidate,
+                now: now,
+                appVersion: appVersion,
+                appBuild: appBuild
+            )
+        } catch {
+            throw BackupPackageError.safetyBackupFailed(error.localizedDescription)
+        }
+        try? pruneSafetyBackups(in: directory, keep: safetyBackupLimit)
+        return packageURL
+    }
+
+    /// Removes the oldest safety backups in `directory`, so only `keep` stay. Other files are
+    /// not touched.
+    static func pruneSafetyBackups(in directory: URL, keep: Int) throws {
+        let fileManager = FileManager.default
+        let names = try fileManager.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasPrefix(safetyBackupPrefix) && $0.hasSuffix(".\(pathExtension)") }
+            .sorted(by: >)
+        for name in names.dropFirst(max(0, keep)) {
+            try fileManager.removeItem(at: directory.appending(path: name))
+        }
+    }
+}
+
+// MARK: - Schema helpers
+
+extension GlistenSchema {
+    /// The applied migrations of `db` that this app knows, in the order that they ran.
+    static func appliedMigrations(_ db: Database) throws -> [String] {
+        try makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues._current,
+            eraseOnSchemaChange: false
+        ).appliedMigrations(db)
+    }
+}

@@ -32,9 +32,9 @@ struct ProfileTransferView: View {
                 Spacer()
 
                 Button {
-                    viewModel.exportButtonTapped()
+                    viewModel.backUpButtonTapped()
                 } label: {
-                    Label("Export \(viewModel.state.profileCount) Profiles", systemImage: "square.and.arrow.up")
+                    Label(viewModel.state.backUpButtonTitle, systemImage: "square.and.arrow.up")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
@@ -45,7 +45,7 @@ struct ProfileTransferView: View {
                 Button {
                     viewModel.importButtonTapped()
                 } label: {
-                    Label("Import Profiles", systemImage: "square.and.arrow.down")
+                    Label(viewModel.state.importButtonTitle, systemImage: "square.and.arrow.down")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
@@ -55,7 +55,7 @@ struct ProfileTransferView: View {
 
                 Spacer()
             }
-            .navigationTitle("Transfer Profiles")
+            .navigationTitle(viewModel.state.navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") {
@@ -69,33 +69,39 @@ struct ProfileTransferView: View {
                     set: { if !$0 { viewModel.state.activeDialog = nil } }
                 ),
                 document: viewModel.exportDocument,
-                contentType: .json,
-                defaultFilename: viewModel.exportFilename
-            ) { result in
-                viewModel.fileExported(result: result)
-            }
+                contentTypes: [.glistenBackup],
+                defaultFilename: viewModel.exportFilename,
+                onCompletion: { result in
+                    viewModel.fileExported(result: result)
+                },
+                onCancellation: {
+                    viewModel.exportCancelled()
+                }
+            )
             .fileImporter(
                 isPresented: Binding(
                     get: { viewModel.state.activeDialog == .fileImporter },
                     set: { if !$0 { viewModel.state.activeDialog = nil } }
                 ),
-                allowedContentTypes: [.json]
+                allowedContentTypes: [.glistenBackup, .json]
             ) { result in
                 viewModel.fileImported(result: result)
             }
             .alert(
-                "Replace All Profiles?",
+                viewModel.state.importConfirmationTitle,
                 isPresented: Binding(
                     get: { viewModel.state.activeDialog == .importConfirmation },
                     set: { if !$0 { viewModel.state.activeDialog = nil } }
                 )
             ) {
-                Button("Cancel", role: .cancel) { }
+                Button("Cancel", role: .cancel) {
+                    viewModel.importCancelled()
+                }
                 Button("Replace", role: .destructive) {
                     viewModel.importConfirmed()
                 }
             } message: {
-                Text("This will replace all existing profiles with \(viewModel.state.importProfileCount) imported profiles.")
+                Text(viewModel.state.importConfirmationMessage)
             }
         }
     }

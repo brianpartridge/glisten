@@ -252,13 +252,90 @@ public final class ProfileManager {
     ///
     /// Reads export format version 2 and the legacy format (a bare array of profiles). The
     /// file is decoded before the write, and the write is one transaction, so an error leaves
-    /// the database unchanged.
-    public func importProfiles(from data: Data) throws {
+    /// the database unchanged. Before the write, a safety backup of the current data goes into
+    /// `safetyBackupDirectory`. If that backup fails, nothing changes.
+    /// - Returns: The URL of the safety backup.
+    @discardableResult
+    public func importProfiles(
+        from data: Data,
+        safetyBackupDirectory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
         let file = try ExportFile.decode(data)
+        if case .v2(let v2) = file {
+            try ExportV2.validateLedger(v2)
+        }
+        let safetyBackup = try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: safetyBackupDirectory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
         try database.write { db in
             try file.replaceAll(in: db)
         }
         loadProfiles()
+        return safetyBackup
+    }
+
+    // MARK: - Backup Packages
+
+    /// Writes a backup package of all data to `packageURL`. The package must not exist.
+    /// - Returns: `packageURL`.
+    @discardableResult
+    public func writeBackup(
+        to packageURL: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        try BackupPackage.write(
+            from: database,
+            to: packageURL,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
+    }
+
+    /// Checks a backup package and gives the facts that the import confirmation shows.
+    /// The package is not changed. Temporary files go into `workDir` and are removed.
+    public nonisolated static func inspectBackup(at packageURL: URL, workDir: URL) throws -> BackupSummary {
+        try BackupPackage.stage(packageURL, in: workDir).summary
+    }
+
+    /// Replaces all profiles, events, and token ledger entries with the contents of a backup
+    /// package.
+    ///
+    /// The package is checked and read before any change. Then a safety backup of the current
+    /// data goes into `safetyBackupDirectory`. If that backup fails, nothing changes. The
+    /// replacement is one write transaction, so an error leaves the database unchanged.
+    /// - Returns: The URL of the safety backup.
+    @discardableResult
+    public func importBackup(
+        at packageURL: URL,
+        workDir: URL,
+        safetyBackupDirectory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        let staged = try BackupPackage.stage(packageURL, in: workDir)
+        let safetyBackup = try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: safetyBackupDirectory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
+        try database.write { db in
+            try BackupPackage.replaceAll(with: staged, in: db)
+        }
+        loadProfiles()
+        return safetyBackup
     }
 
     // MARK: - Private
