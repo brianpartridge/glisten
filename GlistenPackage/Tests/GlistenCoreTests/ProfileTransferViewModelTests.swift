@@ -36,6 +36,7 @@ struct ProfileTransferViewModelTests {
     private func makeVM(
         folders: Folders,
         profileManager: ProfileManager? = nil,
+        notificationScheduler: FakeNotificationScheduler = FakeNotificationScheduler(),
         dismiss: @escaping () -> Void = {},
         copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModelTests.copyItem(from:to:),
         readFile: @escaping (URL) throws -> Data = { url in
@@ -48,6 +49,7 @@ struct ProfileTransferViewModelTests {
         let vm = ProfileTransferViewModel(
             profileManager: manager,
             dismiss: dismiss,
+            notificationScheduler: notificationScheduler,
             appVersion: "1.2",
             appBuild: "34",
             workDirectory: folders.work,
@@ -361,12 +363,14 @@ struct ProfileTransferViewModelTests {
         let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
         let manager = ProfileManager()
         manager.addProfile(Profile(name: "Old", birthday: testBirthday))
-        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(folders: folders, profileManager: manager, notificationScheduler: scheduler)
         vm.fileImported(result: .success(package))
 
         await vm.importConfirmed()
 
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
+        #expect(scheduler.rescheduleAllCallCount == 1)
         #expect(vm.state.profileCount == 2)
         #expect(vm.state.isError == false)
         let safetyName = "Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup"
@@ -383,12 +387,16 @@ struct ProfileTransferViewModelTests {
         let manager = ProfileManager()
         manager.addProfile(Profile(name: "Old", birthday: testBirthday))
         let data = try legacyJSON(names: ["New1", "New2"])
-        let (vm, _) = makeVM(folders: folders, profileManager: manager, readFile: { _ in data })
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(
+            folders: folders, profileManager: manager, notificationScheduler: scheduler, readFile: { _ in data }
+        )
         vm.fileImported(result: .success(jsonURL))
 
         await vm.importConfirmed()
 
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
+        #expect(scheduler.rescheduleAllCallCount == 1)
         #expect(vm.state.isError == false)
         #expect(vm.state.resultMessage?.contains("Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup") == true)
         #expect(contents(of: folders.safety).count == 1)
@@ -401,11 +409,13 @@ struct ProfileTransferViewModelTests {
         let manager = ProfileManager()
         manager.addProfile(Profile(name: "Old", birthday: testBirthday))
         try Data("blocked".utf8).write(to: folders.safety)
-        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(folders: folders, profileManager: manager, notificationScheduler: scheduler)
         vm.fileImported(result: .success(package))
 
         await vm.importConfirmed()
 
+        #expect(scheduler.rescheduleAllCallCount == 0)
         // The picked package was made in the same database, so New1 is there too.
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "Old"])
         #expect(vm.state.isError == true)

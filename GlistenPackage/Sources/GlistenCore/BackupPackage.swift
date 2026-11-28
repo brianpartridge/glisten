@@ -244,6 +244,12 @@ public enum BackupPackage {
         guard fileManager.fileExists(atPath: sourceURL.path) else {
             throw BackupPackageError.damaged("It has no database.")
         }
+        // `copyItem` keeps a symbolic link. A linked database would let the checks and the
+        // migration below change the file that the link points to. Accept only a regular file.
+        let sourceValues = try sourceURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+        guard sourceValues.isSymbolicLink != true, sourceValues.isRegularFile == true else {
+            throw BackupPackageError.damaged("Its database is not a regular file.")
+        }
         try fileManager.copyItem(at: sourceURL, to: stagedURL)
         guard try sha256(of: stagedURL) == manifest.databaseSHA256.lowercased() else {
             throw BackupPackageError.checksumMismatch
@@ -491,16 +497,27 @@ public enum BackupPackage {
             throw BackupPackageError.safetyBackupFailed(error.localizedDescription)
         }
         if let keep {
-            try? pruneSafetyBackups(in: directory, keep: keep, prefix: prefix)
+            try? pruneSafetyBackups(in: directory, keep: keep, prefix: prefix, keeping: packageURL)
         }
         return packageURL
     }
 
     /// Removes the oldest backups with `prefix` in `directory`, so only `keep` stay. Other
     /// files are not touched.
-    static func pruneSafetyBackups(in directory: URL, keep: Int, prefix: String = safetyBackupPrefix) throws {
+    ///
+    /// `newest` is never removed, and it uses one of the `keep` places. A clock that moved back
+    /// gives the new backup an older name, and a sort by name alone would remove it.
+    static func pruneSafetyBackups(
+        in directory: URL,
+        keep: Int,
+        prefix: String = safetyBackupPrefix,
+        keeping newest: URL? = nil
+    ) throws {
         let fileManager = FileManager.default
-        for name in try backupNames(in: directory, prefix: prefix).dropFirst(max(0, keep)) {
+        let keptName = newest?.lastPathComponent
+        let names = try backupNames(in: directory, prefix: prefix).filter { $0 != keptName }
+        let othersToKeep = max(0, keep - (keptName == nil ? 0 : 1))
+        for name in names.dropFirst(othersToKeep) {
             try fileManager.removeItem(at: directory.appending(path: name))
         }
     }
