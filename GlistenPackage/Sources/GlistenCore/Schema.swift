@@ -41,12 +41,20 @@ extension DependencyValues {
     }
 
     /// A file database in the live app, and an in-memory database in tests and previews.
+    ///
+    /// The live database attaches the CloudKit metadatabase on each connection, so the sync
+    /// engine can start later. The metadatabase is a separate file. A backup (`VACUUM INTO`)
+    /// copies only the main database. Tests and previews attach nothing.
     private func makeDatabase() throws -> any DatabaseWriter {
         switch context {
         case .live:
-            try SQLiteData.defaultDatabase()
+            var configuration = Configuration()
+            configuration.prepareDatabase { db in
+                try db.attachMetadatabase(containerIdentifier: GlistenSync.containerIdentifier)
+            }
+            return try SQLiteData.defaultDatabase(configuration: configuration)
         case .preview, .test:
-            try DatabaseQueue()
+            return try DatabaseQueue()
         }
     }
 }
@@ -266,9 +274,22 @@ enum GlistenSchema {
 /// is set, so the caller must not create `ProfileManager` or any view model. Show an error
 /// screen in place of the app. Never continue with an empty or temporary database, because
 /// the user could then write new data over the data that is still on the device.
-public func bootstrapGlisten() throws {
+///
+/// In the live app, this also starts iCloud sync through `syncController`. A sync error does
+/// not throw: the controller keeps the error, and the app keeps working with the same
+/// database. Tests and previews start no sync engine.
+@MainActor
+public func bootstrapGlisten(syncController: SyncController? = nil) throws {
     try prepareDependencies {
         try $0.bootstrapDatabase()
+    }
+    @Dependency(\.context) var context
+    guard context == .live, let syncController else { return }
+    @Dependency(\.defaultDatabase) var database
+    if let engine = syncController.start(database: database) {
+        prepareDependencies {
+            $0.defaultSyncEngine = engine
+        }
     }
 }
 
