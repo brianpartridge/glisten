@@ -92,6 +92,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
 - It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export.
+- It shows the iCloud sync lines: the account status, the engine state ("Running", "Running, Syncing", or "Not Running"), the last sync end, a start error, and the last account change with its backup file. "Sync Now" sends the local changes, then fetches the remote changes. It is off when the engine is not running.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
 
@@ -115,6 +116,8 @@ Debug builds (`#if DEBUG`, simulator and device):
 ### Warning: when the simulator erases the database
 
 In the simulator, `bootstrapDatabase()` sets `eraseDatabaseOnSchemaChange = true` (`Schema.swift`). A migration that is only appended at the end keeps the simulator data. The database is erased when you run an older branch after a branch with a newer migration ran, or when an applied migration was edited, renamed, or removed.
+
+The erase does not erase the CloudKit metadatabase (`.SQLiteData.metadata-iCloud.net.brianpartridge.Glisten.sqlite` next to the database). The stale metadata then does not match the rows. After an erase, delete the app from the simulator and install it again. Sign in to iCloud in the simulator to test sync. With no account, the engine runs and sends nothing.
 
 ## Project Layout
 
@@ -148,8 +151,11 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 Data:
 
 - `Models.swift` — `@Table` structs `Profile`, `BrushingEvent`, `TokenLedgerEntry`; `@Selection` struct `BrushingReminder`; enums `ImageRevealStyle`, `TokenLedgerReason`, `RewardError`
-- `Schema.swift` — `bootstrapDatabase()`, `GlistenSchema.makeMigrator(keyValueStore:dependencies:eraseOnSchemaChange:)` (all migrations) and `GlistenSchema.migrationIdentifiers`, `bootstrapGlisten()` (throwing app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
-- `BackupPackage.swift` — The `.glistenbackup` package: `UTType.glistenBackup`, the frozen `BackupManifest`, `BackupSummary`, `BackupPackageError`, write, stage, restore, and safety backups
+- `Schema.swift` — `bootstrapDatabase()`, `GlistenSchema.makeMigrator(keyValueStore:dependencies:eraseOnSchemaChange:)` (all migrations) and `GlistenSchema.migrationIdentifiers`, `bootstrapGlisten(syncController:)` (throwing app entry helper, starts sync in the live app), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `BackupPackage.swift` — The `.glistenbackup` package: `UTType.glistenBackup`, the frozen `BackupManifest`, `BackupSummary`, `BackupPackageError`, write, stage, restore, safety backups, and automatic backups
+- `RestoreComparison.swift` — Helpers for the diff restore: row compare with dates rounded to the millisecond, and the delete of rows that a backup does not have
+- `SyncController.swift` — `GlistenSync` (container identifier, synced tables) and `SyncController`: the sync engine, its status, and the account change policy
+- `ReminderSync.swift` — Reschedules reminders when a profile id, name, or reminder changes
 - `ExportFormat.swift` — The JSON export formats (legacy and version 2) and their import
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
@@ -196,7 +202,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 
 Service boundaries:
 
-- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`
+- `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`, and `AlbumAvailability` (`.available`, `.notFound`, `.noAccess`)
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`
 - `KeyValueStore.swift` — `KeyValueStore` protocol + `RealKeyValueStore` (over `UserDefaults`) + `FakeKeyValueStore` (in memory), registered as `@Dependency(\.keyValueStore)`
 
@@ -224,8 +230,8 @@ Tables (all `STRICT`, UUID text primary keys):
 
 Rules:
 
-- `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
-- Add a schema change as a new `registerMigration` at the end of `GlistenSchema.makeMigrator`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- `ProfileManager.profiles` is an in-memory array. The manager reloads it after each profile write, and after each committed change to the three tables, also a change from iCloud sync. Events and ledger entries are queried on demand. ViewModels must call their refresh method after their own write. See "iCloud sync" below for the observation.
+- Add a schema change as a new `registerMigration` at the end of `GlistenSchema.makeMigrator`. Never edit a migration that has shipped. Update the `@Table` struct in the same change. Also obey the sync rules for the schema in "iCloud sync" below.
 - A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column. The one exception is the backup restore. See "Backup packages" below.
 - Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. A profile edit does not change the record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import carry the record.
 - A write to an existing row must name only the columns that the caller owns, with `Table.find(id).update { ... }`. Do not upsert a full `@Table` value that the caller built or read earlier. A full-row upsert resets each column that the caller does not know and undoes a change that another write made after the read. The edit screen uses `ProfileManager.updateProfile(id:with:)` with a `ProfileEdit`. It writes only the form columns and does not create a deleted profile again.
@@ -236,7 +242,7 @@ Rules:
 - JSON export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The app no longer shows a JSON export button. Keep `exportData()` and the encoders, because tests use them. The export writes format version 2: a JSON object with `formatVersion: 2` and `profiles`. Each profile holds all its data columns, the milestone record, its `brushingEvents` (with `isStreakKeeper`), and its `tokenLedgerEntries` (with `brushingEventID`). Dates are ISO 8601 strings with milliseconds.
 - The `ExportV2` types are frozen. Do not encode the `@Table` structs in an export. For a new field, add a version 3 with its own types and keep the version 2 decoder. A new column that the format does not carry gets its database default on import.
 - Import reads version 2 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
-- Import replaces all profiles, events, and ledger entries in one write transaction, so an error changes nothing. Each insert names its columns.
+- Import makes the database hold exactly the rows of the file, in one write transaction, so an error changes nothing. It is a diff restore: a new row is inserted with its columns named. A row that is already in the database gets `find(id).update` of only the columns that the format carries, and only when a value differs. Then it deletes the live rows that the file does not have: ledger entries, then events, then profiles. A column that the format does not carry keeps its live value on an existing row, and gets its database default on a new row. The legacy format has no ledger, so all ledger entries are deleted.
 - Export reads all tables in one read transaction and throws on a read error, so a failed read never gives a partial file.
 
 Backup packages (`BackupPackage.swift`):
@@ -247,10 +253,42 @@ Backup packages (`BackupPackage.swift`):
 - Import stages the package first (`BackupPackage.stage`). It never changes the picked package. It copies the database into a new folder in the work folder and checks the hash and `PRAGMA integrity_check`. A migration that this app does not know gives `newerSchema`. Applied migrations that are not the first migrations of this app, in order, give `divergentHistory`. Then it migrates the copy to the current schema, runs `PRAGMA foreign_key_check`, reads all rows as `@Table` values, checks the counts against the manifest, and checks the ledger. An enum value that the app does not know rejects the file. The staged copy is removed before `stage` returns.
 - The staged copy uses `GlistenSchema.makeMigrator` with `eraseOnSchemaChange` false and an empty `FakeKeyValueStore`, so the data migrations never copy live defaults into a restored file.
 - Never open a staged copy with a `SyncEngine`.
-- The restore (`BackupPackage.replaceAll(with:in:)`) deletes all profiles, then inserts the staged rows with full-row `@Table` inserts in one write transaction. This is the one exception to the "name your columns" rule: the rows come from a copy that is migrated to the current schema, so a full-row insert carries every column, also a column that a later version adds. The dates go through `ExportV2.storedDate`, so they keep their millisecond. `BackupPackageTests` compares every column of every table (from `PRAGMA table_info`) before and after a round trip. When you add a table, add it to the restore.
+- The restore (`BackupPackage.replaceAll(with:in:)`) is a diff restore in one write transaction. It reads the live rows. Then it upserts each new or changed staged row: profiles, then events, then ledger entries. It skips a row that is equal to its live row after the dates are rounded to the millisecond (`RestoreComparison`). Then it deletes the live rows that the backup does not have: ledger entries, then events, then profiles. So iCloud sync sends only real changes. The full-row `@Table` upsert is the one exception to the "name your columns" rule: the rows come from a copy that is migrated to the current schema, so a full-row upsert carries every column, also a column that a later version adds. The dates go through `ExportV2.storedDate`, so they keep their millisecond. `BackupPackageTests` compares every column of every table (from `PRAGMA table_info`) before and after a round trip. `BackupDiffRestoreTests` counts the writes with temporary triggers. When you add a table, add it to the restore.
 - Safety backups: each import (package or JSON) first writes a package of the current data to `Documents/Pre-Import Backups/` (`ProfileTransferViewModel.defaultSafetyBackupDirectory`). The name is `Glisten-Pre-Import-<UTC time>.glistenbackup`, so the names sort in time order. Only the newest 5 safety backups are kept. Other files in the folder are not touched. If the safety backup fails, the import stops and changes nothing. The result message names the safety backup file.
+- Before a restore, `ProfileTransferViewModel` calls its injected `syncBeforeRestore` closure. The debug menu passes `SyncController.syncNow()`. If the sync fails, the restore still runs, and the result message says that other devices can add back recent changes.
+- Automatic backups: when the app becomes active, `ProfileManager.writeAutomaticBackupIfDue(in:now:appVersion:appBuild:)` writes `Documents/Automatic Backups/Glisten-Automatic-<UTC time>.glistenbackup` if the newest one is 24 hours old or older. The time comes from the file name. Only the newest 7 are kept. A database with no profiles gets no automatic backup, so empty backups never push out good ones. These backups are the safety net if the iCloud data is deleted.
+- A backup holds only app data. `VACUUM INTO` copies only the main database. The CloudKit metadatabase is a separate attached file, and the sync triggers are `TEMPORARY`. `BackupWithSyncTests` checks this.
 
 Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The package now only reads old keys from the store, in migrations. The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
+
+### iCloud sync
+
+Glisten syncs all data to the private database of the CloudKit container `iCloud.net.brianpartridge.Glisten` with the SQLiteData `SyncEngine`. Sync is always on. There is no toggle. Sharing (issue #12) is not built yet. The engine uses `tables:`, not `privateTables:`, so sharing can come later.
+
+- Synced tables: `profiles`, `brushingEvents`, and `tokenLedgerEntries` (`GlistenSync.tableNames`). `avatarImageData` syncs as a `CKAsset`. A new table goes into the `SyncEngine` tables list in `SyncController.start`, into `GlistenSync.tableNames`, and into the restore.
+- Bootstrap: `bootstrapDatabase()` has no sync. In the live app only, the database attaches the metadatabase in `prepareDatabase`. `bootstrapGlisten(syncController:)` then starts the engine through `SyncController.start(database:)`. A database error still throws, and `GlistenApp` shows `DatabaseErrorView`. A sync error does not throw: `SyncController.startError` keeps it, the issue is reported, and the app keeps working with the same database. A second start makes no second engine. Tests and previews start no engine.
+- Account changes: on a sign out or an account switch, `SyncController` writes a backup to `Documents/Account Change Backups/` (`Glisten-Account-Change-<UTC time>.glistenbackup`) and keeps all local rows. It never calls `deleteLocalData()`. The default delegate of the engine deletes all local rows, so always pass `SyncController` as the delegate. These backups are never pruned. A sign in writes no backup.
+- A deleted iCloud zone deletes the local rows, and no hook can stop it. The automatic backups are the safety net.
+- Observation: `ProfileManager` observes the three tables with `DatabaseRegionObservation`. After each committed change it reloads `profiles` and sends a value to each stream from `changes()`. A change from the manager itself also sends a value, so a subscriber must only refresh, never write. `ProfileDetailViewModel` (from `viewAppeared()`), `BrushingHistoryViewModel`, and `RewardsShopViewModel` subscribe while they are alive. Each task holds its view model weakly and is cancelled at `deinit`.
+- Side effects of a remote change: a remote change only refreshes. It never checks for a streak milestone. Only `brushingCompleted()` and `rewardPurchased()` check, so a brush from another device shows no celebration. `ReminderSync` reschedules reminders. The onboarding create sheet opens only when there are no profiles (`NavigationStore.onboardingCompleted(hasProfiles:)`). If profiles arrive by sync before onboarding is done, `GlistenApp` sets `hasCompletedOnboarding` and opens no create sheet.
+- Album and photo identifiers sync as they are, but they are local to one device. When `PhotoService.albumAvailability(for:)` gives `.notFound`, the profile screen shows "Choose <name>'s album on this iPhone". A tap opens the parental gate, then the edit screen. The edit screen shows "Album not found on this iPhone" with the picker. `.notFound` needs full photo access. With limited or no access the answer is `.noAccess`, and no message shows. Never clear a stored identifier automatically, because the album is still on the other device.
+
+Schema rules for sync (`SyncSchemaTests` checks them):
+
+- There is no sync migration. The schema is the same as before sync.
+- An added column is nullable, or `NOT NULL ON CONFLICT REPLACE DEFAULT <value>`. A record from an older app version does not have the column, so a plain `NOT NULL` column fails.
+- Never remove or rename a column or a table. Older app versions on other devices still send them.
+- No unique index other than the primary key. Every `NOT NULL` column that is not a primary key or a foreign key has a default.
+- Do not use CloudKit system field names (for example `recordName` or `creationDate`) or the `sqlitedata` prefix.
+- The frozen column list in `SyncSchemaTests.frozenBaseline` is the schema at the start of sync. Do not change it.
+
+Manual steps for the owner (not done in code):
+
+1. In Xcode, add the iCloud capability with CloudKit and the container `iCloud.net.brianpartridge.Glisten`, and the Background Modes capability with Remote notifications. The entitlements file (`Glisten/Glisten.entitlements`) and `UIBackgroundModes` are already in the project. A device build fails until the provisioning profile has these capabilities.
+2. Check that Xcode Cloud can sign with the new capabilities.
+3. Run a Debug build on a device or a signed-in simulator, so the record types appear in the Development environment of the CloudKit Console.
+4. Deploy the schema to Production before any TestFlight or App Store build. A Production build cannot create record types.
+5. Never reset the Development environment while a device with real data uses it. The reset deletes the zone, and then the engine deletes the local rows.
 
 ### Navigation
 
@@ -292,7 +330,7 @@ Events added by hand in history do not earn tokens. Deleting an event does not r
 
 ### Reminders
 
-Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active, after a brush completes, and after a profile save. A reminder is never skipped because of a recent brush.
+Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active, after a brush completes, and after a profile save. `ReminderSync` also runs it after a database change that changes a profile id, name, or reminder, for example a change from iCloud sync or a deleted profile. A brushing event or a ledger change does not reschedule. `GlistenApp` makes and starts one `ReminderSync`. A reminder is never skipped because of a recent brush.
 
 `FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`, `testNotifications`), so tests can check that a view model uses the injected scheduler.
 
@@ -389,4 +427,6 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 - Do not call `RealNotificationScheduler.shared` or `UNUserNotificationCenter` from package code outside `RealNotificationScheduler`. Inject `any NotificationScheduler` instead. `UNUserNotificationCenter.current()` crashes on macOS without an app context. For a new kind of notification, add a requirement to `NotificationScheduler` and record the call in `FakeNotificationScheduler`
 - New types added to `GlistenCore` must be `public` for the Xcode app target to use them
 - `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
+- Never read `@Dependency(\.defaultSyncEngine)` directly. It has no live value, so a read crashes when the engine did not start. Use `SyncController.engine` and `SyncController.syncNow()`
+- Never open a staged backup copy or a test database that other tests share with a `SyncEngine`. A test that makes an engine uses a file database in its own `TemporaryDirectory`, so the metadatabase is a file next to it, and the suite is `.serialized`. Write test rows before the engine is made: a write to a stopped engine queues a task that can outlive the test folder
 - `bootstrapGlisten()` throws. Do not use `try!` or `try?` on it in the app. When it throws, `GlistenApp` shows `DatabaseErrorView` and creates no `ProfileManager` or view model. Never fall back to an empty or temporary database: the user could write new data over the data that is still on the device. Previews may use `try! bootstrapGlisten()`. Each preview that creates a `ProfileManager` calls it first, so the preview gets an in-memory database. See the preview in `ProfileDetailView.swift`
