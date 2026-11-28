@@ -98,7 +98,7 @@ struct ProfileTransferView: View {
                     viewModel.importCancelled()
                 }
                 Button("Replace", role: .destructive) {
-                    viewModel.importConfirmed()
+                    Task { await viewModel.importConfirmed() }
                 }
             } message: {
                 Text(viewModel.state.importConfirmationMessage)

@@ -103,6 +103,7 @@ public final class ProfileTransferViewModel {
     private let safetyBackupDirectory: URL
     private let copyPickedItem: (URL, URL) throws -> Void
     private let readFile: (URL) throws -> Data
+    private let syncBeforeRestore: (@MainActor () async throws -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
@@ -115,6 +116,9 @@ public final class ProfileTransferViewModel {
     ///     default uses security-scoped access and file coordination.
     ///   - readFile: Reads the bytes of a picked JSON file. The default uses security-scoped
     ///     access. Tests give data in memory.
+    ///   - syncBeforeRestore: Runs before each restore. The app sends and fetches iCloud
+    ///     changes, so the restore starts from the newest data. If it fails, the restore still
+    ///     runs, and the result message warns that other devices can add back recent changes.
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
@@ -123,7 +127,8 @@ public final class ProfileTransferViewModel {
         workDirectory: URL,
         safetyBackupDirectory: URL,
         copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModel.copySecurityScopedItem(from:to:),
-        readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:)
+        readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:),
+        syncBeforeRestore: (@MainActor () async throws -> Void)? = nil
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
@@ -133,6 +138,7 @@ public final class ProfileTransferViewModel {
         self.safetyBackupDirectory = safetyBackupDirectory
         self.copyPickedItem = copyPickedItem
         self.readFile = readFile
+        self.syncBeforeRestore = syncBeforeRestore
         state.profileCount = profileManager.profiles.count
     }
 
@@ -228,12 +234,20 @@ public final class ProfileTransferViewModel {
         }
     }
 
-    public func importConfirmed() {
+    public func importConfirmed() async {
         guard let pendingImport else { return }
         self.pendingImport = nil
         defer {
             removePickedDirectory()
             state.importSummary = nil
+        }
+        var syncWarning = ""
+        if let syncBeforeRestore {
+            do {
+                try await syncBeforeRestore()
+            } catch {
+                syncWarning = " iCloud sync did not finish first, so other devices can add back recent changes."
+            }
         }
         do {
             let safetyBackup: URL
@@ -259,7 +273,7 @@ public final class ProfileTransferViewModel {
             state.profileCount = profileManager.profiles.count
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "
-                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)."
+                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)." + syncWarning
             state.isError = false
         } catch {
             showError("Import failed: \(error.localizedDescription)")

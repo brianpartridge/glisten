@@ -41,7 +41,8 @@ struct ProfileTransferViewModelTests {
         readFile: @escaping (URL) throws -> Data = { url in
             Issue.record("Unexpected file read: \(url)")
             throw CocoaError(.fileReadUnknown)
-        }
+        },
+        syncBeforeRestore: (@MainActor () async throws -> Void)? = nil
     ) -> (ProfileTransferViewModel, ProfileManager) {
         let manager = profileManager ?? ProfileManager()
         let vm = ProfileTransferViewModel(
@@ -52,7 +53,8 @@ struct ProfileTransferViewModelTests {
             workDirectory: folders.work,
             safetyBackupDirectory: folders.safety,
             copyPickedItem: copyPickedItem,
-            readFile: readFile
+            readFile: readFile,
+            syncBeforeRestore: syncBeforeRestore
         )
         return (vm, manager)
     }
@@ -353,7 +355,7 @@ struct ProfileTransferViewModelTests {
 
     // MARK: - Import Confirmation
 
-    @Test func importConfirmedWithPackageReplacesDataAndNamesTheSafetyBackup() throws {
+    @Test func importConfirmedWithPackageReplacesDataAndNamesTheSafetyBackup() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
@@ -362,7 +364,7 @@ struct ProfileTransferViewModelTests {
         let (vm, _) = makeVM(folders: folders, profileManager: manager)
         vm.fileImported(result: .success(package))
 
-        vm.importConfirmed()
+        await vm.importConfirmed()
 
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
         #expect(vm.state.profileCount == 2)
@@ -375,7 +377,7 @@ struct ProfileTransferViewModelTests {
         #expect(contents(of: folders.work).isEmpty)
     }
 
-    @Test func importConfirmedWithJSONReplacesDataAndNamesTheSafetyBackup() throws {
+    @Test func importConfirmedWithJSONReplacesDataAndNamesTheSafetyBackup() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
         let manager = ProfileManager()
@@ -384,7 +386,7 @@ struct ProfileTransferViewModelTests {
         let (vm, _) = makeVM(folders: folders, profileManager: manager, readFile: { _ in data })
         vm.fileImported(result: .success(jsonURL))
 
-        vm.importConfirmed()
+        await vm.importConfirmed()
 
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
         #expect(vm.state.isError == false)
@@ -392,7 +394,7 @@ struct ProfileTransferViewModelTests {
         #expect(contents(of: folders.safety).count == 1)
     }
 
-    @Test func importConfirmedStopsWhenTheSafetyBackupFails() throws {
+    @Test func importConfirmedStopsWhenTheSafetyBackupFails() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1"], folders: folders)
@@ -402,7 +404,7 @@ struct ProfileTransferViewModelTests {
         let (vm, _) = makeVM(folders: folders, profileManager: manager)
         vm.fileImported(result: .success(package))
 
-        vm.importConfirmed()
+        await vm.importConfirmed()
 
         // The picked package was made in the same database, so New1 is there too.
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "Old"])
@@ -413,7 +415,52 @@ struct ProfileTransferViewModelTests {
         #expect(contents(of: folders.work).isEmpty)
     }
 
-    @Test func importCancelledRemovesThePickedCopy() throws {
+    @Test func importConfirmedSyncsBeforeTheRestore() async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        let data = try legacyJSON(names: ["New1"])
+        var namesAtSync: [String]?
+        let (vm, _) = makeVM(
+            folders: folders,
+            profileManager: manager,
+            readFile: { _ in data },
+            syncBeforeRestore: { namesAtSync = manager.profiles.map(\.name) }
+        )
+        vm.fileImported(result: .success(jsonURL))
+
+        await vm.importConfirmed()
+
+        #expect(namesAtSync == ["Old"])
+        #expect(manager.profiles.map(\.name) == ["New1"])
+        #expect(vm.state.resultMessage?.contains("iCloud") == false)
+    }
+
+    @Test func importConfirmedStillRestoresWhenTheSyncFails() async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        let data = try legacyJSON(names: ["New1"])
+        let (vm, _) = makeVM(
+            folders: folders,
+            profileManager: manager,
+            readFile: { _ in data },
+            syncBeforeRestore: { throw CocoaError(.featureUnsupported) }
+        )
+        vm.fileImported(result: .success(jsonURL))
+
+        await vm.importConfirmed()
+
+        #expect(manager.profiles.map(\.name) == ["New1"])
+        #expect(vm.state.isError == false)
+        #expect(vm.state.resultMessage?.hasSuffix(
+            "iCloud sync did not finish first, so other devices can add back recent changes."
+        ) == true)
+    }
+
+    @Test func importCancelledRemovesThePickedCopy() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1"], folders: folders)
@@ -424,7 +471,7 @@ struct ProfileTransferViewModelTests {
         #expect(contents(of: folders.work).count == 1)
 
         vm.importCancelled()
-        vm.importConfirmed()
+        await vm.importConfirmed()
 
         // The picked package was made in the same database, so New1 is there too.
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "Old"])
