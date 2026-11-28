@@ -7,18 +7,70 @@
 
 import Dependencies
 import Foundation
+import GRDB
 import IssueReporting
 import SQLiteData
 
 /// Manages profile data persistence using SQLite via SQLiteData.
+///
+/// The manager observes the three tables. Each committed change, also a change that iCloud
+/// sync writes, reloads `profiles` and is sent to each stream from `changes()`.
 @MainActor @Observable
 public final class ProfileManager {
     public var profiles: [Profile] = []
 
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    /// Stops the table observation when the manager goes away.
+    @ObservationIgnored private var observation: AnyDatabaseCancellable?
+    @ObservationIgnored private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     public init() {
         loadProfiles()
+        startObservation()
+    }
+
+    // MARK: - Change Observation
+
+    /// A stream that gets one value after each committed change to the profiles, events, or
+    /// ledger entries. `profiles` is already reloaded when the value arrives. A change from
+    /// this manager also sends a value, so a subscriber must only refresh, never write.
+    /// The stream keeps only the newest value. It ends when the subscriber cancels it.
+    public func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        changeContinuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.changeContinuations[id] = nil
+            }
+        }
+        return stream
+    }
+
+    private func startObservation() {
+        let regions: [any DatabaseRegionConvertible] = [
+            GRDB.Table<Row>(Profile.tableName),
+            GRDB.Table<Row>(BrushingEvent.tableName),
+            GRDB.Table<Row>(TokenLedgerEntry.tableName),
+        ]
+        observation = DatabaseRegionObservation(tracking: regions).start(
+            in: database,
+            onError: { error in
+                reportIssue(error)
+            },
+            onChange: { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.databaseChanged()
+                }
+            }
+        )
+    }
+
+    private func databaseChanged() {
+        loadProfiles()
+        for continuation in changeContinuations.values {
+            continuation.yield()
+        }
     }
 
     // MARK: - Profile Management

@@ -122,6 +122,9 @@ public final class ProfileDetailViewModel {
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
+    /// Listens for database changes, also changes from iCloud sync. It holds the view model
+    /// weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) fileprivate var changesTask: Task<Void, Never>?
     /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
     @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
@@ -151,6 +154,7 @@ public final class ProfileDetailViewModel {
 
     deinit {
         refreshTask?.cancel()
+        changesTask?.cancel()
     }
 
     // MARK: - Actions
@@ -494,12 +498,24 @@ public final class ProfileDetailViewModel {
 }
 
 extension ProfileDetailViewModel {
-    /// Starts one listener for the life of the view model. Each signal refreshes the day-based state.
+    /// Starts the listeners for the life of the view model. Each day signal and each database
+    /// change refreshes the screen state.
+    ///
+    /// A database change only refreshes. It never checks for a streak milestone, so a brush
+    /// that arrives from another device shows no celebration. Only `brushingCompleted()` and
+    /// `rewardPurchased()` check for a milestone.
     fileprivate func startRefreshListener() {
         guard refreshTask == nil else { return }
         let signals = refreshSignal.signals()
         refreshTask = Task { [weak self] in
             for await _ in signals {
+                guard let self else { return }
+                self.refreshFromProfile()
+            }
+        }
+        let changes = profileManager.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
                 guard let self else { return }
                 self.refreshFromProfile()
             }

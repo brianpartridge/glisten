@@ -42,6 +42,9 @@ public final class BrushingHistoryViewModel {
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    /// Refreshes on each database change, also a change from iCloud sync. It holds the view
+    /// model weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) private var changesTask: Task<Void, Never>?
 
     public init(
         profileManager: ProfileManager,
@@ -54,6 +57,17 @@ public final class BrushingHistoryViewModel {
         self.photoServiceForRows = photoService
         self.onEventsChanged = onEventsChanged
         refreshFromProfile()
+        let changes = profileManager.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                self.refreshFromProfile()
+            }
+        }
+    }
+
+    deinit {
+        changesTask?.cancel()
     }
 
     // MARK: - Actions
