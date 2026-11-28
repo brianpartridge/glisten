@@ -345,6 +345,24 @@ struct BackupPackageTests {
     }
 
     @Test
+    func symlinkedDatabaseIsRejectedAndTheTargetIsNotChanged() throws {
+        let folders = Folders(root: try TemporaryDirectory())
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        seed(manager)
+        let target = try writeBackup(manager, in: folders.root, name: "Target.glistenbackup")
+        let package = try writeBackup(manager, in: folders.root)
+        let targetDatabase = target.appending(path: BackupPackage.databaseFilename)
+        let linkedDatabase = package.appending(path: BackupPackage.databaseFilename)
+        try FileManager.default.removeItem(at: linkedDatabase)
+        try FileManager.default.createSymbolicLink(at: linkedDatabase, withDestinationURL: targetDatabase)
+        let targetBytes = try Data(contentsOf: targetDatabase)
+
+        try expectRejected(package, .damaged("Its database is not a regular file."), manager: manager, folders: folders)
+        #expect(try Data(contentsOf: targetDatabase) == targetBytes)
+    }
+
+    @Test
     func missingManifestIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
@@ -611,6 +629,28 @@ struct BackupPackageTests {
 
         let names = try FileManager.default.contentsOfDirectory(atPath: folders.safety.path).sorted()
         #expect(names == (written.suffix(5).map(\.lastPathComponent) + ["My Notes.txt"]).sorted())
+    }
+
+    @Test
+    func aNewSafetyBackupIsKeptWhenTheClockMovedBack() throws {
+        let folders = Folders(root: try TemporaryDirectory())
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        seed(manager)
+        let package = try writeBackup(manager, in: folders.root)
+
+        var later: [URL] = []
+        for day in 1...5 {
+            later.append(try importBackup(
+                manager, package, folders: folders, now: testNow.addingTimeInterval(Double(day) * 86_400)
+            ))
+        }
+        let newest = try importBackup(manager, package, folders: folders, now: testNow)
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: folders.safety.path).sorted()
+        #expect(names.count == 5)
+        #expect(names.contains(newest.lastPathComponent))
+        #expect(names == ([newest] + later.suffix(4)).map(\.lastPathComponent).sorted())
     }
 
     @Test

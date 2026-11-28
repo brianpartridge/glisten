@@ -97,6 +97,7 @@ public final class ProfileTransferViewModel {
 
     private let profileManager: ProfileManager
     private let dismiss: () -> Void
+    private let notificationScheduler: any NotificationScheduler
     private let appVersion: String
     private let appBuild: String
     private let workDirectory: URL
@@ -107,6 +108,8 @@ public final class ProfileTransferViewModel {
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
     /// - Parameters:
+    ///   - notificationScheduler: Reschedules the brushing reminders after an import, so the
+    ///     reminders match the restored profiles.
     ///   - workDirectory: A folder for temporary files: the export package and the copy of a
     ///     picked package. Each action removes its files when it is done.
     ///   - safetyBackupDirectory: The folder for the backup of the current data that each
@@ -118,6 +121,7 @@ public final class ProfileTransferViewModel {
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
+        notificationScheduler: any NotificationScheduler,
         appVersion: String,
         appBuild: String,
         workDirectory: URL,
@@ -127,6 +131,7 @@ public final class ProfileTransferViewModel {
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
+        self.notificationScheduler = notificationScheduler
         self.appVersion = appVersion
         self.appBuild = appBuild
         self.workDirectory = workDirectory
@@ -256,6 +261,10 @@ public final class ProfileTransferViewModel {
                     appBuild: appBuild
                 )
             }
+            notificationScheduler.rescheduleAll(
+                profiles: profileManager.profiles,
+                events: profileManager.allEvents()
+            )
             state.profileCount = profileManager.profiles.count
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "

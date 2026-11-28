@@ -188,6 +188,7 @@ public final class DebugMenuViewModel {
             dismiss: { [weak self] in
                 self?.transferSheetDismissed()
             },
+            notificationScheduler: notificationScheduler,
             appVersion: appVersion ?? "?",
             appBuild: buildNumber ?? "?",
             workDirectory: transferWorkDirectory,
