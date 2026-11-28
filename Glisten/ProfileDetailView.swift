@@ -175,15 +175,38 @@ struct ProfileDetailView: View {
     private var messagePanel: some View {
         VStack(spacing: 8) {
             ForEach(viewModel.state.statusMessages) { message in
-                Label(message.text, systemImage: message.systemImage)
-                    .font(.headline)
-                    .foregroundStyle(foregroundColor(for: message.tone))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(backgroundColor(for: message.tone), in: RoundedRectangle(cornerRadius: 10))
+                if message.action != nil {
+                    Button {
+                        viewModel.statusMessageTapped(message)
+                    } label: {
+                        statusMessageLabel(message, showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    statusMessageLabel(message, showsChevron: false)
+                }
             }
         }
         .padding(.horizontal, 20)
+    }
+
+    private func statusMessageLabel(
+        _ message: ProfileDetailViewModel.ViewState.StatusMessageModel,
+        showsChevron: Bool
+    ) -> some View {
+        HStack {
+            Label(message.text, systemImage: message.systemImage)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.headline)
+        .foregroundStyle(foregroundColor(for: message.tone))
+        .padding(12)
+        .background(backgroundColor(for: message.tone), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var profileAvatarSection: some View {

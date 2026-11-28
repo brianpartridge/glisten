@@ -121,6 +121,12 @@ struct ProfileCreationView: View {
                         }
                         .buttonStyle(.plain)
 
+                        if viewModel.state.albumNotOnThisDevice {
+                            Label("Album not found on this iPhone", systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.orange)
+                        }
+
                         if viewModel.state.selectedAlbumIdentifier == nil {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("How to set up an album:")

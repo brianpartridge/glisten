@@ -21,16 +21,25 @@ public final class ProfileDetailViewModel {
         }
 
         public struct StatusMessageModel: Equatable, Sendable, Identifiable {
+            /// What a tap on the message does.
+            public enum Action: Equatable, Sendable {
+                /// Opens the parental gate, then the edit screen, to choose the album again.
+                case chooseAlbum
+            }
+
             public let id: String
             public let text: String
             public let systemImage: String
             public let tone: MessageTone
+            /// Nil when the message cannot be tapped.
+            public let action: Action?
 
-            public init(id: String, text: String, systemImage: String, tone: MessageTone) {
+            public init(id: String, text: String, systemImage: String, tone: MessageTone, action: Action? = nil) {
                 self.id = id
                 self.text = text
                 self.systemImage = systemImage
                 self.tone = tone
+                self.action = action
             }
         }
 
@@ -191,6 +200,7 @@ public final class ProfileDetailViewModel {
                 }
             },
             albumTitleProvider: albumTitleProvider,
+            albumAvailabilityProvider: { [photoService] in photoService.albumAvailability(for: $0) },
             notificationScheduler: notificationScheduler
         )
     }
@@ -271,6 +281,15 @@ public final class ProfileDetailViewModel {
         checkStreakMilestone()
     }
 
+    public func statusMessageTapped(_ message: ViewState.StatusMessageModel) {
+        switch message.action {
+        case .chooseAlbum:
+            state.activeSheet = .parentalGate
+        case nil:
+            break
+        }
+    }
+
     public func photoTapped(identifier: String) {
         state.fullscreenPhotoIdentifier = identifier
     }
@@ -335,7 +354,8 @@ public final class ProfileDetailViewModel {
         state.showsViewAllActivity = profileEvents.count > 0
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
-            isBirthday: state.isBirthday
+            isBirthday: state.isBirthday,
+            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) }
         )
         state.todayPrompt = makeTodayPrompt(
             todayBrushCount: state.todayBrushCount,
@@ -433,11 +453,27 @@ public final class ProfileDetailViewModel {
         }
     }
 
+    /// - Parameter albumAvailability: Nil when the profile has no album.
     private func makeStatusMessages(
         profileName: String,
-        isBirthday: Bool
+        isBirthday: Bool,
+        albumAvailability: AlbumAvailability?
     ) -> [ViewState.StatusMessageModel] {
         var messages: [ViewState.StatusMessageModel] = []
+
+        // The album identifier came from another device by iCloud sync. Keep it, because the
+        // album is still on that device. Ask for an album on this device.
+        if albumAvailability == .notFound {
+            messages.append(
+                ViewState.StatusMessageModel(
+                    id: "albumNotFound",
+                    text: "Choose \(profileName)'s album on this iPhone",
+                    systemImage: "photo.on.rectangle.angled",
+                    tone: .warning,
+                    action: .chooseAlbum
+                )
+            )
+        }
 
         if isBirthday {
             messages.append(
