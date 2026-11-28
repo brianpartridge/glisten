@@ -13,6 +13,30 @@ import SQLiteData
 /// Manages profile data persistence using SQLite via SQLiteData.
 @MainActor @Observable
 public final class ProfileManager {
+    /// The listeners of `dataReplacements()`, by listener.
+    @ObservationIgnored private var replacementContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+
+    /// Returns a new stream that yields each time an import replaces all data.
+    ///
+    /// A screen that keeps rows from an earlier read, such as the history or the profile
+    /// detail, listens to this stream and reads its rows again. The stream ends when the
+    /// listener's task is cancelled.
+    public func dataReplacements() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        replacementContinuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.replacementContinuations[id] = nil }
+        }
+        return stream
+    }
+
+    private func notifyDataReplaced() {
+        for continuation in replacementContinuations.values {
+            continuation.yield()
+        }
+    }
+
     public var profiles: [Profile] = []
 
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
@@ -278,6 +302,7 @@ public final class ProfileManager {
             try file.replaceAll(in: db)
         }
         loadProfiles()
+        notifyDataReplaced()
         return safetyBackup
     }
 
@@ -335,6 +360,7 @@ public final class ProfileManager {
             try BackupPackage.replaceAll(with: staged, in: db)
         }
         loadProfiles()
+        notifyDataReplaced()
         return safetyBackup
     }
 

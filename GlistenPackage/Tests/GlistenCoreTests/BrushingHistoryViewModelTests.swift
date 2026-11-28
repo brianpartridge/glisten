@@ -166,4 +166,58 @@ struct BrushingHistoryViewModelTests {
         vm.deleteEvent(manager.events(for: profile.id).first!)
         #expect(callbackCalled == true)
     }
+
+    /// Writes a backup with two events, removes the events, and returns the backup.
+    private func backupWithTwoEvents(
+        _ manager: ProfileManager,
+        profileID: UUID,
+        in directory: TemporaryDirectory
+    ) throws -> URL {
+        let events = [
+            BrushingEvent(profileID: profileID, timestamp: testNow),
+            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
+        ]
+        events.forEach { manager.addEvent($0) }
+        let package = try manager.writeBackup(
+            to: directory.url.appending(path: "Before.glistenbackup"),
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        events.forEach { manager.deleteEvent($0) }
+        return package
+    }
+
+    private func restore(_ manager: ProfileManager, _ package: URL, in directory: TemporaryDirectory) throws {
+        try manager.importBackup(
+            at: package,
+            workDir: directory.url.appending(path: "Work"),
+            safetyBackupDirectory: directory.url.appending(path: "Safety"),
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+    }
+
+    /// Lets the listener task run until `condition` is true, or gives up.
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() {
+            await Task.yield()
+        }
+    }
+
+    @Test func restoreReadsTheEventsAgain() async throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let (manager, profile) = makeManager()
+        let package = try backupWithTwoEvents(manager, profileID: profile.id, in: directory)
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        #expect(vm.state.totalCount == 0)
+
+        try restore(manager, package, in: directory)
+        await waitUntil { vm.state.totalCount == 2 }
+
+        #expect(vm.state.totalCount == 2)
+    }
+
 }

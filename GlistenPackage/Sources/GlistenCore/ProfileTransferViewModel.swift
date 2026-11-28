@@ -117,7 +117,7 @@ public final class ProfileTransferViewModel {
     ///   - copyPickedItem: Copies a picked item (first URL) to a new place (second URL). The
     ///     default uses security-scoped access and file coordination.
     ///   - readFile: Reads the bytes of a picked JSON file. The default uses security-scoped
-    ///     access. Tests give data in memory.
+    ///     access when it is given. Tests give data in memory.
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
@@ -153,10 +153,10 @@ public final class ProfileTransferViewModel {
 
     /// Reads a file from outside the app sandbox, such as a file that the file importer picked.
     public nonisolated static func readSecurityScopedFile(at url: URL) throws -> Data {
-        guard url.startAccessingSecurityScopedResource() else {
-            throw CocoaError(.fileReadNoPermission)
-        }
-        defer { url.stopAccessingSecurityScopedResource() }
+        // A file in the app's own folders needs no security-scoped access, so the read also
+        // runs when the access is not given.
+        let isAccessing = url.startAccessingSecurityScopedResource()
+        defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
         return try Data(contentsOf: url)
     }
 
