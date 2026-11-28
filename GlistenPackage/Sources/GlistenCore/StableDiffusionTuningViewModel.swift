@@ -23,6 +23,8 @@ public final class StableDiffusionTuningViewModel {
         public var result: Data?
         /// The seed of the last result.
         public var lastSeed: UInt32?
+        /// The prompt that the model got for the last result, with the photo description.
+        public var lastPrompt: String?
         public var detail: String?
         public var message: String?
         public var isLoadingPhoto = false
@@ -111,6 +113,7 @@ public final class StableDiffusionTuningViewModel {
                 let output = try await generate(seedPhoto, settings)
                 state.result = output.imageData
                 state.lastSeed = output.seed
+                state.lastPrompt = output.prompt
                 state.detail = output.detail
             } catch is CancellationError {
                 return
@@ -163,6 +166,7 @@ public final class StableDiffusionTuningViewModel {
         )
         state.result = nil
         state.detail = nil
+        state.lastPrompt = nil
         state.message = state.seedPhoto == nil ? "The photo did not load." : nil
     }
 }

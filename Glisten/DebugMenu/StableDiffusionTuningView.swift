@@ -70,6 +70,9 @@ struct StableDiffusionTuningView: View {
                 if let message = viewModel.state.message {
                     Text(message).foregroundStyle(.red)
                 }
+                if let prompt = viewModel.state.lastPrompt {
+                    Text("Prompt: \(prompt)")
+                }
                 if let detail = viewModel.state.detail {
                     Text(detail)
                 }
@@ -99,6 +102,7 @@ struct StableDiffusionTuningView: View {
 
     private var promptSection: some View {
         Section {
+            Toggle("Describe Photo", isOn: $viewModel.state.settings.describesPhoto)
             TextField("Prompt", text: $viewModel.state.settings.prompt, axis: .vertical)
                 .lineLimit(2...6)
             TextField("Negative prompt", text: $viewModel.state.settings.negativePrompt, axis: .vertical)
@@ -107,8 +111,10 @@ struct StableDiffusionTuningView: View {
         } header: {
             Text("Prompt and Negative Prompt")
         } footer: {
-            Text("Use style words only. Words for objects, such as \"characters\", add new things to the photo. "
-                + "The negative prompt lists what the image must not have.")
+            Text("Describe Photo: Apple Intelligence describes the photo on the device, and the description "
+                + "goes in front of the prompt. Use style words only in the prompt. Words for objects, such as "
+                + "\"characters\", add new things to the photo. The negative prompt lists what the image must not "
+                + "have.")
         }
     }
 

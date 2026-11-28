@@ -36,7 +36,10 @@ struct StableDiffusionTuningViewModelTests {
             photoService: photoService,
             generate: { _, settings in
                 calls.settings.append(settings)
-                return StableDiffusionGenerator.Output(imageData: try result.get(), seed: 42, detail: "detail")
+                return StableDiffusionGenerator.Output(
+                    imageData: try result.get(), seed: 42, photoDescription: "a dog",
+                    prompt: "a dog, \(settings.prompt)", detail: "detail"
+                )
             }
         )
     }
@@ -75,6 +78,7 @@ struct StableDiffusionTuningViewModelTests {
         #expect(viewModel.state.result == Data("generated".utf8))
         #expect(viewModel.state.lastSeed == 42)
         #expect(viewModel.state.detail == "detail")
+        #expect(viewModel.state.lastPrompt == "a dog, \(StableDiffusionSettings.defaults(for: .animation).prompt)")
         #expect(viewModel.state.isGenerating == false)
     }
 

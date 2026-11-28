@@ -19,6 +19,9 @@ public struct StableDiffusionSettings: Codable, Equatable, Sendable {
     public var stepCount: Int
     /// The random seed. Nil gives a new random seed for each generation.
     public var seed: UInt32?
+    /// When true, Foundation Models describes the seed photo, and the description goes in
+    /// front of `prompt`.
+    public var describesPhoto: Bool
 
     public init(
         prompt: String,
@@ -26,7 +29,8 @@ public struct StableDiffusionSettings: Codable, Equatable, Sendable {
         strength: Float = 0.5,
         guidanceScale: Float = 6.5,
         stepCount: Int = 30,
-        seed: UInt32? = nil
+        seed: UInt32? = nil,
+        describesPhoto: Bool = true
     ) {
         self.prompt = prompt
         self.negativePrompt = negativePrompt
@@ -34,6 +38,25 @@ public struct StableDiffusionSettings: Codable, Equatable, Sendable {
         self.guidanceScale = guidanceScale
         self.stepCount = stepCount
         self.seed = seed
+        self.describesPhoto = describesPhoto
+    }
+
+    /// Settings that an older build saved have no `describesPhoto`. They get `true`.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        prompt = try container.decode(String.self, forKey: .prompt)
+        negativePrompt = try container.decode(String.self, forKey: .negativePrompt)
+        strength = try container.decode(Float.self, forKey: .strength)
+        guidanceScale = try container.decode(Float.self, forKey: .guidanceScale)
+        stepCount = try container.decode(Int.self, forKey: .stepCount)
+        seed = try container.decodeIfPresent(UInt32.self, forKey: .seed)
+        describesPhoto = try container.decodeIfPresent(Bool.self, forKey: .describesPhoto) ?? true
+    }
+
+    /// The prompt for the model: the photo description, if there is one, then the style words.
+    public func fullPrompt(description: String?) -> String {
+        guard let description, !description.isEmpty else { return prompt }
+        return prompt.isEmpty ? description : "\(description), \(prompt)"
     }
 
     /// The steps that the pipeline runs.

@@ -25,6 +25,10 @@ public final class StableDiffusionGenerator: ImageGenerator {
         public var imageData: Data
         /// The random seed that the generation used.
         public var seed: UInt32
+        /// The description of the photo from Foundation Models, or nil.
+        public var photoDescription: String?
+        /// The prompt that the model got.
+        public var prompt: String
         /// The load time, the step time, and the peak memory, for the log.
         public var detail: String
     }
@@ -39,6 +43,7 @@ public final class StableDiffusionGenerator: ImageGenerator {
 
     private let modelFolder: URL
     private let settings: @MainActor (GeneratedImageStyle) -> StableDiffusionSettings
+    private let describePhoto: @Sendable (CGImage) async throws -> String
 
     /// `settings` gives the settings for a style. By default, the settings that the debug
     /// tuning screen saved, or the defaults in the code.
@@ -46,10 +51,12 @@ public final class StableDiffusionGenerator: ImageGenerator {
         modelFolder: URL = StableDiffusionModel.folder,
         settings: @escaping @MainActor (GeneratedImageStyle) -> StableDiffusionSettings = {
             StableDiffusionSettingsOverride().settings(for: $0)
-        }
+        },
+        describePhoto: @escaping @Sendable (CGImage) async throws -> String = PhotoDescriber.describe
     ) {
         self.modelFolder = modelFolder
         self.settings = settings
+        self.describePhoto = describePhoto
     }
 
     public func generateImage(from seedImageData: Data, style: GeneratedImageStyle) async throws -> Data {
@@ -66,30 +73,55 @@ public final class StableDiffusionGenerator: ImageGenerator {
                 "The Stable Diffusion model is not downloaded. Download it in the debug menu."
             )
         }
+        guard let startingImage = Self.squareImage(from: seedImageData, side: Self.imageSide) else {
+            throw ImageGenerationError.invalidSeedImage
+        }
+        let description = try await describe(startingImage, if: settings.describesPhoto)
+        let prompt = settings.fullPrompt(description: description.text)
         let folder = modelFolder
         let cancelled = CancellationFlag()
-        return try await withTaskCancellationHandler {
+        var output = try await withTaskCancellationHandler {
             try await Task.detached(priority: .userInitiated) {
-                try Self.run(seed: seedImageData, settings: settings, folder: folder, cancelled: cancelled)
+                try Self.run(
+                    startingImage: startingImage, prompt: prompt, settings: settings,
+                    folder: folder, cancelled: cancelled
+                )
             }.value
         } onCancel: {
             cancelled.set()
+        }
+        output.photoDescription = description.text
+        output.detail = "\(description.detail), \(output.detail)"
+        return output
+    }
+
+    /// The description of the photo, and a note for the log. A failed description is not an
+    /// error: the generation uses the style words only.
+    private func describe(_ image: CGImage, if describes: Bool) async throws -> (text: String?, detail: String) {
+        guard describes else { return (nil, "no description") }
+        let clock = ContinuousClock()
+        let start = clock.now
+        do {
+            let text = try await describePhoto(image)
+            return (text, "description in \(Self.seconds(clock.now - start))")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return (nil, "no description (\(ImageGeneration.describe(error)))")
         }
     }
 
     // MARK: - Generation
 
     private nonisolated static func run(
-        seed: Data,
+        startingImage: CGImage,
+        prompt: String,
         settings: StableDiffusionSettings,
         folder: URL,
         cancelled: CancellationFlag
     ) throws -> Output {
         let clock = ContinuousClock()
         let start = clock.now
-        guard let startingImage = squareImage(from: seed, side: imageSide) else {
-            throw ImageGenerationError.invalidSeedImage
-        }
 
         let modelConfiguration = MLModelConfiguration()
         modelConfiguration.computeUnits = .cpuAndNeuralEngine
@@ -105,7 +137,7 @@ public final class StableDiffusionGenerator: ImageGenerator {
         let loaded = clock.now
         try checkCancellation(cancelled)
 
-        var configuration = PipelineConfiguration(prompt: settings.prompt)
+        var configuration = PipelineConfiguration(prompt: prompt)
         configuration.negativePrompt = settings.negativePrompt
         configuration.startingImage = startingImage
         configuration.strength = settings.strength
@@ -133,7 +165,9 @@ public final class StableDiffusionGenerator: ImageGenerator {
         let detail = "seed \(configuration.seed), load \(seconds(loaded - start)), "
             + "\(steps) steps in \(seconds(generated - loaded)), "
             + "peak memory \(StableDiffusionModel.sizeText(Int64(peakMemory)))"
-        return Output(imageData: data, seed: configuration.seed, detail: detail)
+        return Output(
+            imageData: data, seed: configuration.seed, photoDescription: nil, prompt: prompt, detail: detail
+        )
     }
 
     private nonisolated static func checkCancellation(_ cancelled: CancellationFlag) throws {
