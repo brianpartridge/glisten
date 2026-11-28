@@ -91,6 +91,22 @@ struct DebugMenuView: View {
                 if !viewModel.state.profiles.isEmpty {
                     Section {
                         ForEach(viewModel.state.profiles) { profile in
+                            NavigationLink("\(profile.name): Cached Images") {
+                                CachedImagesView(viewModel: viewModel.makeCachedImagesViewModel(profileID: profile.id))
+                            }
+                            NavigationLink("\(profile.name): Filter Demo") {
+                                FilterDemoView(viewModel: viewModel.makeFilterDemoViewModel(profileID: profile.id))
+                            }
+                        }
+                    } header: {
+                        Text("Generated Images")
+                    } footer: {
+                        Text("Cached Images shows the images that wait for the next brushes. "
+                            + "Filter Demo applies each filter to photos from the profile's album.")
+                    }
+
+                    Section {
+                        ForEach(viewModel.state.profiles) { profile in
                             Button(profile.name) {
                                 viewModel.duplicateProfileButtonTapped(id: profile.id)
                             }

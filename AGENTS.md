@@ -92,6 +92,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
 - It sets the image generator for generated images (`ImageGeneratorOverride`): Normal, Slow (`CoreImageFilterGenerator` after a 5 s delay, so you can watch the progress), Fail, or Hang (never ends, so no image is made until the 120 s timeout). A change removes all cached images. Builds without the menu always use Normal.
+- For each profile it opens Cached Images (`CachedImagesView`, `CachedImagesViewModel`): the images in the profile's cache, oldest first, with the style, size, and seed of each and a delete button. It also opens Filter Demo (`FilterDemoView`, `FilterDemoViewModel`): 12 photos sampled from the profile's album, with a segmented control for Original, Cartoon, Comic, and Sketch. Each style is filtered one time and kept. New Photos samples again, and a tap on a photo compares all filters at full width. Both view models are in `GeneratedImageDebugScreens.swift`.
 - It opens the export and import sheet.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
@@ -203,6 +204,7 @@ Service boundaries:
 - `ImageGeneration.swift` — `SeedPhotoSelection`, and `ImageGeneration` (generation with a timeout, and the error text)
 - `GenerationLog.swift` — `GenerationLogEntry` and the log store in `keyValueStore` (`generatedImages.log`, the newest 50 entries)
 - `GeneratedImageDebugViewModel.swift` — the generated images tools of the edit screen's Debug section
+- `GeneratedImageDebugScreens.swift` — DEBUG_MENU only: `CachedImagesViewModel` and `FilterDemoViewModel`, the Cached Images and Filter Demo screens of the debug menu
 - `ImageGenerator.swift` — `ImageGenerator` protocol + `FakeImageGenerator` + `ImageGenerationError`. The protocol is the one point where an image engine plugs in
 - `CoreImageFilterGenerator.swift` — the live `ImageGenerator`: built-in Core Image filters, off the main actor
 - `NotificationScheduler.swift` — `NotificationScheduler` protocol + `FakeNotificationScheduler` + `RealNotificationScheduler`

@@ -60,6 +60,7 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
             profileManager: profileManager,
             navigationStore: navigationStore,
             notificationScheduler: RealNotificationScheduler.shared,
+            photoService: RealPhotoService(),
             appVersion: info?["CFBundleShortVersionString"] as? String,
             buildNumber: info?["CFBundleVersion"] as? String,
             dismiss: { [weak self] in

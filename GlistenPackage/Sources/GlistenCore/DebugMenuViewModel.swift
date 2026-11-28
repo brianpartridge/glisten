@@ -186,6 +186,7 @@ public final class DebugMenuViewModel {
     private let profileManager: ProfileManager
     private let navigationStore: NavigationStore
     private let notificationScheduler: any NotificationScheduler
+    private let photoService: any PhotoService
     private let dismiss: () -> Void
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
@@ -196,6 +197,7 @@ public final class DebugMenuViewModel {
         profileManager: ProfileManager,
         navigationStore: NavigationStore,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
+        photoService: any PhotoService = FakePhotoService(),
         appVersion: String?,
         buildNumber: String?,
         dismiss: @escaping () -> Void
@@ -203,6 +205,7 @@ public final class DebugMenuViewModel {
         self.profileManager = profileManager
         self.navigationStore = navigationStore
         self.notificationScheduler = notificationScheduler
+        self.photoService = photoService
         self.dismiss = dismiss
         state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
         state.brushingDuration = brushingDurationOverride.value
@@ -231,6 +234,22 @@ public final class DebugMenuViewModel {
         for profile in profileManager.profiles {
             preparedImageStore.removeAll(profile.id)
         }
+    }
+
+    /// The Cached Images screen for the profile.
+    public func makeCachedImagesViewModel(profileID: UUID) -> CachedImagesViewModel {
+        let name = profileManager.getProfile(by: profileID)?.name ?? ""
+        return CachedImagesViewModel(profileID: profileID, profileName: name)
+    }
+
+    /// The Filter Demo screen for the album of the profile.
+    public func makeFilterDemoViewModel(profileID: UUID) -> FilterDemoViewModel {
+        let profile = profileManager.getProfile(by: profileID)
+        return FilterDemoViewModel(
+            profileName: profile?.name ?? "",
+            albumIdentifier: profile?.selectedAlbumIdentifier,
+            photoService: photoService
+        )
     }
 
     public func exportImportButtonTapped() {

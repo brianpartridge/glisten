@@ -150,6 +150,22 @@ final class RealPhotoService: PhotoService {
         return assetsByIdentifier.randomElement()?.key
     }
 
+    func photoIdentifiers(inAlbum albumIdentifier: String) -> [String] {
+        guard let collection = PHAssetCollection.fetchAssetCollections(
+            withLocalIdentifiers: [albumIdentifier],
+            options: nil
+        ).firstObject else {
+            return []
+        }
+        let fetchOptions = PHFetchOptions()
+        fetchOptions.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
+        var identifiers: [String] = []
+        PHAsset.fetchAssets(in: collection, options: fetchOptions).enumerateObjects { asset, _, _ in
+            identifiers.append(asset.localIdentifier)
+        }
+        return identifiers
+    }
+
     // MARK: - Image Loading
 
     func loadImageData(for localIdentifier: String, targetWidth: Double, targetHeight: Double) async -> Data? {
