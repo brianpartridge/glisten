@@ -113,6 +113,15 @@ public enum BackupPackage {
     public static let safetyBackupPrefix = "Glisten-Pre-Import-"
     /// The number of safety backups to keep.
     public static let safetyBackupLimit = 5
+    /// The name prefix of each backup that an iCloud account change writes. These are never
+    /// pruned.
+    public static let accountChangeBackupPrefix = "Glisten-Account-Change-"
+    /// The name prefix of each daily automatic backup.
+    public static let automaticBackupPrefix = "Glisten-Automatic-"
+    /// The number of automatic backups to keep.
+    public static let automaticBackupLimit = 7
+    /// The time between two automatic backups.
+    public static let automaticBackupInterval: TimeInterval = 24 * 60 * 60
 
     /// The rows of a staged backup, read from a copy that was migrated to the current schema.
     struct StagedBackup: Equatable {
@@ -142,9 +151,20 @@ public enum BackupPackage {
 
     /// For example `Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup`. The time is in
     /// UTC with milliseconds, so the names sort in time order.
-    static func safetyBackupFilename(for date: Date) -> String {
+    static func safetyBackupFilename(for date: Date, prefix: String = safetyBackupPrefix) -> String {
         let stamp = ExportV2.dateString(from: date).replacingOccurrences(of: ":", with: "-")
-        return "\(safetyBackupPrefix)\(stamp).\(pathExtension)"
+        return "\(prefix)\(stamp).\(pathExtension)"
+    }
+
+    /// The time in a name from `safetyBackupFilename(for:prefix:)`, or nil for another name.
+    static func backupDate(fromFilename name: String, prefix: String) -> Date? {
+        let suffix = ".\(pathExtension)"
+        guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return nil }
+        let stamp = name.dropFirst(prefix.count).dropLast(suffix.count)
+        guard let separator = stamp.firstIndex(of: "T") else { return nil }
+        let day = stamp[..<separator]
+        let time = stamp[separator...].replacingOccurrences(of: "-", with: ":")
+        return ExportV2.date(from: day + time)
     }
 
     // MARK: Write
@@ -383,33 +403,59 @@ public enum BackupPackage {
 
     // MARK: Restore
 
-    /// Deletes all profiles, with their events and ledger entries, then inserts the staged rows.
+    /// Makes the database hold exactly the staged rows, and writes only the rows that differ.
     ///
-    /// Call it inside one write transaction. The rows come from a copy that was migrated to the
-    /// current schema, so a full-row insert carries every column, also columns that a later
-    /// version adds. This is the one place where a full-row `@Table` insert is correct.
+    /// Call it inside one write transaction. First it inserts or updates the new and changed
+    /// rows: profiles, then events, then ledger entries. Then it deletes the live rows that are
+    /// not in the backup: ledger entries, then events, then profiles. A row that is equal to
+    /// its backup row is not written, so iCloud sync sends only real changes.
+    ///
+    /// The rows come from a copy that was migrated to the current schema, so a full-row upsert
+    /// carries every column, also columns that a later version adds. This is the one place
+    /// where a full-row `@Table` upsert is correct.
     static func replaceAll(with staged: StagedBackup, in db: Database) throws {
-        try Profile.delete().execute(db)
+        let liveProfiles = Dictionary(uniqueKeysWithValues: try Profile.fetchAll(db).map { ($0.id, $0) })
+        let liveEvents = Dictionary(uniqueKeysWithValues: try BrushingEvent.fetchAll(db).map { ($0.id, $0) })
+        let liveEntries = Dictionary(uniqueKeysWithValues: try TokenLedgerEntry.fetchAll(db).map { ($0.id, $0) })
+
+        // Compare before `storedDate`: the comparison rounds each date to its millisecond.
         for var profile in staged.profiles {
+            if let live = liveProfiles[profile.id], RestoreComparison.isEqual(live, profile) { continue }
             profile.birthday = ExportV2.storedDate(profile.birthday)
             profile.celebratedStreakStart = profile.celebratedStreakStart.map(ExportV2.storedDate)
-            try Profile.insert { profile }.execute(db)
+            try Profile.upsert { profile }.execute(db)
         }
-        // Insert all events before the ledger, because a ledger entry can link to an event.
+        // Write all events before the ledger, because a ledger entry can link to an event.
         for var event in staged.events {
+            if let live = liveEvents[event.id], RestoreComparison.isEqual(live, event) { continue }
             event.timestamp = ExportV2.storedDate(event.timestamp)
-            try BrushingEvent.insert { event }.execute(db)
+            try BrushingEvent.upsert { event }.execute(db)
         }
         for var entry in staged.entries {
+            if let live = liveEntries[entry.id], RestoreComparison.isEqual(live, entry) { continue }
             entry.timestamp = ExportV2.storedDate(entry.timestamp)
-            try TokenLedgerEntry.insert { entry }.execute(db)
+            try TokenLedgerEntry.upsert { entry }.execute(db)
         }
+
+        try RestoreComparison.deleteRows(
+            notIn: (
+                profiles: Set(staged.profiles.map(\.id)),
+                events: Set(staged.events.map(\.id)),
+                entries: Set(staged.entries.map(\.id))
+            ),
+            live: (
+                profiles: Set(liveProfiles.keys),
+                events: Set(liveEvents.keys),
+                entries: Set(liveEntries.keys)
+            ),
+            in: db
+        )
     }
 
     // MARK: Safety backups
 
     /// Writes a safety backup of `database` into `directory`, then keeps only the newest
-    /// `safetyBackupLimit` safety backups.
+    /// `keep` backups with the same prefix. A `keep` of nil prunes nothing.
     ///
     /// Throws `safetyBackupFailed` if the backup cannot be written. Then the caller must not
     /// change the database.
@@ -418,7 +464,9 @@ public enum BackupPackage {
         in directory: URL,
         now: Date,
         appVersion: String,
-        appBuild: String
+        appBuild: String,
+        prefix: String = safetyBackupPrefix,
+        keep: Int? = safetyBackupLimit
     ) throws -> URL {
         let fileManager = FileManager.default
         let packageURL: URL
@@ -427,10 +475,10 @@ public enum BackupPackage {
             // Two imports in one millisecond would have the same name. Move the time forward,
             // so the names stay in time order.
             var date = now
-            var candidate = directory.appending(path: safetyBackupFilename(for: date))
+            var candidate = directory.appending(path: safetyBackupFilename(for: date, prefix: prefix))
             while fileManager.fileExists(atPath: candidate.path) {
                 date = date.addingTimeInterval(0.001)
-                candidate = directory.appending(path: safetyBackupFilename(for: date))
+                candidate = directory.appending(path: safetyBackupFilename(for: date, prefix: prefix))
             }
             packageURL = try write(
                 from: database,
@@ -442,20 +490,40 @@ public enum BackupPackage {
         } catch {
             throw BackupPackageError.safetyBackupFailed(error.localizedDescription)
         }
-        try? pruneSafetyBackups(in: directory, keep: safetyBackupLimit)
+        if let keep {
+            try? pruneSafetyBackups(in: directory, keep: keep, prefix: prefix)
+        }
         return packageURL
     }
 
-    /// Removes the oldest safety backups in `directory`, so only `keep` stay. Other files are
-    /// not touched.
-    static func pruneSafetyBackups(in directory: URL, keep: Int) throws {
+    /// Removes the oldest backups with `prefix` in `directory`, so only `keep` stay. Other
+    /// files are not touched.
+    static func pruneSafetyBackups(in directory: URL, keep: Int, prefix: String = safetyBackupPrefix) throws {
         let fileManager = FileManager.default
-        let names = try fileManager.contentsOfDirectory(atPath: directory.path)
-            .filter { $0.hasPrefix(safetyBackupPrefix) && $0.hasSuffix(".\(pathExtension)") }
-            .sorted(by: >)
-        for name in names.dropFirst(max(0, keep)) {
+        for name in try backupNames(in: directory, prefix: prefix).dropFirst(max(0, keep)) {
             try fileManager.removeItem(at: directory.appending(path: name))
         }
+    }
+
+    /// The names of the backups with `prefix` in `directory`, newest first. An empty list when
+    /// the folder does not exist.
+    static func backupNames(in directory: URL, prefix: String) throws -> [String] {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: directory.path) else { return [] }
+        return try fileManager.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(".\(pathExtension)") }
+            .sorted(by: >)
+    }
+
+    // MARK: Automatic backups
+
+    /// True when `directory` has no automatic backup that is newer than
+    /// `automaticBackupInterval` before `now`.
+    static func isAutomaticBackupDue(in directory: URL, now: Date) -> Bool {
+        let names = (try? backupNames(in: directory, prefix: automaticBackupPrefix)) ?? []
+        guard let newest = names.compactMap({ backupDate(fromFilename: $0, prefix: automaticBackupPrefix) }).max()
+        else { return true }
+        return now.timeIntervalSince(newest) >= automaticBackupInterval
     }
 }
 

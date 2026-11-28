@@ -282,40 +282,62 @@ extension ExportV2.File {
 }
 
 extension ExportFile {
-    /// Deletes all profiles, with their events and ledger entries, then inserts the file.
+    /// Makes the database hold exactly the profiles, events, and ledger entries of the file,
+    /// and writes only the rows that differ.
     ///
     /// Call it inside one write transaction, so an error leaves the database unchanged.
-    /// Each insert names its columns, so each column comes from a field of the frozen format.
-    /// A column that the format does not have gets its database default.
+    /// A new row is inserted with its columns named, so a column that the format does not
+    /// have gets its database default. A row that is already in the database gets
+    /// `find(id).update` of only the columns that the format carries, and only when a value
+    /// differs. Then the live rows that the file does not have are deleted: ledger entries,
+    /// then events, then profiles. The legacy format has no ledger, so all ledger entries go.
     func replaceAll(in db: Database) throws {
         if case .v2(let file) = self {
             try ExportV2.validateLedger(file)
         }
-        try Profile.delete().execute(db)
+        let liveProfiles = Dictionary(uniqueKeysWithValues: try Profile.fetchAll(db).map { ($0.id, $0) })
+        let liveEvents = Dictionary(uniqueKeysWithValues: try BrushingEvent.fetchAll(db).map { ($0.id, $0) })
+        let liveEntries = Dictionary(uniqueKeysWithValues: try TokenLedgerEntry.fetchAll(db).map { ($0.id, $0) })
+        var keep: (profiles: Set<UUID>, events: Set<UUID>, entries: Set<UUID>) = ([], [], [])
+
         switch self {
         case .legacy(let profiles):
-            for profile in profiles {
-                try Self.insertLegacy(profile, in: db)
+            for legacy in profiles {
+                keep.profiles.insert(legacy.id)
+                try Self.writeLegacyProfile(legacy, live: liveProfiles[legacy.id], in: db)
+            }
+            for legacy in profiles {
+                for event in legacy.brushingEvents {
+                    keep.events.insert(event.id)
+                    try Self.writeEvent(
+                        id: event.id,
+                        profileID: legacy.id,
+                        timestamp: event.timestamp,
+                        photoLocalIdentifier: event.photoLocalIdentifier,
+                        isStreakKeeper: nil,
+                        live: liveEvents[event.id],
+                        in: db
+                    )
+                }
             }
         case .v2(let file):
             for profile in file.profiles {
-                try Self.insertProfile(profile, in: db)
+                keep.profiles.insert(profile.id)
+                try Self.writeProfile(profile, live: liveProfiles[profile.id], in: db)
             }
-            // Insert all events before the ledger, because a ledger entry can link to an event.
+            // Write all events before the ledger, because a ledger entry can link to an event.
             for profile in file.profiles {
                 for event in profile.brushingEvents {
-                    try BrushingEvent.insert {
-                        ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper)
-                    } values: {
-                        (
-                            event.id,
-                            profile.id,
-                            ExportV2.storedDate(event.timestamp),
-                            event.photoLocalIdentifier,
-                            event.isStreakKeeper
-                        )
-                    }
-                    .execute(db)
+                    keep.events.insert(event.id)
+                    try Self.writeEvent(
+                        id: event.id,
+                        profileID: profile.id,
+                        timestamp: event.timestamp,
+                        photoLocalIdentifier: event.photoLocalIdentifier,
+                        isStreakKeeper: event.isStreakKeeper,
+                        live: liveEvents[event.id],
+                        in: db
+                    )
                 }
             }
             for profile in file.profiles {
@@ -323,22 +345,180 @@ extension ExportFile {
                     guard let reason = TokenLedgerReason(rawValue: entry.reason) else {
                         throw ExportImportError.unknownLedgerReason(entry.reason)
                     }
-                    try TokenLedgerEntry.insert {
-                        ($0.id, $0.profileID, $0.amount, $0.reason, $0.timestamp, $0.brushingEventID)
-                    } values: {
-                        (
-                            entry.id,
-                            profile.id,
-                            entry.amount,
-                            reason,
-                            ExportV2.storedDate(entry.timestamp),
-                            entry.brushingEventID
-                        )
-                    }
-                    .execute(db)
+                    keep.entries.insert(entry.id)
+                    try Self.writeLedgerEntry(
+                        entry,
+                        profileID: profile.id,
+                        reason: reason,
+                        live: liveEntries[entry.id],
+                        in: db
+                    )
                 }
             }
         }
+
+        try RestoreComparison.deleteRows(
+            notIn: keep,
+            live: (Set(liveProfiles.keys), Set(liveEvents.keys), Set(liveEntries.keys)),
+            in: db
+        )
+    }
+
+    private static func writeProfile(_ profile: ExportV2.ProfileRecord, live: Profile?, in db: Database) throws {
+        let imageRevealStyle = ImageRevealStyle(rawValue: profile.imageRevealStyle) ?? .bubbles
+        let tintColor = ProfileColor(rawValue: profile.tintColor) ?? .blue
+        let reminder = BrushingReminder(
+            morningEnabled: profile.morningEnabled,
+            morningHour: profile.morningHour,
+            morningMinute: profile.morningMinute,
+            eveningEnabled: profile.eveningEnabled,
+            eveningHour: profile.eveningHour,
+            eveningMinute: profile.eveningMinute
+        )
+        guard let live else {
+            try insertProfile(profile, in: db)
+            return
+        }
+        var restored = live
+        restored.name = profile.name
+        restored.birthday = profile.birthday
+        restored.avatarImageData = profile.avatarImageData
+        restored.selectedAlbumIdentifier = profile.selectedAlbumIdentifier
+        restored.imageRevealStyle = imageRevealStyle
+        restored.tintColor = tintColor
+        restored.brushingReminder = reminder
+        restored.lastCelebratedMilestone = profile.lastCelebratedMilestone
+        restored.celebratedStreakStart = profile.celebratedStreakStart
+        guard !RestoreComparison.isEqual(live, restored) else { return }
+        try Profile.find(profile.id).update {
+            $0.name = profile.name
+            $0.birthday = ExportV2.storedDate(profile.birthday)
+            $0.avatarImageData = profile.avatarImageData
+            $0.selectedAlbumIdentifier = profile.selectedAlbumIdentifier
+            $0.imageRevealStyle = imageRevealStyle
+            $0.tintColor = tintColor
+            $0.brushingReminder = reminder
+            $0.lastCelebratedMilestone = profile.lastCelebratedMilestone
+            $0.celebratedStreakStart = profile.celebratedStreakStart.map(ExportV2.storedDate)
+        }
+        .execute(db)
+    }
+
+    /// The legacy format has no milestone record. A new profile gets the database defaults,
+    /// and a profile that is already in the database keeps its record.
+    private static func writeLegacyProfile(_ legacy: LegacyProfile, live: Profile?, in db: Database) throws {
+        let imageRevealStyle = ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles
+        let tintColor = ProfileColor(rawValue: legacy.tintColor) ?? .blue
+        let legacyReminder = legacy.brushingReminder
+        let reminder = BrushingReminder(
+            morningEnabled: legacyReminder.morningEnabled,
+            morningHour: legacyReminder.morningHour,
+            morningMinute: legacyReminder.morningMinute,
+            eveningEnabled: legacyReminder.eveningEnabled,
+            eveningHour: legacyReminder.eveningHour,
+            eveningMinute: legacyReminder.eveningMinute
+        )
+        guard let live else {
+            try insertLegacy(legacy, in: db)
+            return
+        }
+        var restored = live
+        restored.name = legacy.name
+        restored.birthday = legacy.birthday
+        restored.avatarImageData = legacy.avatarImageData
+        restored.selectedAlbumIdentifier = legacy.selectedAlbumIdentifier
+        restored.imageRevealStyle = imageRevealStyle
+        restored.tintColor = tintColor
+        restored.brushingReminder = reminder
+        guard !RestoreComparison.isEqual(live, restored) else { return }
+        try Profile.find(legacy.id).update {
+            $0.name = legacy.name
+            $0.birthday = legacy.birthday
+            $0.avatarImageData = legacy.avatarImageData
+            $0.selectedAlbumIdentifier = legacy.selectedAlbumIdentifier
+            $0.imageRevealStyle = imageRevealStyle
+            $0.tintColor = tintColor
+            $0.brushingReminder = reminder
+        }
+        .execute(db)
+    }
+
+    /// `isStreakKeeper` is nil for the legacy format, which does not carry it. Then a new event
+    /// gets the database default, and an event that is already in the database keeps its value.
+    private static func writeEvent(
+        id: UUID,
+        profileID: UUID,
+        timestamp: Date,
+        photoLocalIdentifier: String?,
+        isStreakKeeper: Bool?,
+        live: BrushingEvent?,
+        in db: Database
+    ) throws {
+        guard let live else {
+            if let isStreakKeeper {
+                try BrushingEvent.insert {
+                    ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper)
+                } values: {
+                    (id, profileID, ExportV2.storedDate(timestamp), photoLocalIdentifier, isStreakKeeper)
+                }
+                .execute(db)
+            } else {
+                try BrushingEvent.insert {
+                    ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier)
+                } values: {
+                    (id, profileID, timestamp, photoLocalIdentifier)
+                }
+                .execute(db)
+            }
+            return
+        }
+        var restored = live
+        restored.profileID = profileID
+        restored.timestamp = timestamp
+        restored.photoLocalIdentifier = photoLocalIdentifier
+        restored.isStreakKeeper = isStreakKeeper ?? live.isStreakKeeper
+        guard !RestoreComparison.isEqual(live, restored) else { return }
+        let storedTimestamp = isStreakKeeper == nil ? timestamp : ExportV2.storedDate(timestamp)
+        try BrushingEvent.find(id).update {
+            $0.profileID = profileID
+            $0.timestamp = storedTimestamp
+            $0.photoLocalIdentifier = photoLocalIdentifier
+            $0.isStreakKeeper = restored.isStreakKeeper
+        }
+        .execute(db)
+    }
+
+    private static func writeLedgerEntry(
+        _ entry: ExportV2.LedgerEntryRecord,
+        profileID: UUID,
+        reason: TokenLedgerReason,
+        live: TokenLedgerEntry?,
+        in db: Database
+    ) throws {
+        guard let live else {
+            try TokenLedgerEntry.insert {
+                ($0.id, $0.profileID, $0.amount, $0.reason, $0.timestamp, $0.brushingEventID)
+            } values: {
+                (entry.id, profileID, entry.amount, reason, ExportV2.storedDate(entry.timestamp), entry.brushingEventID)
+            }
+            .execute(db)
+            return
+        }
+        var restored = live
+        restored.profileID = profileID
+        restored.amount = entry.amount
+        restored.reason = reason
+        restored.timestamp = entry.timestamp
+        restored.brushingEventID = entry.brushingEventID
+        guard !RestoreComparison.isEqual(live, restored) else { return }
+        try TokenLedgerEntry.find(entry.id).update {
+            $0.profileID = profileID
+            $0.amount = entry.amount
+            $0.reason = reason
+            $0.timestamp = ExportV2.storedDate(entry.timestamp)
+            $0.brushingEventID = entry.brushingEventID
+        }
+        .execute(db)
     }
 
     private static func insertProfile(_ profile: ExportV2.ProfileRecord, in db: Database) throws {
@@ -365,6 +545,7 @@ extension ExportFile {
         .execute(db)
     }
 
+    /// Inserts the profile row only. `replaceAll` writes the events.
     /// The legacy format has no ledger, no Streak Keeper flag, and no milestone record.
     /// Those columns get their database defaults.
     private static func insertLegacy(_ legacy: LegacyProfile, in db: Database) throws {
@@ -388,14 +569,5 @@ extension ExportFile {
             )
         }
         .execute(db)
-
-        for event in legacy.brushingEvents {
-            try BrushingEvent.insert {
-                ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier)
-            } values: {
-                (event.id, legacy.id, event.timestamp, event.photoLocalIdentifier)
-            }
-            .execute(db)
-        }
     }
 }
