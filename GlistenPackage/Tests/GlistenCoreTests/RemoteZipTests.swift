@@ -153,6 +153,21 @@ struct StableDiffusionModelTests {
         }
     }
 
+    @Test func onlyTheSixBitModelsAreImportedFromFiles() {
+        let imported = StableDiffusionModel.all.filter(\.isImportedFromFiles).map(\.id)
+
+        #expect(imported == [.dreamShaper6Bit, .toonYou6Bit])
+    }
+
+    @Test func importNeedsTheModelFilesAndNotTheSafetyChecker() {
+        let complete = StableDiffusionModel.requiredItems + ["SafetyChecker.mlmodelc"]
+
+        #expect(StableDiffusionModel.missingItems(in: complete).isEmpty)
+        #expect(StableDiffusionModel.missingItems(in: StableDiffusionModel.requiredItems).isEmpty)
+        #expect(StableDiffusionModel.missingItems(in: ["Unet.mlmodelc", "merges.txt"])
+            == ["TextEncoder.mlmodelc", "VAEDecoder.mlmodelc", "VAEEncoder.mlmodelc", "vocab.json"])
+    }
+
     @Test(.dependencies { $0.keyValueStore = FakeKeyValueStore() })
     func selectionDefaultsToStableDiffusion15() {
         #expect(StableDiffusionModelSelection().value.id == .stableDiffusion15)

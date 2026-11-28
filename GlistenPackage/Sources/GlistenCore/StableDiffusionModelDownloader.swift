@@ -64,6 +64,31 @@ public final class StableDiffusionModelDownloader {
         }
     }
 
+    /// Starts to copy a converted model folder into the model folder. `source` is a folder that
+    /// the person selects in Files, for example in iCloud Drive. It can be the folder with the
+    /// model files, or a folder with a "Resources" folder that has them. Does nothing while
+    /// another model downloads.
+    public func startImport(_ id: StableDiffusionModel.Key, from source: URL) {
+        guard download == nil else { return }
+        let model = StableDiffusionModel.model(id)
+        downloadingID = id
+        statuses[id] = .downloading(received: 0, total: model.approximateSize)
+        download = Task {
+            defer {
+                download = nil
+                downloadingID = nil
+            }
+            do {
+                try await importModel(model, from: source)
+                statuses[id] = .installed
+            } catch is CancellationError {
+                statuses[id] = .notInstalled
+            } catch {
+                statuses[id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     public func cancelDownload() {
         download?.cancel()
         currentTask?.cancel()
@@ -154,6 +179,25 @@ public final class StableDiffusionModelDownloader {
             request.setValue("bytes=\(start)-\(start + entry.compressedSize - 1)", forHTTPHeaderField: "Range")
             try await downloadFile(request, to: compressed, progress: progress)
             try await Self.extract(compressed, method: entry.method, to: job.destination)
+        }
+    }
+
+    // MARK: - Import
+
+    private func importModel(_ model: StableDiffusionModel, from source: URL) async throws {
+        let id = model.id
+        let folder = model.folder
+        let cancelled = CancellationFlag()
+        try await withTaskCancellationHandler {
+            try await Task.detached(priority: .userInitiated) {
+                try ModelFolderImport.copy(from: source, to: folder, cancelled: cancelled) { received, total in
+                    Task { @MainActor [weak self] in
+                        self?.statuses[id] = .downloading(received: received, total: total)
+                    }
+                }
+            }.value
+        } onCancel: {
+            cancelled.set()
         }
     }
 

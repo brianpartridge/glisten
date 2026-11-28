@@ -212,7 +212,7 @@ public final class StableDiffusionGenerator: ImageGenerator {
 }
 
 /// A flag that the cancellation handler sets and the generation reads on another thread.
-private final class CancellationFlag: Sendable {
+final class CancellationFlag: Sendable {
     private let value = Atomic<Bool>(false)
     var isSet: Bool { value.load(ordering: .relaxed) }
     func set() { value.store(true, ordering: .relaxed) }

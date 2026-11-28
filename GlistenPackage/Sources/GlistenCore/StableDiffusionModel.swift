@@ -18,6 +18,8 @@ public struct StableDiffusionModel: Identifiable, Hashable, Sendable {
         case stableDiffusion15 = "StableDiffusion15"
         case toonYou = "ToonYou5"
         case dreamShaper = "DreamShaper8"
+        case dreamShaper6Bit = "DreamShaper8SixBit"
+        case toonYou6Bit = "ToonYou6SixBit"
     }
 
     struct File: Hashable, Sendable {
@@ -39,7 +41,17 @@ public struct StableDiffusionModel: Identifiable, Hashable, Sendable {
     public let summary: String
     /// The download size, before the app reads the zip. The progress uses the real size.
     public let approximateSize: Int64
+    /// Empty for a model that the app imports from Files, and does not download.
     let parts: [Part]
+
+    /// True when the debug menu imports the model folder from Files, for example from iCloud Drive.
+    public var isImportedFromFiles: Bool { parts.isEmpty }
+
+    /// The files and folders that an imported model folder must have.
+    static let requiredItems = [
+        "TextEncoder.mlmodelc", "Unet.mlmodelc", "VAEDecoder.mlmodelc", "VAEEncoder.mlmodelc",
+        "merges.txt", "vocab.json"
+    ]
 
     /// The name of the file that shows that all files downloaded.
     static let markerName = "download-complete"
@@ -52,6 +64,11 @@ public struct StableDiffusionModel: Identifiable, Hashable, Sendable {
     /// True when all files downloaded.
     public var isInstalled: Bool {
         FileManager.default.fileExists(atPath: folder.appending(path: Self.markerName).path)
+    }
+
+    /// The required items that are not in `names`, the contents of a folder to import.
+    static func missingItems(in names: [String]) -> [String] {
+        requiredItems.filter { !names.contains($0) }
     }
 
     /// Removes the model files.
@@ -68,7 +85,9 @@ public struct StableDiffusionModel: Identifiable, Hashable, Sendable {
 // MARK: - Catalog
 
 extension StableDiffusionModel {
-    public static let all: [StableDiffusionModel] = [stableDiffusion15, toonYou, dreamShaper]
+    public static let all: [StableDiffusionModel] = [
+        stableDiffusion15, dreamShaper6Bit, toonYou6Bit, toonYou, dreamShaper
+    ]
 
     public static func model(_ id: Key) -> StableDiffusionModel {
         all.first { $0.id == id } ?? stableDiffusion15
@@ -86,10 +105,30 @@ extension StableDiffusionModel {
         )]
     )
 
+    /// DreamShaper 8, converted on a Mac to 6 bits for the newer Neural Engine layout.
+    static let dreamShaper6Bit = StableDiffusionModel(
+        id: .dreamShaper6Bit,
+        title: "DreamShaper 6-bit",
+        summary: "DreamShaper 8 in 6 bits. As small and fast as SD 1.5. "
+            + "Import the converted model folder from Files.",
+        approximateSize: 1_600_000_000,
+        parts: []
+    )
+
+    /// ToonYou beta 6, converted on a Mac to 6 bits for the newer Neural Engine layout.
+    static let toonYou6Bit = StableDiffusionModel(
+        id: .toonYou6Bit,
+        title: "ToonYou 6-bit",
+        summary: "ToonYou beta 6 in 6 bits. As small and fast as SD 1.5. "
+            + "Import the converted model folder from Files.",
+        approximateSize: 1_600_000_000,
+        parts: []
+    )
+
     /// ToonYou beta 5: a 2D cartoon look. 16-bit.
     static let toonYou = StableDiffusionModel(
         id: .toonYou,
-        title: "ToonYou",
+        title: "ToonYou 16-bit",
         summary: "ToonYou beta 5. A 2D cartoon look with clean lines and bright colors.",
         approximateSize: 2_590_000_000,
         parts: communityParts(
@@ -102,7 +141,7 @@ extension StableDiffusionModel {
     /// DreamShaper 8: a painted illustration look. 16-bit.
     static let dreamShaper = StableDiffusionModel(
         id: .dreamShaper,
-        title: "DreamShaper",
+        title: "DreamShaper 16-bit",
         summary: "DreamShaper 8. A painted illustration look that follows many styles.",
         approximateSize: 2_590_000_000,
         parts: communityParts(
