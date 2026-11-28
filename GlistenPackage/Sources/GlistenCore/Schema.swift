@@ -26,13 +26,60 @@ extension DependencyValues {
     /// `defaultDatabase` is set only after all migrations succeed. Tests pass a database here
     /// to force a failure.
     mutating func bootstrapDatabase(_ database: any DatabaseWriter) throws {
-        let keyValueStore = self.keyValueStore
-        // Read lazily: only the milestone carry-over needs the calendar.
-        let dependencies = self
-        var migrator = DatabaseMigrator()
         #if targetEnvironment(simulator)
-        migrator.eraseDatabaseOnSchemaChange = true
+        let eraseOnSchemaChange = true
+        #else
+        let eraseOnSchemaChange = false
         #endif
+        let migrator = GlistenSchema.makeMigrator(
+            keyValueStore: keyValueStore,
+            dependencies: self,
+            eraseOnSchemaChange: eraseOnSchemaChange
+        )
+        try migrator.migrate(database)
+        defaultDatabase = database
+    }
+
+    /// A file database in the live app, and an in-memory database in tests and previews.
+    private func makeDatabase() throws -> any DatabaseWriter {
+        switch context {
+        case .live:
+            try SQLiteData.defaultDatabase()
+        case .preview, .test:
+            try DatabaseQueue()
+        }
+    }
+}
+
+// MARK: - Migrations
+
+/// The schema of the Glisten database: all migrations, in order.
+enum GlistenSchema {
+    /// The identifiers of all migrations, in the order that they run.
+    static var migrationIdentifiers: [String] {
+        makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues(),
+            eraseOnSchemaChange: false
+        ).migrations
+    }
+
+    /// Makes the migrator with all migrations.
+    ///
+    /// - Parameters:
+    ///   - keyValueStore: The store that the data migrations read old values from. A backup
+    ///     import passes an empty store, so live defaults never go into a restored file.
+    ///   - dependencies: Gives "now" and the calendar to the data migrations. They are read
+    ///     only when a data migration runs.
+    ///   - eraseOnSchemaChange: Erases the database when the applied migrations differ from
+    ///     these. Only the live simulator database sets it.
+    static func makeMigrator(
+        keyValueStore: any KeyValueStore,
+        dependencies: DependencyValues,
+        eraseOnSchemaChange: Bool
+    ) -> DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.eraseDatabaseOnSchemaChange = eraseOnSchemaChange
 
         migrator.registerMigration("Create 'profiles' and 'brushingEvents' tables") { db in
             try #sql("""
@@ -207,18 +254,7 @@ extension DependencyValues {
             }
         }
 
-        try migrator.migrate(database)
-        defaultDatabase = database
-    }
-
-    /// A file database in the live app, and an in-memory database in tests and previews.
-    private func makeDatabase() throws -> any DatabaseWriter {
-        switch context {
-        case .live:
-            try SQLiteData.defaultDatabase()
-        case .preview, .test:
-            try DatabaseQueue()
-        }
+        return migrator
     }
 }
 

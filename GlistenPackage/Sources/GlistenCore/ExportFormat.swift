@@ -89,17 +89,23 @@ enum ExportV2 {
     /// sum overflows `Int`. A bad ledger would make each balance read fail.
     static func validateLedger(_ file: File) throws {
         for profile in file.profiles {
-            var sum = 0
-            for entry in profile.tokenLedgerEntries {
-                guard entry.amount.magnitude <= UInt(maximumLedgerAmount) else {
-                    throw ExportImportError.ledgerAmountOutOfRange(entry.amount)
-                }
-                let (next, overflow) = sum.addingReportingOverflow(entry.amount)
-                guard !overflow else {
-                    throw ExportImportError.ledgerBalanceOutOfRange(profile.id)
-                }
-                sum = next
+            try validateLedger(profileID: profile.id, amounts: profile.tokenLedgerEntries.map(\.amount))
+        }
+    }
+
+    /// Throws if an amount is outside `maximumLedgerAmount`, or if the running sum of the
+    /// amounts of one profile overflows `Int`. A backup import uses it too.
+    static func validateLedger(profileID: UUID, amounts: some Sequence<Int>) throws {
+        var sum = 0
+        for amount in amounts {
+            guard amount.magnitude <= UInt(maximumLedgerAmount) else {
+                throw ExportImportError.ledgerAmountOutOfRange(amount)
             }
+            let (next, overflow) = sum.addingReportingOverflow(amount)
+            guard !overflow else {
+                throw ExportImportError.ledgerBalanceOutOfRange(profileID)
+            }
+            sum = next
         }
     }
 

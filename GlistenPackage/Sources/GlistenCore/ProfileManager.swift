@@ -13,6 +13,30 @@ import SQLiteData
 /// Manages profile data persistence using SQLite via SQLiteData.
 @MainActor @Observable
 public final class ProfileManager {
+    /// The listeners of `dataReplacements()`, by listener.
+    @ObservationIgnored private var replacementContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+
+    /// Returns a new stream that yields each time an import replaces all data.
+    ///
+    /// A screen that keeps rows from an earlier read, such as the history or the profile
+    /// detail, listens to this stream and reads its rows again. The stream ends when the
+    /// listener's task is cancelled.
+    public func dataReplacements() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        replacementContinuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.replacementContinuations[id] = nil }
+        }
+        return stream
+    }
+
+    private func notifyDataReplaced() {
+        for continuation in replacementContinuations.values {
+            continuation.yield()
+        }
+    }
+
     public var profiles: [Profile] = []
 
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
@@ -252,13 +276,92 @@ public final class ProfileManager {
     ///
     /// Reads export format version 2 and the legacy format (a bare array of profiles). The
     /// file is decoded before the write, and the write is one transaction, so an error leaves
-    /// the database unchanged.
-    public func importProfiles(from data: Data) throws {
+    /// the database unchanged. Before the write, a safety backup of the current data goes into
+    /// `safetyBackupDirectory`. If that backup fails, nothing changes.
+    /// - Returns: The URL of the safety backup.
+    @discardableResult
+    public func importProfiles(
+        from data: Data,
+        safetyBackupDirectory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
         let file = try ExportFile.decode(data)
+        if case .v2(let v2) = file {
+            try ExportV2.validateLedger(v2)
+        }
+        let safetyBackup = try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: safetyBackupDirectory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
         try database.write { db in
             try file.replaceAll(in: db)
         }
         loadProfiles()
+        notifyDataReplaced()
+        return safetyBackup
+    }
+
+    // MARK: - Backup Packages
+
+    /// Writes a backup package of all data to `packageURL`. The package must not exist.
+    /// - Returns: `packageURL`.
+    @discardableResult
+    public func writeBackup(
+        to packageURL: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        try BackupPackage.write(
+            from: database,
+            to: packageURL,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
+    }
+
+    /// Checks a backup package and gives the facts that the import confirmation shows.
+    /// The package is not changed. Temporary files go into `workDir` and are removed.
+    public nonisolated static func inspectBackup(at packageURL: URL, workDir: URL) throws -> BackupSummary {
+        try BackupPackage.stage(packageURL, in: workDir).summary
+    }
+
+    /// Replaces all profiles, events, and token ledger entries with the contents of a backup
+    /// package.
+    ///
+    /// The package is checked and read before any change. Then a safety backup of the current
+    /// data goes into `safetyBackupDirectory`. If that backup fails, nothing changes. The
+    /// replacement is one write transaction, so an error leaves the database unchanged.
+    /// - Returns: The URL of the safety backup.
+    @discardableResult
+    public func importBackup(
+        at packageURL: URL,
+        workDir: URL,
+        safetyBackupDirectory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        let staged = try BackupPackage.stage(packageURL, in: workDir)
+        let safetyBackup = try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: safetyBackupDirectory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild
+        )
+        try database.write { db in
+            try BackupPackage.replaceAll(with: staged, in: db)
+        }
+        loadProfiles()
+        notifyDataReplaced()
+        return safetyBackup
     }
 
     // MARK: - Private

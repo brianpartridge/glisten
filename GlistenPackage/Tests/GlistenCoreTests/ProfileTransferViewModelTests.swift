@@ -16,10 +16,29 @@ import SQLiteData
 })
 @MainActor
 struct ProfileTransferViewModelTests {
+    /// The temporary folders of one test. Each test removes its root folder.
+    private struct Folders {
+        let root: TemporaryDirectory
+        var work: URL { root.url.appending(path: "Work") }
+        var safety: URL { root.url.appending(path: "Pre-Import Backups") }
+        var picked: URL { root.url.appending(path: "Picked") }
+
+        init() throws {
+            root = try TemporaryDirectory()
+            try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        }
+    }
+
+    private nonisolated static func copyItem(from source: URL, to destination: URL) throws {
+        try FileManager.default.copyItem(at: source, to: destination)
+    }
 
     private func makeVM(
+        folders: Folders,
         profileManager: ProfileManager? = nil,
+        notificationScheduler: FakeNotificationScheduler = FakeNotificationScheduler(),
         dismiss: @escaping () -> Void = {},
+        copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModelTests.copyItem(from:to:),
         readFile: @escaping (URL) throws -> Data = { url in
             Issue.record("Unexpected file read: \(url)")
             throw CocoaError(.fileReadUnknown)
@@ -29,6 +48,12 @@ struct ProfileTransferViewModelTests {
         let vm = ProfileTransferViewModel(
             profileManager: manager,
             dismiss: dismiss,
+            notificationScheduler: notificationScheduler,
+            appVersion: "1.2",
+            appBuild: "34",
+            workDirectory: folders.work,
+            safetyBackupDirectory: folders.safety,
+            copyPickedItem: copyPickedItem,
             readFile: readFile
         )
         return (vm, manager)
@@ -53,172 +78,378 @@ struct ProfileTransferViewModelTests {
         return try JSONSerialization.data(withJSONObject: objects)
     }
 
-    // MARK: - Export
+    /// Writes a backup package of `names` into the picked folder, as if from the Files app.
+    private func pickedPackage(names: [String], folders: Folders) throws -> URL {
+        let source = ProfileManager()
+        for profile in source.profiles {
+            source.deleteProfile(profile)
+        }
+        for name in names {
+            source.addProfile(Profile(name: name, birthday: testBirthday))
+        }
+        return try source.writeBackup(
+            to: folders.picked.appending(path: "Glisten-2026-11-10.glistenbackup"),
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+    }
 
-    @Test func exportButtonTappedPopulatesDocumentAndShowsExporter() {
+    private func contents(of directory: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()) ?? []
+    }
+
+    /// A URL that the tests never read from disk. The injected `readFile` closure gives the data.
+    private let jsonURL = URL(fileURLWithPath: "/nonexistent/GlistenProfiles.json")
+
+    // MARK: - Back up
+
+    @Test func backUpButtonTappedWritesAPackageAndShowsTheExporter() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
         let manager = ProfileManager()
         manager.addProfile(Profile(name: "Alice", birthday: testBirthday))
         manager.addProfile(Profile(name: "Bob", birthday: testBirthday))
-        let (vm, _) = makeVM(profileManager: manager)
-        vm.exportButtonTapped()
-        #expect(vm.exportDocument != nil)
+        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+
+        vm.backUpButtonTapped()
+
+        let document = try #require(vm.exportDocument)
         #expect(vm.state.activeDialog == .fileExporter)
         #expect(vm.state.isError == false)
+        #expect(vm.exportFilename == "Glisten-2026-11-10.glistenbackup")
+        #expect(document.packageURL.lastPathComponent == "Glisten-2026-11-10.glistenbackup")
+        #expect(contents(of: document.packageURL) == ["Glisten.sqlite", "manifest.json"])
+        let summary = try ProfileManager.inspectBackup(at: document.packageURL, workDir: folders.work)
+        #expect(summary == BackupSummary(profileCount: 2, createdAt: testNow, appVersion: "1.2"))
     }
 
-    @Test func exportFilenameUsesTheDateDependency() {
-        let (vm, _) = makeVM()
-        vm.exportButtonTapped()
-        #expect(vm.exportFilename == "GlistenProfiles-2026-11-10.json")
+    @Test func backUpButtonHasItsTitle() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
+        #expect(vm.state.backUpButtonTitle == "Back Up All Data")
     }
 
     @Test(.dependencies {
         $0.date.now = testNow
         $0.calendar = .fixed("Pacific/Kiritimati")
     })
-    func exportFilenameUsesTheCalendarTimeZone() {
+    func backUpFilenameUsesTheCalendarTimeZone() throws {
         // testNow is 10:40 UTC, which is already the next day at UTC+14.
-        let (vm, _) = makeVM()
-        vm.exportButtonTapped()
-        #expect(vm.exportFilename == "GlistenProfiles-2026-11-11.json")
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
+        vm.backUpButtonTapped()
+        #expect(vm.exportFilename == "Glisten-2026-11-11.glistenbackup")
     }
 
-    @Test func exportWithNoProfilesCreatesValidDocument() {
-        let (vm, _) = makeVM()
-        vm.exportButtonTapped()
-        #expect(vm.exportDocument != nil)
-        #expect(vm.state.activeDialog == .fileExporter)
-        if let data = vm.exportDocument?.data {
-            let decoded = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            #expect(decoded?["formatVersion"] as? Int == 2)
-            #expect((decoded?["profiles"] as? [Any])?.isEmpty == true)
-        }
-    }
+    @Test func backUpFailureShowsErrorAndNoDocument() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        // A file where the work folder must be, so the folder cannot be made.
+        try Data("blocked".utf8).write(to: folders.work)
+        let (vm, _) = makeVM(folders: folders)
 
-    @Test(.dependencies { $0.defaultDatabase = try DatabaseQueue() })
-    func exportReadFailureShowsErrorAndNoDocument() {
-        var manager: ProfileManager?
-        withKnownIssue {
-            manager = ProfileManager()
-        }
-        guard let manager else { return }
-        let (vm, _) = makeVM(profileManager: manager)
-        vm.exportButtonTapped()
+        vm.backUpButtonTapped()
+
         #expect(vm.exportDocument == nil)
         #expect(vm.state.activeDialog == nil)
         #expect(vm.state.isError == true)
-        #expect(vm.state.resultMessage?.hasPrefix("Export failed:") == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Backup failed:") == true)
+    }
+
+    @Test func fileExportedSuccessShowsMessageAndRemovesTheTemporaryPackage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+        vm.backUpButtonTapped()
+        #expect(contents(of: folders.work).count == 1)
+
+        vm.fileExported(result: .success(URL(fileURLWithPath: "/nonexistent/Glisten.glistenbackup")))
+
+        #expect(vm.state.isError == false)
+        #expect(vm.state.resultMessage == "Backed up 1 profile.")
+        #expect(vm.exportDocument == nil)
+        #expect(contents(of: folders.work).isEmpty)
+    }
+
+    @Test func fileExportedFailureShowsErrorAndRemovesTheTemporaryPackage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
+        vm.backUpButtonTapped()
+
+        vm.fileExported(result: .failure(CocoaError(.fileWriteOutOfSpace)))
+
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Backup failed:") == true)
+        #expect(contents(of: folders.work).isEmpty)
+    }
+
+    @Test func exportCancelledRemovesTheTemporaryPackage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
+        vm.backUpButtonTapped()
+
+        vm.exportCancelled()
+
+        #expect(vm.exportDocument == nil)
+        #expect(contents(of: folders.work).isEmpty)
     }
 
     // MARK: - Import
 
-    @Test func importButtonTappedShowsFileImporter() {
-        let (vm, _) = makeVM()
+    @Test func importButtonTappedShowsFileImporter() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
         vm.importButtonTapped()
         #expect(vm.state.activeDialog == .fileImporter)
     }
 
-    /// A URL that the tests never read from disk. The injected `readFile` closure gives the data.
-    private let importURL = URL(fileURLWithPath: "/nonexistent/GlistenProfiles.json")
+    @Test func fileImportedWithPackageShowsTheSummary() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["Ada", "Grace", "Alan"], folders: folders)
+        var copies: [URL] = []
+        let (vm, _) = makeVM(folders: folders, copyPickedItem: { source, destination in
+            copies.append(source)
+            try FileManager.default.copyItem(at: source, to: destination)
+        })
 
-    @Test func fileImportedWithValidJSONShowsConfirmation() throws {
+        vm.fileImported(result: .success(package))
+
+        #expect(copies == [package])
+        #expect(vm.state.activeDialog == .importConfirmation)
+        #expect(vm.state.isError == false)
+        let summary = try #require(vm.state.importSummary)
+        #expect(summary.kind == .package)
+        #expect(summary.profileCount == 3)
+        #expect(summary.createdText?.contains("Nov 10, 2026") == true)
+        #expect(vm.state.importConfirmationTitle == "Replace All Data?")
+        #expect(vm.state.importConfirmationMessage.hasPrefix(
+            "This replaces all current data with 3 profiles from the backup from Nov 10, 2026"
+        ))
+        #expect(vm.state.importConfirmationMessage.hasSuffix(
+            "Glisten saves a copy of the current data first."
+        ))
+    }
+
+    @Test func fileImportedWithJSONShowsTheSummary() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
         let data = try legacyJSON(names: ["Imported1", "Imported2", "Imported3"])
         var readURLs: [URL] = []
-        let (vm, _) = makeVM(readFile: { url in
+        let (vm, _) = makeVM(folders: folders, readFile: { url in
             readURLs.append(url)
             return data
         })
-        vm.fileImported(result: .success(importURL))
-        #expect(readURLs == [importURL])
+
+        vm.fileImported(result: .success(jsonURL))
+
+        #expect(readURLs == [jsonURL])
         #expect(vm.state.activeDialog == .importConfirmation)
-        #expect(vm.state.importProfileCount == 3)
-        #expect(vm.pendingImportData == data)
+        #expect(vm.state.importSummary == .init(profileCount: 3, createdText: nil, kind: .json))
+        #expect(vm.state.importConfirmationMessage == "This replaces all current data with 3 profiles "
+            + "from the file. Glisten saves a copy of the current data first.")
         #expect(vm.state.isError == false)
     }
 
-    @Test func fileImportedWithVersionTwoFileShowsConfirmation() throws {
+    @Test func fileImportedWithVersionTwoFileShowsTheSummary() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
         let source = ProfileManager()
         source.addProfile(Profile(name: "Alice", birthday: testBirthday))
         source.addProfile(Profile(name: "Bob", birthday: testBirthday))
         let data = try source.exportData()
-        let (vm, _) = makeVM(readFile: { _ in data })
-        vm.fileImported(result: .success(importURL))
+        let (vm, _) = makeVM(folders: folders, readFile: { _ in data })
+
+        vm.fileImported(result: .success(jsonURL))
+
         #expect(vm.state.activeDialog == .importConfirmation)
-        #expect(vm.state.importProfileCount == 2)
-        #expect(vm.pendingImportData == data)
-        #expect(vm.state.isError == false)
+        #expect(vm.state.importSummary?.profileCount == 2)
     }
 
-    @Test func fileImportedWithNewerVersionShowsError() {
-        let (vm, _) = makeVM(readFile: { _ in Data(#"{"formatVersion": 99}"#.utf8) })
-        vm.fileImported(result: .success(importURL))
+    @Test func fileImportedWithNewerSchemaShowsTheUpdateMessage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["Ada"], folders: folders)
+        let databaseURL = package.appending(path: BackupPackage.databaseFilename)
+        let queue = try DatabaseQueue(path: databaseURL.path)
+        try queue.write { db in
+            try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('A future migration')")
+        }
+        try queue.close()
+        let manifestURL = package.appending(path: BackupPackage.manifestFilename)
+        var manifest = try JSONDecoder().decode(BackupManifest.self, from: Data(contentsOf: manifestURL))
+        manifest.migrations.append("A future migration")
+        manifest.databaseSHA256 = try BackupPackage.sha256(of: databaseURL)
+        try JSONEncoder().encode(manifest).write(to: manifestURL)
+        let (vm, _) = makeVM(folders: folders)
+
+        vm.fileImported(result: .success(package))
+
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage == "Import failed: This backup was made by a newer version of Glisten. "
+            + "Update Glisten, then try again.")
+        #expect(vm.state.activeDialog == nil)
+        #expect(vm.state.importSummary == nil)
+        #expect(contents(of: folders.work).isEmpty)
+    }
+
+    @Test func fileImportedWithNewerJSONVersionShowsError() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders, readFile: { _ in Data(#"{"formatVersion": 99}"#.utf8) })
+        vm.fileImported(result: .success(jsonURL))
         #expect(vm.state.isError == true)
         #expect(vm.state.resultMessage?.contains("version 99") == true)
         #expect(vm.state.activeDialog == nil)
-        #expect(vm.pendingImportData == nil)
+        #expect(vm.state.importSummary == nil)
     }
 
-    @Test func fileImportedWithInvalidDataShowsError() {
-        let (vm, _) = makeVM(readFile: { _ in Data("not json".utf8) })
-        vm.fileImported(result: .success(importURL))
-        #expect(vm.state.isError == true)
-        #expect(vm.state.resultMessage != nil)
-        #expect(vm.state.activeDialog == nil)
-        #expect(vm.pendingImportData == nil)
-    }
-
-    @Test func fileImportedWithReadErrorShowsError() {
-        let (vm, _) = makeVM(readFile: { _ in throw CocoaError(.fileReadNoPermission) })
-        vm.fileImported(result: .success(importURL))
+    @Test func fileImportedWithInvalidDataShowsError() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders, readFile: { _ in Data("not json".utf8) })
+        vm.fileImported(result: .success(jsonURL))
         #expect(vm.state.isError == true)
         #expect(vm.state.resultMessage?.hasPrefix("Import failed:") == true)
         #expect(vm.state.activeDialog == nil)
-        #expect(vm.pendingImportData == nil)
+        #expect(vm.state.importSummary == nil)
     }
 
-    @Test func fileImportedWithErrorShowsError() {
-        let (vm, _) = makeVM()
+    @Test func fileImportedWithReadErrorShowsError() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders, readFile: { _ in throw CocoaError(.fileReadNoPermission) })
+        vm.fileImported(result: .success(jsonURL))
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Import failed:") == true)
+        #expect(vm.state.activeDialog == nil)
+    }
+
+    @Test func fileImportedWithPackageCopyErrorShowsError() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders, copyPickedItem: { _, _ in throw CocoaError(.fileReadNoPermission) })
+        vm.fileImported(result: .success(URL(fileURLWithPath: "/nonexistent/Glisten.glistenbackup")))
+        #expect(vm.state.isError == true)
+        #expect(vm.state.resultMessage?.hasPrefix("Import failed:") == true)
+        #expect(vm.state.activeDialog == nil)
+        #expect(contents(of: folders.work).isEmpty)
+    }
+
+    @Test func fileImportedWithErrorShowsError() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let (vm, _) = makeVM(folders: folders)
         vm.fileImported(result: .failure(CocoaError(.fileReadNoSuchFile)))
         #expect(vm.state.isError == true)
-        #expect(vm.state.resultMessage != nil)
+        #expect(vm.state.resultMessage?.hasPrefix("Import failed:") == true)
     }
 
     // MARK: - Import Confirmation
 
-    @Test func importConfirmedReplacesProfilesInManager() throws {
+    @Test func importConfirmedWithPackageReplacesDataAndNamesTheSafetyBackup() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
         let manager = ProfileManager()
         manager.addProfile(Profile(name: "Old", birthday: testBirthday))
-        let (vm, _) = makeVM(profileManager: manager)
-        vm.pendingImportData = try legacyJSON(names: ["New1", "New2"])
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(folders: folders, profileManager: manager, notificationScheduler: scheduler)
+        vm.fileImported(result: .success(package))
+
         vm.importConfirmed()
-        #expect(manager.profiles.count == 2)
+
         #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
+        #expect(scheduler.rescheduleAllCallCount == 1)
+        #expect(vm.state.profileCount == 2)
         #expect(vm.state.isError == false)
-        #expect(vm.state.resultMessage != nil)
-        #expect(vm.pendingImportData == nil)
+        let safetyName = "Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup"
+        #expect(vm.state.resultMessage == "Restored 2 profiles. The old data is saved in "
+            + "Pre-Import Backups as \(safetyName).")
+        #expect(contents(of: folders.safety) == [safetyName])
+        #expect(vm.state.importSummary == nil)
+        #expect(contents(of: folders.work).isEmpty)
     }
 
-    // MARK: - File Exported
+    @Test func importConfirmedWithJSONReplacesDataAndNamesTheSafetyBackup() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        let data = try legacyJSON(names: ["New1", "New2"])
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(
+            folders: folders, profileManager: manager, notificationScheduler: scheduler, readFile: { _ in data }
+        )
+        vm.fileImported(result: .success(jsonURL))
 
-    @Test func fileExportedSuccessShowsMessage() {
-        let (vm, _) = makeVM()
-        vm.fileExported(result: .success(URL(fileURLWithPath: "/nonexistent/test.json")))
+        vm.importConfirmed()
+
+        #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
+        #expect(scheduler.rescheduleAllCallCount == 1)
         #expect(vm.state.isError == false)
-        #expect(vm.state.resultMessage != nil)
+        #expect(vm.state.resultMessage?.contains("Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup") == true)
+        #expect(contents(of: folders.safety).count == 1)
     }
 
-    @Test func fileExportedFailureShowsError() {
-        let (vm, _) = makeVM()
-        vm.fileExported(result: .failure(CocoaError(.fileWriteOutOfSpace)))
+    @Test func importConfirmedStopsWhenTheSafetyBackupFails() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["New1"], folders: folders)
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        try Data("blocked".utf8).write(to: folders.safety)
+        let scheduler = FakeNotificationScheduler()
+        let (vm, _) = makeVM(folders: folders, profileManager: manager, notificationScheduler: scheduler)
+        vm.fileImported(result: .success(package))
+
+        vm.importConfirmed()
+
+        #expect(scheduler.rescheduleAllCallCount == 0)
+        // The picked package was made in the same database, so New1 is there too.
+        #expect(manager.profiles.map(\.name).sorted() == ["New1", "Old"])
         #expect(vm.state.isError == true)
-        #expect(vm.state.resultMessage != nil)
+        #expect(vm.state.resultMessage?.hasPrefix(
+            "Import failed: Glisten could not save a copy of the current data, so nothing changed."
+        ) == true)
+        #expect(contents(of: folders.work).isEmpty)
+    }
+
+    @Test func importCancelledRemovesThePickedCopy() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["New1"], folders: folders)
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+        vm.fileImported(result: .success(package))
+        #expect(contents(of: folders.work).count == 1)
+
+        vm.importCancelled()
+        vm.importConfirmed()
+
+        // The picked package was made in the same database, so New1 is there too.
+        #expect(manager.profiles.map(\.name).sorted() == ["New1", "Old"])
+        #expect(vm.state.importSummary == nil)
+        #expect(contents(of: folders.work).isEmpty)
+        #expect(contents(of: package) == ["Glisten.sqlite", "manifest.json"])
     }
 
     // MARK: - Done
 
-    @Test func doneButtonTappedCallsDismiss() {
+    @Test func doneButtonTappedCallsDismiss() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
         var dismissed = false
-        let (vm, _) = makeVM(dismiss: { dismissed = true })
+        let (vm, _) = makeVM(folders: folders, dismiss: { dismissed = true })
         vm.doneButtonTapped()
         #expect(dismissed == true)
     }

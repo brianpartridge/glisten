@@ -122,6 +122,8 @@ public final class ProfileDetailViewModel {
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
+    /// Reads the profile again after an import replaces all data. It ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) fileprivate var replacementTask: Task<Void, Never>?
     /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
     @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
@@ -151,6 +153,7 @@ public final class ProfileDetailViewModel {
 
     deinit {
         refreshTask?.cancel()
+        replacementTask?.cancel()
     }
 
     // MARK: - Actions
@@ -494,12 +497,20 @@ public final class ProfileDetailViewModel {
 }
 
 extension ProfileDetailViewModel {
-    /// Starts one listener for the life of the view model. Each signal refreshes the day-based state.
+    /// Starts the listeners for the life of the view model. A day or app state signal, or an
+    /// import that replaces all data, refreshes the state.
     fileprivate func startRefreshListener() {
         guard refreshTask == nil else { return }
         let signals = refreshSignal.signals()
         refreshTask = Task { [weak self] in
             for await _ in signals {
+                guard let self else { return }
+                self.refreshFromProfile()
+            }
+        }
+        let replacements = profileManager.dataReplacements()
+        replacementTask = Task { [weak self] in
+            for await _ in replacements {
                 guard let self else { return }
                 self.refreshFromProfile()
             }
