@@ -91,7 +91,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It shows the version as "v<version> (<build>)".
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
-- It opens the export and import sheet.
+- It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
 
@@ -148,7 +148,9 @@ The Xcode project uses file-system-synchronized groups — adding `.swift` files
 Data:
 
 - `Models.swift` — `@Table` structs `Profile`, `BrushingEvent`, `TokenLedgerEntry`; `@Selection` struct `BrushingReminder`; enums `ImageRevealStyle`, `TokenLedgerReason`, `RewardError`
-- `Schema.swift` — `bootstrapDatabase()` (migrations), `bootstrapGlisten()` (throwing app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `Schema.swift` — `bootstrapDatabase()`, `GlistenSchema.makeMigrator(keyValueStore:dependencies:eraseOnSchemaChange:)` (all migrations) and `GlistenSchema.migrationIdentifiers`, `bootstrapGlisten()` (throwing app entry helper), and the frozen `Legacy*` Codable types used for the UserDefaults migration and for import/export
+- `BackupPackage.swift` — The `.glistenbackup` package: `UTType.glistenBackup`, the frozen `BackupManifest`, `BackupSummary`, `BackupPackageError`, write, stage, restore, and safety backups
+- `ExportFormat.swift` — The JSON export formats (legacy and version 2) and their import
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
@@ -167,7 +169,7 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
 - `BrushingHistoryViewModel.swift` — Grouped history, add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, item availability, purchase confirmation
-- `ProfileTransferViewModel.swift` — JSON export/import of all profiles (opened from the debug menu)
+- `ProfileTransferViewModel.swift` — Back up all data to a package, and restore from a package or a JSON export (opened from the debug menu). Also `GlistenBackupDocument`, the document for the file exporter
 - `DebugMenuViewModel.swift` — The debug menu: version text, the stored brush duration (`BrushingDurationOverride`), the stored brush control style (`BrushingControlStyleOverride`), export and import, duplicate profile, test notification
 - `MuteWarningViewModel.swift` — `DeviceMuteMonitor`, the one shared mute state, and `MuteWarningViewModel`, the mute button and popover state for one screen
 
@@ -223,19 +225,30 @@ Tables (all `STRICT`, UUID text primary keys):
 Rules:
 
 - `ProfileManager.profiles` is an in-memory array that the manager reloads after each profile write. Events and ledger entries are queried on demand; they are not observed. ViewModels must call their refresh method after a write.
-- Add a schema change as a new `registerMigration` at the end of `bootstrapDatabase()`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
-- A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column.
+- Add a schema change as a new `registerMigration` at the end of `GlistenSchema.makeMigrator`. Never edit a migration that has shipped. Update the `@Table` struct in the same change.
+- A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column. The one exception is the backup restore. See "Backup packages" below.
 - Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. A profile edit does not change the record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import carry the record.
 - A write to an existing row must name only the columns that the caller owns, with `Table.find(id).update { ... }`. Do not upsert a full `@Table` value that the caller built or read earlier. A full-row upsert resets each column that the caller does not know and undoes a change that another write made after the read. The edit screen uses `ProfileManager.updateProfile(id:with:)` with a `ProfileEdit`. It writes only the form columns and does not create a deleted profile again.
 - `bootstrapGlisten()` and `bootstrapDatabase()` throw when the database cannot be opened or a migration fails. `defaultDatabase` is set only after all migrations succeed. Each migration runs in its own transaction, so a failed migration changes nothing. The internal `bootstrapDatabase(_:)` takes the database to migrate, so a test can force a failure.
 - `bootstrapDatabase()` opens a file only in the live app. In a test or a preview (`context` is `.test` or `.preview`) it opens an in-memory `DatabaseQueue`, so nothing is written to disk.
 - The simulator sets `eraseDatabaseOnSchemaChange`. A migration that you append keeps the simulator data. The simulator database is erased when an older branch runs after a newer migration was applied, or when an applied migration was edited, renamed, or removed. A device never erases the database.
 - The second migration imports the old UserDefaults JSON (`brushing.profiles`) one time. It reads the key from `@Dependency(\.keyValueStore)`, so a test can give it legacy JSON in a `FakeKeyValueStore`. `LegacyProfile` is frozen for that purpose. Do not change its coding keys.
-- Export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The export writes format version 2: a JSON object with `formatVersion: 2` and `profiles`. Each profile holds all its data columns, the milestone record, its `brushingEvents` (with `isStreakKeeper`), and its `tokenLedgerEntries` (with `brushingEventID`). Dates are ISO 8601 strings with milliseconds.
+- JSON export and import (`exportData`, `importProfiles`) are in `ExportFormat.swift`. The app no longer shows a JSON export button. Keep `exportData()` and the encoders, because tests use them. The export writes format version 2: a JSON object with `formatVersion: 2` and `profiles`. Each profile holds all its data columns, the milestone record, its `brushingEvents` (with `isStreakKeeper`), and its `tokenLedgerEntries` (with `brushingEventID`). Dates are ISO 8601 strings with milliseconds.
 - The `ExportV2` types are frozen. Do not encode the `@Table` structs in an export. For a new field, add a version 3 with its own types and keep the version 2 decoder. A new column that the format does not carry gets its database default on import.
 - Import reads version 2 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
 - Import replaces all profiles, events, and ledger entries in one write transaction, so an error changes nothing. Each insert names its columns.
 - Export reads all tables in one read transaction and throws on a read error, so a failed read never gives a partial file.
+
+Backup packages (`BackupPackage.swift`):
+
+- A backup is a package folder with the extension `glistenbackup`. Its type is `net.brianpartridge.glisten.backup` (`UTType.glistenBackup`). It conforms to `com.apple.package` and `public.composite-content`. `Glisten/Info.plist` exports the type and sets `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`, so the Files app shows the app's Documents folder. The app declares no document types.
+- The package holds `Glisten.sqlite` and `manifest.json`. `BackupPackage.write` makes the database with `VACUUM INTO`. It reads the counts and the migrations from the copy, not from the live database. It writes the manifest last, so a package with no manifest is not complete.
+- The manifest is frozen at format version 1: `formatVersion`, `createdAt` (ISO 8601 with milliseconds, UTC), `appVersion`, `appBuild`, `migrations` (the applied identifiers, in order), `profileCount`, `brushingEventCount`, `tokenLedgerEntryCount`, `databaseFilename` (always `Glisten.sqlite`), and `databaseSHA256` (lowercase hexadecimal). Do not change these fields. For a new field, add a new format version and keep the version 1 reader.
+- Import stages the package first (`BackupPackage.stage`). It never changes the picked package. It copies the database into a new folder in the work folder and checks the hash and `PRAGMA integrity_check`. A migration that this app does not know gives `newerSchema`. Applied migrations that are not the first migrations of this app, in order, give `divergentHistory`. Then it migrates the copy to the current schema, runs `PRAGMA foreign_key_check`, reads all rows as `@Table` values, checks the counts against the manifest, and checks the ledger. An enum value that the app does not know rejects the file. The staged copy is removed before `stage` returns.
+- The staged copy uses `GlistenSchema.makeMigrator` with `eraseOnSchemaChange` false and an empty `FakeKeyValueStore`, so the data migrations never copy live defaults into a restored file.
+- Never open a staged copy with a `SyncEngine`.
+- The restore (`BackupPackage.replaceAll(with:in:)`) deletes all profiles, then inserts the staged rows with full-row `@Table` inserts in one write transaction. This is the one exception to the "name your columns" rule: the rows come from a copy that is migrated to the current schema, so a full-row insert carries every column, also a column that a later version adds. The dates go through `ExportV2.storedDate`, so they keep their millisecond. `BackupPackageTests` compares every column of every table (from `PRAGMA table_info`) before and after a round trip. When you add a table, add it to the restore.
+- Safety backups: each import (package or JSON) first writes a package of the current data to `Documents/Pre-Import Backups/` (`ProfileTransferViewModel.defaultSafetyBackupDirectory`). The name is `Glisten-Pre-Import-<UTC time>.glistenbackup`, so the names sort in time order. Only the newest 5 safety backups are kept. Other files in the folder are not touched. If the safety backup fails, the import stops and changes nothing. The result message names the safety backup file.
 
 Key-value data: package code reads and writes defaults only through `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore` over `UserDefaults.standard`. Tests and previews get a new, empty `FakeKeyValueStore`. Package code must not name `UserDefaults.standard` outside `RealKeyValueStore`. The package now only reads old keys from the store, in migrations. The app target still keeps `hasCompletedOnboarding` in `@AppStorage`.
 
@@ -332,7 +345,8 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). App-target code outside a view model passes `Date()` and `.current` explicitly, for example in previews. Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
 - Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass the `GlistenCore` `SeededRandomNumberGenerator`. The test target has no generator of its own. For `@Dependency(\.withRandomNumberGenerator)`, tests set `WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))`
-- File reads: package code reads user files only through an injected seam with a real default (see the `readFile` parameter of `ProfileTransferViewModel`). Tests give the data in memory and never write to the temporary folder
+- File reads: package code reads picked user files only through an injected seam with a real default (see the `readFile` and `copyPickedItem` parameters of `ProfileTransferViewModel`). JSON tests give the data in memory
+- Backup tests write files only in a per-test temporary folder (`TemporaryDirectory` in `TestSupport.swift`) and remove it in a `defer`. Pass that folder as the work folder and the safety backup folder. Never write to a real Documents folder in a test
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
 - All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
