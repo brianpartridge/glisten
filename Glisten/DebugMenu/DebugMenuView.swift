@@ -79,8 +79,11 @@ struct DebugMenuView: View {
                 } footer: {
                     Text("For profiles with Generated Images. Slow waits 5 seconds before the filter. "
                         + "Fail always fails. Hang never ends, so no image is made. "
+                        + "SD uses Stable Diffusion. Download its model below first. "
                         + "A change removes the cached images.")
                 }
+
+                StableDiffusionModelSection(downloader: .shared)
 
                 Section("Data") {
                     Button("Export and Import") {
