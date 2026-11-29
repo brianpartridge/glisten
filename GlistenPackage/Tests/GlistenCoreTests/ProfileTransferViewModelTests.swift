@@ -470,6 +470,53 @@ struct ProfileTransferViewModelTests {
         ) == true)
     }
 
+    /// While the sync before a restore runs, Done, Back Up, Restore, a new pick, and Cancel
+    /// do nothing. The picked copy stays until the restore ends, so the restore reads it.
+    @Test func actionsDuringTheSyncBeforeARestoreAreIgnored() async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Old", birthday: testBirthday))
+        var dismissed = false
+        var vmDuringSync: ProfileTransferViewModel?
+        var workDuringSync: [String] = []
+        var isRestoringDuringSync = false
+        let (vm, _) = makeVM(
+            folders: folders,
+            profileManager: manager,
+            dismiss: { dismissed = true },
+            syncBeforeRestore: {
+                guard let vm = vmDuringSync else { return }
+                isRestoringDuringSync = vm.state.isRestoring
+                vm.doneButtonTapped()
+                vm.importButtonTapped()
+                vm.fileImported(result: .success(package))
+                vm.importCancelled()
+                vm.backUpButtonTapped()
+                await vm.importConfirmed()
+                workDuringSync = (try? FileManager.default.contentsOfDirectory(atPath: folders.work.path)) ?? []
+            }
+        )
+        vmDuringSync = vm
+        vm.fileImported(result: .success(package))
+        #expect(vm.state.activeDialog == .importConfirmation)
+        #expect(vm.state.isRestoring == false)
+
+        await vm.importConfirmed()
+
+        #expect(isRestoringDuringSync)
+        #expect(dismissed == false)
+        #expect(workDuringSync.count == 1)
+        #expect(workDuringSync.first?.hasPrefix("Picked-") == true)
+        #expect(vm.exportDocument == nil)
+        #expect(manager.profiles.map(\.name).sorted() == ["New1", "New2"])
+        #expect(vm.state.isError == false)
+        #expect(vm.state.isRestoring == false)
+        #expect(contents(of: folders.work).isEmpty)
+        #expect(contents(of: folders.safety).count == 1)
+    }
+
     @Test func importCancelledRemovesThePickedCopy() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }

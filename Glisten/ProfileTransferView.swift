@@ -29,6 +29,10 @@ struct ProfileTransferView: View {
                         .padding(.horizontal)
                 }
 
+                if viewModel.state.isRestoring {
+                    ProgressView("Restoring…")
+                }
+
                 Spacer()
 
                 Button {
@@ -41,6 +45,7 @@ struct ProfileTransferView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .padding(.horizontal)
+                .disabled(viewModel.state.isRestoring)
 
                 Button {
                     viewModel.importButtonTapped()
@@ -52,15 +57,19 @@ struct ProfileTransferView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .padding(.horizontal)
+                .disabled(viewModel.state.isRestoring)
 
                 Spacer()
             }
             .navigationTitle(viewModel.state.navigationTitle)
+            // A restore must not lose its view model or its picked copy part way.
+            .interactiveDismissDisabled(viewModel.state.isRestoring)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") {
                         viewModel.doneButtonTapped()
                     }
+                    .disabled(viewModel.state.isRestoring)
                 }
             }
             .fileExporter(

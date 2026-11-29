@@ -59,6 +59,10 @@ public final class ProfileTransferViewModel {
         public var importSummary: ImportSummary?
         public var resultMessage: String?
         public var isError: Bool = false
+        /// True from the confirmation of a restore until the restore ends, also while the
+        /// sync before the restore runs. The screen turns off its buttons and cannot be
+        /// dismissed, and the view model ignores each action that could change the restore.
+        public var isRestoring: Bool = false
 
         public let backUpButtonTitle = "Back Up All Data"
         public let importButtonTitle = "Restore from Backup"
@@ -190,6 +194,7 @@ public final class ProfileTransferViewModel {
     // MARK: - Actions
 
     public func backUpButtonTapped() {
+        guard !state.isRestoring else { return }
         removeExportDirectory()
         let directory = workDirectory.appending(path: "Export-\(UUID().uuidString)", directoryHint: .isDirectory)
         let filename = BackupPackage.filename(for: now, calendar: calendar)
@@ -212,10 +217,12 @@ public final class ProfileTransferViewModel {
     }
 
     public func importButtonTapped() {
+        guard !state.isRestoring else { return }
         state.activeDialog = .fileImporter
     }
 
     public func fileImported(result: Result<URL, Error>) {
+        guard !state.isRestoring else { return }
         removePickedDirectory()
         pendingImport = nil
         state.importSummary = nil
@@ -239,12 +246,21 @@ public final class ProfileTransferViewModel {
         }
     }
 
+    /// Runs the confirmed restore. The restore owns the folder of the picked copy: it takes
+    /// the folder from `pickedDirectory`, so no other action can remove it while the sync
+    /// before the restore runs, and the cleanup removes only that folder.
     public func importConfirmed() async {
-        guard let pendingImport else { return }
+        guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil
+        let restoreDirectory = pickedDirectory
+        pickedDirectory = nil
+        state.isRestoring = true
         defer {
-            removePickedDirectory()
+            if let restoreDirectory {
+                try? FileManager.default.removeItem(at: restoreDirectory)
+            }
             state.importSummary = nil
+            state.isRestoring = false
         }
         var syncWarning = ""
         if let syncBeforeRestore {
@@ -290,6 +306,7 @@ public final class ProfileTransferViewModel {
     }
 
     public func importCancelled() {
+        guard !state.isRestoring else { return }
         pendingImport = nil
         state.importSummary = nil
         removePickedDirectory()
@@ -312,6 +329,7 @@ public final class ProfileTransferViewModel {
     }
 
     public func doneButtonTapped() {
+        guard !state.isRestoring else { return }
         removeExportDirectory()
         removePickedDirectory()
         dismiss()
