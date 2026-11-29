@@ -45,14 +45,17 @@ extension DependencyValues {
     /// The live database attaches the CloudKit metadatabase on each connection, so the sync
     /// engine can start later. The metadatabase is a separate file. A backup (`VACUUM INTO`)
     /// copies only the main database. Tests and previews attach nothing.
+    ///
+    /// A failed attach does not throw. A damaged metadatabase must not block good app data.
+    /// `GlistenSync.liveMetadatabaseAttachment` records the failure, and sync does not start.
     private func makeDatabase() throws -> any DatabaseWriter {
         switch context {
         case .live:
-            var configuration = Configuration()
-            configuration.prepareDatabase { db in
-                try db.attachMetadatabase(containerIdentifier: GlistenSync.containerIdentifier)
-            }
-            return try SQLiteData.defaultDatabase(configuration: configuration)
+            return try SQLiteData.defaultDatabase(
+                configuration: GlistenSync.databaseConfiguration(
+                    attachment: GlistenSync.liveMetadatabaseAttachment
+                )
+            )
         case .preview, .test:
             return try DatabaseQueue()
         }
@@ -286,7 +289,10 @@ public func bootstrapGlisten(syncController: SyncController? = nil) throws {
     @Dependency(\.context) var context
     guard context == .live, let syncController else { return }
     @Dependency(\.defaultDatabase) var database
-    if let engine = syncController.start(database: database) {
+    if let engine = syncController.start(
+        database: database,
+        metadatabaseAttachment: GlistenSync.liveMetadatabaseAttachment
+    ) {
         prepareDependencies {
             $0.defaultSyncEngine = engine
         }

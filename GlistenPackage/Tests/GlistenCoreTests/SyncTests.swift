@@ -309,6 +309,115 @@ struct SyncControllerTests {
     }
 }
 
+// MARK: - Metadatabase attach
+
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct MetadatabaseAttachTests {
+    private func openDatabase(in directory: TemporaryDirectory, attachment: MetadatabaseAttachment) throws -> DatabasePool {
+        let database = try DatabasePool(
+            path: directory.url.appending(path: "Glisten.sqlite").path,
+            configuration: GlistenSync.databaseConfiguration(attachment: attachment)
+        )
+        try GlistenSchema.makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues._current,
+            eraseOnSchemaChange: false
+        ).migrate(database)
+        return database
+    }
+
+    private func makeController(in directory: TemporaryDirectory) -> SyncController {
+        SyncController(
+            accountChangeBackupDirectory: directory.url.appending(path: "Account"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+    }
+
+    @Test
+    func healthyMetadatabaseAttachesAndSyncStarts() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let attachment = MetadatabaseAttachment()
+        let database = try openDatabase(in: directory, attachment: attachment)
+        defer { try? database.close() }
+
+        #expect(attachment.error == nil)
+        let attached = try database.read { db in
+            try String.fetchAll(db, sql: "SELECT name FROM pragma_database_list")
+        }
+        #expect(attached.contains("sqlitedata_icloud"))
+
+        let controller = makeController(in: directory)
+        let engine = controller.start(database: database, metadatabaseAttachment: attachment, startImmediately: false)
+        #expect(engine != nil)
+        #expect(controller.startError == nil)
+    }
+
+    /// A damaged metadatabase must not block the main database. The main database opens and
+    /// keeps its rows, and sync does not start.
+    @Test
+    func damagedMetadatabaseStillOpensTheMainDatabaseAndStartsNoSync() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let mainURL = directory.url.appending(path: "Glisten.sqlite")
+        // Make a main database with a row first, with no metadatabase.
+        do {
+            let seed = try DatabaseQueue(path: mainURL.path)
+            try GlistenSchema.makeMigrator(
+                keyValueStore: FakeKeyValueStore(),
+                dependencies: DependencyValues._current,
+                eraseOnSchemaChange: false
+            ).migrate(seed)
+            try seed.write { db in
+                try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+            }
+            try seed.close()
+        }
+        let metadatabaseURL = directory.url.appending(
+            path: ".Glisten.metadata-\(GlistenSync.containerIdentifier).sqlite"
+        )
+        try Data(repeating: 0x42, count: 4096).write(to: metadatabaseURL)
+
+        let attachment = MetadatabaseAttachment()
+        let database = try openDatabase(in: directory, attachment: attachment)
+        defer { try? database.close() }
+
+        #expect(attachment.error != nil)
+        #expect(try database.read { db in try Profile.fetchAll(db).map(\.name) } == ["Emma"])
+        try database.write { db in
+            try Profile.insert { Profile(name: "Noah", birthday: testBirthday) }.execute(db)
+        }
+
+        let controller = makeController(in: directory)
+        withKnownIssue {
+            #expect(controller.start(database: database, metadatabaseAttachment: attachment, startImmediately: false) == nil)
+        }
+        #expect(controller.engine == nil)
+        #expect(controller.startError?.hasPrefix("The iCloud sync data cannot be opened") == true)
+        // The damaged file is not changed or replaced.
+        #expect(try Data(contentsOf: metadatabaseURL) == Data(repeating: 0x42, count: 4096))
+    }
+
+    @Test
+    func aFailedAttachKeepsTheFirstError() {
+        struct First: Error {}
+        struct Second: Error {}
+        let attachment = MetadatabaseAttachment()
+        let queue = try? DatabaseQueue()
+        _ = try? queue?.inDatabase { db in
+            attachment.attach(to: db) { _ in throw First() }
+            attachment.attach(to: db) { _ in throw Second() }
+            attachment.attach(to: db) { _ in }
+        }
+        #expect(attachment.error == String(describing: First()))
+    }
+}
+
 // MARK: - Backups of a synced database
 
 @MainActor

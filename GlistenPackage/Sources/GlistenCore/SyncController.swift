@@ -9,6 +9,7 @@ import Foundation
 import IssueReporting
 import OSLog
 import SQLiteData
+import Synchronization
 
 /// The iCloud facts that all of Glisten shares.
 public enum GlistenSync {
@@ -16,6 +17,54 @@ public enum GlistenSync {
     public static let containerIdentifier = "iCloud.net.brianpartridge.Glisten"
     /// The tables that sync. A new table goes here and into the backup restore.
     static let tableNames = [Profile.tableName, BrushingEvent.tableName, TokenLedgerEntry.tableName]
+
+    /// The attach result of the live database. `bootstrapDatabase()` writes it, and
+    /// `bootstrapGlisten(syncController:)` gives it to `SyncController.start`.
+    static let liveMetadatabaseAttachment = MetadatabaseAttachment()
+
+    /// The configuration of the live database. Each connection attaches the CloudKit
+    /// metadatabase. A failed attach does not throw: `attachment` records it, and the main
+    /// database still opens. Then `SyncController` starts no engine.
+    static func databaseConfiguration(
+        attachment: MetadatabaseAttachment,
+        attach: @escaping @Sendable (Database) throws -> Void = {
+            try $0.attachMetadatabase(containerIdentifier: containerIdentifier)
+        }
+    ) -> Configuration {
+        var configuration = Configuration()
+        configuration.prepareDatabase { db in
+            attachment.attach(to: db, using: attach)
+        }
+        return configuration
+    }
+}
+
+/// Records whether the CloudKit metadatabase attached to each connection of a database.
+///
+/// The metadatabase is a separate file. If it is damaged, the attach fails. That must not stop
+/// the main database from opening, because the app data is still good. The first failure is
+/// kept, and `SyncController.start` then refuses to make a sync engine.
+public final class MetadatabaseAttachment: Sendable {
+    private let failure = Mutex<String?>(nil)
+
+    public init() {}
+
+    /// The first attach error, or nil when each attach succeeded.
+    public var error: String? {
+        failure.withLock { $0 }
+    }
+
+    func attach(to db: Database, using attach: (Database) throws -> Void) {
+        do {
+            try attach(db)
+        } catch {
+            failure.withLock { failure in
+                if failure == nil {
+                    failure = String(describing: error)
+                }
+            }
+        }
+    }
 }
 
 /// Owns the iCloud sync engine and its status.
@@ -91,14 +140,31 @@ public final class SyncController: SyncEngineDelegate {
     /// must keep working with the same database.
     /// - Returns: The new engine, or nil when it did not start or already exists.
     @discardableResult
-    public func start(database: any DatabaseWriter) -> SyncEngine? {
-        start(database: database, startImmediately: nil)
+    public func start(
+        database: any DatabaseWriter,
+        metadatabaseAttachment: MetadatabaseAttachment? = nil
+    ) -> SyncEngine? {
+        start(database: database, metadatabaseAttachment: metadatabaseAttachment, startImmediately: nil)
     }
 
     /// `startImmediately` false lets a test make an engine that does not run.
+    ///
+    /// When `metadatabaseAttachment` recorded a failed attach, no engine is made. The engine
+    /// would attach the metadatabase only on its own connection, and a damaged metadatabase
+    /// cannot hold the sync state. The app keeps working with the main database.
     @discardableResult
-    func start(database: any DatabaseWriter, startImmediately: Bool?) -> SyncEngine? {
+    func start(
+        database: any DatabaseWriter,
+        metadatabaseAttachment: MetadatabaseAttachment? = nil,
+        startImmediately: Bool?
+    ) -> SyncEngine? {
         guard engine == nil else { return nil }
+        if let attachError = metadatabaseAttachment?.error {
+            startError = "The iCloud sync data cannot be opened: \(attachError)"
+            reportIssue("iCloud sync did not start, because the sync data cannot be opened. "
+                + "The app continues without sync. \(attachError)")
+            return nil
+        }
         do {
             let engine = try SyncEngine(
                 for: database,
