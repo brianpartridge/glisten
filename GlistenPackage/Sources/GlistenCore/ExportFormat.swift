@@ -93,6 +93,21 @@ enum ExportV2 {
         }
     }
 
+    /// Throws `ledgerEventMissing` if a ledger entry links to an event that the file does not
+    /// have. The restore deletes each live event that the file does not have, and the foreign
+    /// key then sets the link to NULL. So an entry that links to a live event that is not in
+    /// the file would lose its link with no error.
+    static func validateLinks(_ file: File) throws {
+        let eventIDs = Set(file.profiles.flatMap { $0.brushingEvents.map(\.id) })
+        for profile in file.profiles {
+            for entry in profile.tokenLedgerEntries {
+                if let eventID = entry.brushingEventID, !eventIDs.contains(eventID) {
+                    throw ExportImportError.ledgerEventMissing(eventID)
+                }
+            }
+        }
+    }
+
     /// Throws if an amount is outside `maximumLedgerAmount`, or if the running sum of the
     /// amounts of one profile overflows `Int`. A backup import uses it too.
     static func validateLedger(profileID: UUID, amounts: some Sequence<Int>) throws {
@@ -213,6 +228,7 @@ enum ExportImportError: Error, LocalizedError, Equatable {
     case unknownLedgerReason(String)
     case ledgerAmountOutOfRange(Int)
     case ledgerBalanceOutOfRange(UUID)
+    case ledgerEventMissing(UUID)
 
     var errorDescription: String? {
         switch self {
@@ -222,6 +238,8 @@ enum ExportImportError: Error, LocalizedError, Equatable {
             "The file has a token amount that is not valid: \(amount)."
         case .ledgerBalanceOutOfRange(let profileID):
             "The file has a token balance that is too large for profile \(profileID)."
+        case .ledgerEventMissing(let eventID):
+            "The file has a token entry that links to a brush that is not in the file: \(eventID)."
         }
     }
 }
@@ -294,6 +312,7 @@ extension ExportFile {
     func replaceAll(in db: Database) throws {
         if case .v2(let file) = self {
             try ExportV2.validateLedger(file)
+            try ExportV2.validateLinks(file)
         }
         let liveProfiles = Dictionary(uniqueKeysWithValues: try Profile.fetchAll(db).map { ($0.id, $0) })
         let liveEvents = Dictionary(uniqueKeysWithValues: try BrushingEvent.fetchAll(db).map { ($0.id, $0) })

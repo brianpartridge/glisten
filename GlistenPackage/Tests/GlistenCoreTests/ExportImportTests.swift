@@ -246,18 +246,39 @@ struct ExportImportTests {
     }
 
     @Test
-    func failedInsertRollsBackTheDelete() throws {
+    func ledgerLinkToAnUnknownEventIsRejected() throws {
         let manager = ProfileManager()
         seed(manager)
         let before = try DatabaseContents.read()
 
         // The file decodes, but its ledger entry links to an event that does not exist.
-        // The foreign key fails after the delete and some inserts.
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
-        file.profiles[0].tokenLedgerEntries[0].brushingEventID = UUID()
+        let missing = UUID()
+        file.profiles[0].tokenLedgerEntries[0].brushingEventID = missing
         let data = try ExportV2.encoder().encode(file)
 
-        #expect(throws: DatabaseError.self) {
+        #expect(throws: ExportImportError.ledgerEventMissing(missing)) {
+            try manager.importProfiles(from: data)
+        }
+        #expect(try DatabaseContents.read() == before)
+    }
+
+    /// The file does not have an event that the live database has, and a ledger entry in the
+    /// file links to that event. The insert of the entry would succeed, then the delete of the
+    /// event would set the link to NULL with no error. The import must reject the file.
+    @Test
+    func ledgerLinkToAnEventThatOnlyTheLiveDatabaseHasIsRejected() throws {
+        let manager = ProfileManager()
+        let seeded = seed(manager)
+        let before = try DatabaseContents.read()
+
+        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
+        file.profiles[emma].brushingEvents.removeAll { $0.id == seeded.keeper.id }
+        #expect(file.profiles[emma].tokenLedgerEntries.contains { $0.brushingEventID == seeded.keeper.id })
+        let data = try ExportV2.encoder().encode(file)
+
+        #expect(throws: ExportImportError.ledgerEventMissing(seeded.keeper.id)) {
             try manager.importProfiles(from: data)
         }
         #expect(try DatabaseContents.read() == before)

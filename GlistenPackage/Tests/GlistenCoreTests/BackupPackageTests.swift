@@ -517,6 +517,39 @@ struct BackupPackageTests {
         )
     }
 
+    /// A backup whose ledger entry links to an event that the backup does not have, while
+    /// the live database has that event. The restore would delete the live event and the
+    /// foreign key would clear the link with no error. `PRAGMA foreign_key_check` on the
+    /// staged copy rejects the file first.
+    @Test
+    func ledgerLinkToAnEventThatOnlyTheLiveDatabaseHasIsRejected() throws {
+        let folders = Folders(root: try TemporaryDirectory())
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        seed(manager)
+        let package = try writeBackup(manager, in: folders.root)
+        try tamper(
+            package,
+            foreignKeys: false,
+            sql: """
+                DELETE FROM brushingEvents WHERE id = (
+                    SELECT brushingEventID FROM tokenLedgerEntries
+                    WHERE brushingEventID IS NOT NULL LIMIT 1
+                )
+                """,
+            manifest: { $0.brushingEventCount -= 1 }
+        )
+
+        try expectRejected(
+            package,
+            .damaged("Some of its data is not linked correctly."),
+            manager: manager,
+            folders: folders
+        )
+        let links = manager.ledgerEntries(for: emmaID).compactMap(\.brushingEventID)
+        #expect(links.count == 2)
+    }
+
     @Test
     func unknownEnumValueIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
