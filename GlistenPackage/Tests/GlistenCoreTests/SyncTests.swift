@@ -515,6 +515,33 @@ struct AutomaticBackupTests {
         #expect(try write(manager, in: directory.url, at: testNow) == nil)
     }
 
+    /// A sync delete can commit before the observation reloads `profiles`. The cache still
+    /// has a profile, but the database has none. The empty backup must not be kept, and it
+    /// must not push out an older good backup.
+    @Test
+    func emptyDatabaseWithAStaleCacheKeepsTheOldBackups() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        for day in 0..<BackupPackage.automaticBackupLimit {
+            _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
+        }
+        let before = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
+        #expect(before.count == BackupPackage.automaticBackupLimit)
+
+        // Delete with no reload of the cache, as a sync delete does before the observation runs.
+        @Dependency(\.defaultDatabase) var database
+        try database.write { db in try Profile.delete().execute(db) }
+        #expect(manager.profiles.count == 1)
+
+        let later = testNow.addingTimeInterval(Double(BackupPackage.automaticBackupLimit) * 24 * 3600)
+        #expect(try write(manager, in: directory.url, at: later) == nil)
+
+        let after = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
+        #expect(after == before)
+    }
+
     @Test
     func filenameDateRoundTrips() throws {
         let name = BackupPackage.safetyBackupFilename(for: testNow, prefix: BackupPackage.automaticBackupPrefix)

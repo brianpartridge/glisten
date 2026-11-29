@@ -395,7 +395,13 @@ public final class ProfileManager {
     /// Writes an automatic backup into `directory` when the newest one is 24 hours old or
     /// older, then keeps only the newest 7. A database with no profiles gets no automatic
     /// backup, so empty backups never push out good ones.
-    /// - Returns: The URL of the new backup, or nil when no backup was due.
+    ///
+    /// The cached `profiles` can be stale: a sync delete can commit before the observation
+    /// reloads the cache. So the decision uses the profile count in the manifest of the new
+    /// backup. An empty backup is removed, and the old backups are pruned only after a
+    /// backup with profiles is kept.
+    /// - Returns: The URL of the new backup, or nil when no backup was due or the database
+    ///   had no profiles.
     @discardableResult
     public func writeAutomaticBackupIfDue(
         in directory: URL,
@@ -403,18 +409,35 @@ public final class ProfileManager {
         appVersion: String,
         appBuild: String
     ) throws -> URL? {
-        guard !profiles.isEmpty,
-              BackupPackage.isAutomaticBackupDue(in: directory, now: now)
-        else { return nil }
-        return try BackupPackage.writeSafetyBackup(
+        guard BackupPackage.isAutomaticBackupDue(in: directory, now: now) else { return nil }
+        let backup = try BackupPackage.writeSafetyBackup(
             of: database,
             in: directory,
             now: now,
             appVersion: appVersion,
             appBuild: appBuild,
             prefix: BackupPackage.automaticBackupPrefix,
-            keep: BackupPackage.automaticBackupLimit
+            keep: nil
         )
+        let manifest: BackupManifest
+        do {
+            manifest = try BackupPackage.readManifest(in: backup)
+        } catch {
+            // A backup that cannot be read must not push out good ones.
+            try? FileManager.default.removeItem(at: backup)
+            throw error
+        }
+        guard manifest.profileCount > 0 else {
+            try FileManager.default.removeItem(at: backup)
+            return nil
+        }
+        try? BackupPackage.pruneSafetyBackups(
+            in: directory,
+            keep: BackupPackage.automaticBackupLimit,
+            prefix: BackupPackage.automaticBackupPrefix,
+            keeping: backup
+        )
+        return backup
     }
 
     /// `Documents/Automatic Backups`. The Files app shows it, so a parent can restore it.
