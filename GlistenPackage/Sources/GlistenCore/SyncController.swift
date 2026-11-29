@@ -279,6 +279,41 @@ public final class SyncController {
         try await engine.syncChanges()
     }
 
+    /// Runs `work` with the sync engine stopped, then starts the engine again.
+    ///
+    /// Use it for each safety backup and the restore or removal after it. A sync change that
+    /// commits between the backup and the restore is in neither, and the restore removes it.
+    /// While the engine is stopped, no change from iCloud comes down. Changes from other
+    /// devices wait in iCloud and come down after the engine starts.
+    ///
+    /// The engine starts again after `work`, also after an error, but only when it was running
+    /// before. A start error is reported. When there is no engine, or the engine is stopped,
+    /// `work` runs with no pause. `deleteLocalData()` starts the engine itself.
+    ///
+    /// Local writes while the engine is stopped are not lost. The triggers of SQLiteData 1.6.6
+    /// queue each change in a task that writes it to the metadatabase. The empty write before
+    /// the start waits for those tasks, and the start then sends the queued changes.
+    ///
+    /// Known limit: `stop()` does not wait for an event that the engine already handles. A
+    /// fetch that started before the stop can still write its rows.
+    public func withSyncPaused<T, E: Error>(_ work: () async throws(E) -> T) async throws(E) -> T {
+        guard let engine, engine.isRunning else { return try await work() }
+        engine.stop()
+        let result: Result<T, E>
+        do throws(E) {
+            result = .success(try await work())
+        } catch {
+            result = .failure(error)
+        }
+        await withErrorReporting("iCloud sync did not start again after a restore.") {
+            if let database {
+                try await database.write { _ in }
+            }
+            try await engine.start()
+        }
+        return try result.get()
+    }
+
     /// Reads the iCloud account status. Only the live app asks CloudKit. Other contexts set
     /// "Not checked".
     public func refreshAccountStatus() async {
@@ -409,7 +444,9 @@ public final class SyncController {
     ///
     /// The backup of the prompt was written when the account changed. A brush or an edit
     /// saved while the prompt was open is not in it. So a new backup is written just before
-    /// the delete. If it fails, nothing is deleted.
+    /// the delete. If it fails, nothing is deleted. The backup and the delete run with the
+    /// engine stopped (`withSyncPaused`), so no sync change commits between them.
+    /// `deleteLocalData()` stops the engine itself if it runs, and always starts it at the end.
     public func accountChangeParentalGateDismissed() async {
         isAccountChangeParentalGatePresented = false
         guard accountChangePrompt != nil else { return }
@@ -423,27 +460,29 @@ public final class SyncController {
             lastAccountChange?.resolution = .removeFailed(SyncControllerError.notRunning(startError).localizedDescription)
             return
         }
-        do {
-            lastAccountChange?.removalBackupURL = try BackupPackage.writeSafetyBackup(
-                of: database,
-                in: accountChangeBackupDirectory,
-                now: now,
-                appVersion: appVersion,
-                appBuild: appBuild,
-                prefix: BackupPackage.accountChangeBackupPrefix,
-                keep: nil
-            )
-        } catch {
-            lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
-            reportIssue(error, "The backup before the removal failed. The local data is not removed.")
-            return
-        }
-        do {
-            try await engine.deleteLocalData()
-            lastAccountChange?.resolution = .removedLocalData
-        } catch {
-            lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
-            reportIssue(error, "The local data was not removed after an account change.")
+        await withSyncPaused {
+            do {
+                lastAccountChange?.removalBackupURL = try BackupPackage.writeSafetyBackup(
+                    of: database,
+                    in: accountChangeBackupDirectory,
+                    now: now,
+                    appVersion: appVersion,
+                    appBuild: appBuild,
+                    prefix: BackupPackage.accountChangeBackupPrefix,
+                    keep: nil
+                )
+            } catch {
+                lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
+                reportIssue(error, "The backup before the removal failed. The local data is not removed.")
+                return
+            }
+            do {
+                try await engine.deleteLocalData()
+                lastAccountChange?.resolution = .removedLocalData
+            } catch {
+                lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
+                reportIssue(error, "The local data was not removed after an account change.")
+            }
         }
     }
 }

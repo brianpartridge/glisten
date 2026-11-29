@@ -109,6 +109,7 @@ public final class ProfileTransferViewModel {
     private let copyPickedItem: (URL, URL) throws -> Void
     private let readFile: (URL) throws -> Data
     private let syncBeforeRestore: (@MainActor () async throws -> Void)?
+    private let syncController: SyncController?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
@@ -126,6 +127,8 @@ public final class ProfileTransferViewModel {
     ///   - syncBeforeRestore: Runs before each restore. The app sends and fetches iCloud
     ///     changes, so the restore starts from the newest data. If it fails, the restore still
     ///     runs, and the result message warns that other devices can add back recent changes.
+    ///   - syncController: Stops the sync engine during the safety backup and the restore, so
+    ///     no sync change commits between them. Nil runs the restore with no pause.
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
@@ -136,7 +139,8 @@ public final class ProfileTransferViewModel {
         safetyBackupDirectory: URL,
         copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModel.copySecurityScopedItem(from:to:),
         readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:),
-        syncBeforeRestore: (@MainActor () async throws -> Void)? = nil
+        syncBeforeRestore: (@MainActor () async throws -> Void)? = nil,
+        syncController: SyncController? = nil
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
@@ -148,6 +152,7 @@ public final class ProfileTransferViewModel {
         self.copyPickedItem = copyPickedItem
         self.readFile = readFile
         self.syncBeforeRestore = syncBeforeRestore
+        self.syncController = syncController
         state.profileCount = profileManager.profiles.count
     }
 
@@ -271,25 +276,26 @@ public final class ProfileTransferViewModel {
             }
         }
         do {
-            let safetyBackup: URL
-            switch pendingImport {
-            case .package(let url):
-                safetyBackup = try profileManager.importBackup(
-                    at: url,
-                    workDir: workDirectory,
-                    safetyBackupDirectory: safetyBackupDirectory,
-                    now: now,
-                    appVersion: appVersion,
-                    appBuild: appBuild
-                )
-            case .json(let data):
-                safetyBackup = try profileManager.importProfiles(
-                    from: data,
-                    safetyBackupDirectory: safetyBackupDirectory,
-                    now: now,
-                    appVersion: appVersion,
-                    appBuild: appBuild
-                )
+            let safetyBackup = try await withSyncPaused {
+                switch pendingImport {
+                case .package(let url):
+                    try profileManager.importBackup(
+                        at: url,
+                        workDir: workDirectory,
+                        safetyBackupDirectory: safetyBackupDirectory,
+                        now: now,
+                        appVersion: appVersion,
+                        appBuild: appBuild
+                    )
+                case .json(let data):
+                    try profileManager.importProfiles(
+                        from: data,
+                        safetyBackupDirectory: safetyBackupDirectory,
+                        now: now,
+                        appVersion: appVersion,
+                        appBuild: appBuild
+                    )
+                }
             }
             notificationScheduler.rescheduleAll(
                 profiles: profileManager.profiles,
@@ -336,6 +342,12 @@ public final class ProfileTransferViewModel {
     }
 
     // MARK: - Private
+
+    /// Runs the safety backup and the restore with the sync engine stopped, when there is one.
+    private func withSyncPaused<T>(_ work: () throws -> T) async throws -> T {
+        guard let syncController else { return try work() }
+        return try await syncController.withSyncPaused(work)
+    }
 
     private func preparePackageImport(from url: URL) throws {
         let directory = workDirectory.appending(path: "Picked-\(UUID().uuidString)", directoryHint: .isDirectory)

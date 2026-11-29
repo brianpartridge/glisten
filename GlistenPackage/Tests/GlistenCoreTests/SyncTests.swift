@@ -13,6 +13,7 @@ import DependenciesTestSupport
 import Foundation
 import GRDB
 import SQLiteData
+import Synchronization
 import Testing
 @testable import GlistenCore
 
@@ -684,6 +685,239 @@ struct SyncControllerTests {
         await #expect(throws: SyncControllerError.notRunning(nil)) {
             try await controller.syncNow()
         }
+    }
+}
+
+// MARK: - Sync pause during restores
+
+/// Records the running state of the engine each time a restore inserts a profile.
+private final class RunningProbe: Sendable {
+    private let values = Mutex<[Bool]>([])
+
+    var recorded: [Bool] { values.withLock { $0 } }
+
+    /// Adds a temporary trigger on the writer connection. It fires inside the restore
+    /// transaction, so it shows the engine state during the restore.
+    func install(on database: DatabasePool, engine: SyncEngine) throws {
+        let function = DatabaseFunction("glistenTestProbe", argumentCount: 0, pure: false) { [self] _ in
+            let isRunning = engine.isRunning
+            values.withLock { $0.append(isRunning) }
+            return nil
+        }
+        try database.write { db in
+            db.add(function: function)
+            try db.execute(sql: """
+                CREATE TEMP TRIGGER glistenTestProbe AFTER INSERT ON profiles
+                BEGIN SELECT glistenTestProbe(); END
+                """)
+        }
+    }
+}
+
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct SyncPauseTests {
+    private struct Failure: Error {}
+
+    private func makeController(in synced: SyncedDatabase) throws -> (SyncController, SyncEngine) {
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        let engine = try #require(controller.start(database: synced.database, startImmediately: false))
+        return (controller, engine)
+    }
+
+    private func metadata(_ synced: SyncedDatabase) async throws -> [SyncMetadata] {
+        try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
+    }
+
+    @Test
+    func theEngineIsStoppedDuringTheWorkAndStartsAfter() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (controller, engine) = try makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+
+        let runningDuringWork = await controller.withSyncPaused { engine.isRunning }
+
+        #expect(!runningDuringWork)
+        #expect(engine.isRunning)
+    }
+
+    @Test
+    func theEngineStartsAfterAThrownError() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (controller, engine) = try makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        var runningDuringWork: Bool?
+
+        await #expect(throws: Failure.self) {
+            try await controller.withSyncPaused { () throws(Failure) in
+                runningDuringWork = engine.isRunning
+                throw Failure()
+            }
+        }
+
+        #expect(runningDuringWork == false)
+        #expect(engine.isRunning)
+    }
+
+    @Test
+    func aStoppedEngineStaysStopped() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (controller, engine) = try makeController(in: synced)
+        #expect(!engine.isRunning)
+
+        let ran = await controller.withSyncPaused { true }
+
+        #expect(ran)
+        #expect(!engine.isRunning)
+    }
+
+    @Test
+    func noEngineRunsTheWorkWithNoPause() async {
+        let controller = SyncController(
+            accountChangeBackupDirectory: URL(filePath: "/nonexistent"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+
+        let value = await controller.withSyncPaused { 42 }
+
+        #expect(value == 42)
+        #expect(!controller.isRunning)
+    }
+
+    /// A package restore and a JSON import stop the engine for the safety backup and the
+    /// restore. After the restore the engine runs again and sends the restored rows.
+    @Test(arguments: [false, true])
+    func aRestoreRunsWithTheEngineStopped(json: Bool) async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let source = try SyncedDatabase()
+        defer { source.remove() }
+        let restoredID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
+        let data: Data
+        let package: URL
+        do {
+            let sourceManager = withDependencies {
+                $0.defaultDatabase = source.database
+            } operation: {
+                ProfileManager()
+            }
+            sourceManager.addProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday))
+            data = try sourceManager.exportData()
+            package = try sourceManager.writeBackup(
+                to: source.directory.url.appending(path: "Picked.glistenbackup"),
+                now: testNow,
+                appVersion: "1.0",
+                appBuild: "1"
+            )
+        }
+        let (controller, engine) = try makeController(in: synced)
+        let probe = RunningProbe()
+        try probe.install(on: synced.database, engine: engine)
+        try await engine.start()
+        defer { engine.stop() }
+        let manager = withDependencies {
+            $0.defaultDatabase = synced.database
+        } operation: {
+            ProfileManager()
+        }
+        let safety = synced.directory.url.appending(path: "Pre-Import Backups")
+        let vm = ProfileTransferViewModel(
+            profileManager: manager,
+            dismiss: {},
+            notificationScheduler: FakeNotificationScheduler(),
+            appVersion: "1.0",
+            appBuild: "1",
+            workDirectory: synced.directory.url.appending(path: "Work"),
+            safetyBackupDirectory: safety,
+            copyPickedItem: { try FileManager.default.copyItem(at: $0, to: $1) },
+            readFile: { _ in data },
+            syncController: controller
+        )
+        vm.fileImported(result: .success(json ? URL(filePath: "/nonexistent/Glisten.json") : package))
+
+        await vm.importConfirmed()
+
+        #expect(vm.state.isError == false)
+        #expect(manager.profiles.map(\.id) == [restoredID])
+        #expect(probe.recorded == [false])
+        #expect(engine.isRunning)
+        #expect(try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix).count == 1)
+
+        try await engine.syncChanges()
+        let uploaded = try await metadata(synced)
+        #expect(uploaded.map(\.recordPrimaryKey) == [restoredID.uuidString.lowercased()])
+        #expect(uploaded.allSatisfy { $0.hasLastKnownServerRecord })
+    }
+
+    /// The removal backup and `deleteLocalData()` run with the engine stopped.
+    /// `deleteLocalData()` starts the engine at its end.
+    @Test
+    func theRemovalRunsWithTheEngineStoppedAndStartsAfter() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try await synced.database.write { db in
+            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+        }
+        let (controller, engine) = try makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        await controller.syncEngine(
+            engine,
+            accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old"))
+        )
+
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(controller.lastAccountChange?.resolution == .removedLocalData)
+        #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 0)
+        #expect(engine.isRunning)
+    }
+
+    /// A failed removal backup removes nothing, and the engine starts again.
+    @Test
+    func aFailedRemovalBackupStartsTheEngineAgain() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try await synced.database.write { db in
+            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+        }
+        let (controller, engine) = try makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        await controller.syncEngine(
+            engine,
+            accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old"))
+        )
+        try FileManager.default.removeItem(at: controller.accountChangeBackupDirectory)
+        try Data().write(to: controller.accountChangeBackupDirectory)
+
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        await withKnownIssue {
+            await controller.accountChangeParentalGateDismissed()
+        }
+
+        guard case .removeFailed = controller.lastAccountChange?.resolution else {
+            Issue.record("Expected removeFailed, got \(String(describing: controller.lastAccountChange?.resolution))")
+            return
+        }
+        #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 1)
+        #expect(engine.isRunning)
     }
 }
 

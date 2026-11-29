@@ -314,7 +314,8 @@ public final class DebugMenuViewModel {
             appBuild: buildNumber ?? "?",
             workDirectory: transferWorkDirectory,
             safetyBackupDirectory: safetyBackupDirectory,
-            syncBeforeRestore: syncBeforeRestore
+            syncBeforeRestore: syncBeforeRestore,
+            syncController: syncController
         )
         state.activeSheet = .transfer
     }
