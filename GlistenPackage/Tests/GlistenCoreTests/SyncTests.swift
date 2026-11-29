@@ -1290,7 +1290,7 @@ struct AutomaticBackupTests {
     }
 
     /// An incomplete package must not use a retention place, so the limit keeps that many
-    /// complete backups.
+    /// complete backups. The prune removes the incomplete package.
     @Test
     func incompleteBackupDoesNotPushOutACompleteBackup() throws {
         let directory = try TemporaryDirectory()
@@ -1313,7 +1313,8 @@ struct AutomaticBackupTests {
         let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         let complete = names.filter { BackupPackage.isComplete(directory.url.appending(path: $0)) }
         #expect(complete.count == limit)
-        #expect(names.contains(partial.lastPathComponent))
+        #expect(names.count == limit)
+        #expect(!names.contains(partial.lastPathComponent))
     }
 
     /// A backup whose name has a time after now, for example after a wrong clock, must not
