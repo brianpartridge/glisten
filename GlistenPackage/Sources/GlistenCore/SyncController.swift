@@ -281,21 +281,24 @@ public final class SyncController {
 
     /// Runs `work` with the sync engine stopped, then starts the engine again.
     ///
-    /// Use it for each safety backup and the restore or removal after it. A sync change that
-    /// commits between the backup and the restore is in neither, and the restore removes it.
+    /// Use it only for work that writes no rows of the synced tables while the engine is
+    /// stopped. The account change removal is the one use: its backup only reads, and
+    /// `deleteLocalData()` handles the engine itself. A restore must not use it. A restore
+    /// writes its safety backup and its rows in one write transaction, with the engine running.
+    ///
+    /// Why: while the engine is stopped, the triggers of SQLiteData 1.6.6 queue each local
+    /// change in an unstructured task that writes a `PendingRecordZoneChange`. Nothing can wait
+    /// for those tasks. A task that runs after `start()` has read and cleared the pending
+    /// changes is not sent until the next start.
+    ///
     /// While the engine is stopped, no change from iCloud comes down. Changes from other
-    /// devices wait in iCloud and come down after the engine starts.
+    /// devices wait in iCloud and come down after the engine starts. The engine starts again
+    /// after `work`, also after an error, but only when it was running before. A start error is
+    /// reported. When there is no engine, or the engine is stopped, `work` runs with no pause.
     ///
-    /// The engine starts again after `work`, also after an error, but only when it was running
-    /// before. A start error is reported. When there is no engine, or the engine is stopped,
-    /// `work` runs with no pause. `deleteLocalData()` starts the engine itself.
-    ///
-    /// Local writes while the engine is stopped are not lost. The triggers of SQLiteData 1.6.6
-    /// queue each change in a task that writes it to the metadatabase. The empty write before
-    /// the start waits for those tasks, and the start then sends the queued changes.
-    ///
-    /// Known limit: `stop()` does not wait for an event that the engine already handles. A
-    /// fetch that started before the stop can still write its rows.
+    /// Known limits: `stop()` does not wait for an event that the engine already handles, so a
+    /// fetch that started before the stop can still write its rows. A write from another
+    /// caller while `work` waits (for example a brush) has the late task problem above.
     public func withSyncPaused<T, E: Error>(_ work: () async throws(E) -> T) async throws(E) -> T {
         guard let engine, engine.isRunning else { return try await work() }
         engine.stop()
@@ -305,10 +308,9 @@ public final class SyncController {
         } catch {
             result = .failure(error)
         }
-        await withErrorReporting("iCloud sync did not start again after a restore.") {
-            if let database {
-                try await database.write { _ in }
-            }
+        // No write waits here for queued tasks: `work` writes no synced rows, and a write
+        // cannot wait for an unstructured task that has not yet asked for the writer.
+        await withErrorReporting("iCloud sync did not start again after the work.") {
             try await engine.start()
         }
         return try result.get()
@@ -447,6 +449,10 @@ public final class SyncController {
     /// the delete. If it fails, nothing is deleted. The backup and the delete run with the
     /// engine stopped (`withSyncPaused`), so no sync change commits between them.
     /// `deleteLocalData()` stops the engine itself if it runs, and always starts it at the end.
+    ///
+    /// This path can use `withSyncPaused`, and a restore cannot: this work writes no app rows
+    /// while the engine is stopped. The backup only reads, and `deleteLocalData()` drops the
+    /// triggers before it deletes the rows, so no change queues a late task.
     public func accountChangeParentalGateDismissed() async {
         isAccountChangeParentalGatePresented = false
         guard accountChangePrompt != nil else { return }

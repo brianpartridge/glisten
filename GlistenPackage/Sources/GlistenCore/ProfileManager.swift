@@ -314,8 +314,11 @@ public final class ProfileManager {
     ///
     /// Reads export format version 2 and the legacy format (a bare array of profiles). The
     /// file is decoded before the write, and the write is one transaction, so an error leaves
-    /// the database unchanged. Before the write, a safety backup of the current data goes into
-    /// `safetyBackupDirectory`. If that backup fails, nothing changes.
+    /// the database unchanged. The transaction first writes a safety backup of the current
+    /// data into `safetyBackupDirectory`, then the restore. So no sync write can commit between
+    /// the backup and the restore, and the sync engine can keep running: the restore changes
+    /// go to iCloud through the normal path. If that backup fails, nothing changes. If the
+    /// restore fails, the backup file stays.
     /// - Returns: The URL of the safety backup.
     @discardableResult
     public func importProfiles(
@@ -329,14 +332,13 @@ public final class ProfileManager {
         if case .v2(let v2) = file {
             try ExportV2.validateLedger(v2)
         }
-        let safetyBackup = try BackupPackage.writeSafetyBackup(
+        let safetyBackup = try BackupPackage.restoreWithSafetyBackup(
             of: database,
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
             appBuild: appBuild
-        )
-        try database.write { db in
+        ) { db in
             try file.replaceAll(in: db)
         }
         loadProfiles()
@@ -372,9 +374,11 @@ public final class ProfileManager {
     /// Replaces all profiles, events, and token ledger entries with the contents of a backup
     /// package.
     ///
-    /// The package is checked and read before any change. Then a safety backup of the current
-    /// data goes into `safetyBackupDirectory`. If that backup fails, nothing changes. The
-    /// replacement is one write transaction, so an error leaves the database unchanged.
+    /// The package is checked and read before any change. Then one write transaction first
+    /// writes a safety backup of the current data into `safetyBackupDirectory`, then the
+    /// replacement. So no sync write can commit between the backup and the restore, and the
+    /// sync engine can keep running. If that backup fails, nothing changes. An error rolls the
+    /// transaction back and leaves the database unchanged. The backup file then stays.
     /// - Returns: The URL of the safety backup.
     @discardableResult
     public func importBackup(
@@ -386,14 +390,13 @@ public final class ProfileManager {
         appBuild: String
     ) throws -> URL {
         let staged = try BackupPackage.stage(packageURL, in: workDir)
-        let safetyBackup = try BackupPackage.writeSafetyBackup(
+        let safetyBackup = try BackupPackage.restoreWithSafetyBackup(
             of: database,
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
             appBuild: appBuild
-        )
-        try database.write { db in
+        ) { db in
             try BackupPackage.replaceAll(with: staged, in: db)
         }
         loadProfiles()

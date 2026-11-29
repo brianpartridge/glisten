@@ -101,9 +101,10 @@ public enum BackupPackageError: Error, LocalizedError, Equatable {
 
 /// Reads and writes Glisten backup packages.
 ///
-/// A package is a folder that holds `Glisten.sqlite`, a copy of the database made with
-/// `VACUUM INTO`, and `manifest.json`. The manifest is written last, so a package with no
-/// manifest is not complete.
+/// A package is a folder that holds `Glisten.sqlite`, a copy of the main database, and
+/// `manifest.json`. A backup of a database writer uses `VACUUM INTO`. A safety backup inside
+/// a restore transaction uses the SQLite online backup API. The manifest is written last, so
+/// a package with no manifest is not complete.
 public enum BackupPackage {
     public static let formatVersion = 1
     public static let pathExtension = "glistenbackup"
@@ -169,7 +170,7 @@ public enum BackupPackage {
 
     // MARK: Write
 
-    /// Writes a backup of `database` to a new package at `packageURL`.
+    /// Writes a backup of `database` to a new package at `packageURL`, with `VACUUM INTO`.
     ///
     /// The package must not exist. If a step fails, the partial package is removed.
     /// - Returns: `packageURL`.
@@ -181,11 +182,70 @@ public enum BackupPackage {
         appVersion: String,
         appBuild: String
     ) throws -> URL {
+        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
+            try database.vacuum(into: databaseURL.path)
+        }
+    }
+
+    /// Writes a backup of the main database of `db` to a new package at `packageURL`, with the
+    /// SQLite online backup API.
+    ///
+    /// Call it inside a `DEFERRED` write transaction, before the transaction writes. See
+    /// `restoreWithSafetyBackup`. `VACUUM INTO` cannot run inside a transaction. The backup
+    /// reads the pages through `db`, so it copies the view of this connection. Before the
+    /// first write of the transaction, that view is the committed state. After a write, SQLite
+    /// refuses the copy with `SQLITE_BUSY`.
+    ///
+    /// Only the main database is copied. The attached metadatabase and the temporary sync
+    /// triggers are not in the copy.
+    @discardableResult
+    static func write(
+        from db: Database,
+        to packageURL: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL {
+        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
+            let copy = try DatabaseQueue(path: databaseURL.path)
+            do {
+                try copy.writeWithoutTransaction { copyDb in
+                    try db.backup(to: copyDb)
+                    // A page copy of a WAL database keeps the WAL mark in the file header.
+                    // Use a rollback journal, so the package holds only one database file.
+                    try copyDb.execute(sql: "PRAGMA journal_mode = DELETE")
+                }
+                try copy.close()
+            } catch {
+                try? copy.close()
+                throw error
+            }
+            // The switch to the rollback journal checkpoints the WAL file and deletes it, but
+            // SQLite can leave the shared memory file. No connection is open, so remove both.
+            let fileManager = FileManager.default
+            for suffix in ["-wal", "-shm"] {
+                let url = URL(filePath: databaseURL.path + suffix)
+                if fileManager.fileExists(atPath: url.path) {
+                    try fileManager.removeItem(at: url)
+                }
+            }
+        }
+    }
+
+    /// Makes the package folder, lets `copyDatabase` write the database file, then writes the
+    /// manifest. If a step fails, the partial package is removed.
+    private static func write(
+        to packageURL: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String,
+        copyDatabase: (URL) throws -> Void
+    ) throws -> URL {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: packageURL, withIntermediateDirectories: false)
         do {
             let databaseURL = packageURL.appending(path: databaseFilename)
-            try database.vacuum(into: databaseURL.path)
+            try copyDatabase(databaseURL)
 
             // Read the facts from the copy, not from the live database, so they match the file.
             var configuration = Configuration()
@@ -485,6 +545,78 @@ public enum BackupPackage {
         prefix: String = safetyBackupPrefix,
         keep: Int? = safetyBackupLimit
     ) throws -> URL {
+        try writeSafetyBackup(in: directory, now: now, prefix: prefix, keep: keep) { candidate in
+            try write(from: database, to: candidate, now: now, appVersion: appVersion, appBuild: appBuild)
+        }
+    }
+
+    /// Writes a safety backup of the main database of `db` into `directory`, with the same
+    /// names and pruning as `writeSafetyBackup(of:in:now:appVersion:appBuild:prefix:keep:)`.
+    ///
+    /// Call it inside the restore transaction, before the restore writes. Then no other write
+    /// can commit between the backup and the restore. If the restore throws, the transaction
+    /// rolls back and the backup file stays.
+    static func writeSafetyBackup(
+        of db: Database,
+        in directory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String,
+        prefix: String = safetyBackupPrefix,
+        keep: Int? = safetyBackupLimit
+    ) throws -> URL {
+        try writeSafetyBackup(in: directory, now: now, prefix: prefix, keep: keep) { candidate in
+            try write(from: db, to: candidate, now: now, appVersion: appVersion, appBuild: appBuild)
+        }
+    }
+
+    /// Writes a safety backup of the committed data into `directory`, then runs `restore`,
+    /// both in one write transaction on the writer connection. Returns the backup URL.
+    ///
+    /// The transaction is `DEFERRED`. GRDB starts a plain `write` with `BEGIN IMMEDIATE`, and
+    /// the SQLite backup API returns `SQLITE_BUSY` while its source is in a write transaction.
+    /// A deferred transaction takes no write lock until its first write, so the backup can run
+    /// first. GRDB runs all writes on this one connection, one at a time, so no other write
+    /// can commit between the backup and the restore. A backup after the first write of the
+    /// transaction fails, so the backup can never hold restored rows.
+    ///
+    /// If the backup fails, nothing changes. If `restore` throws, the transaction rolls back
+    /// and the backup file stays.
+    static func restoreWithSafetyBackup(
+        of database: any DatabaseWriter,
+        in directory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String,
+        restore: (Database) throws -> Void
+    ) throws -> URL {
+        try database.writeWithoutTransaction { db in
+            var safetyBackup: URL?
+            try db.inTransaction(.deferred) {
+                safetyBackup = try writeSafetyBackup(
+                    of: db,
+                    in: directory,
+                    now: now,
+                    appVersion: appVersion,
+                    appBuild: appBuild
+                )
+                try restore(db)
+                return .commit
+            }
+            guard let safetyBackup else {
+                throw BackupPackageError.safetyBackupFailed("The restore did not run.")
+            }
+            return safetyBackup
+        }
+    }
+
+    private static func writeSafetyBackup(
+        in directory: URL,
+        now: Date,
+        prefix: String,
+        keep: Int?,
+        writePackage: (URL) throws -> URL
+    ) throws -> URL {
         let fileManager = FileManager.default
         let packageURL: URL
         do {
@@ -497,13 +629,7 @@ public enum BackupPackage {
                 date = date.addingTimeInterval(0.001)
                 candidate = directory.appending(path: safetyBackupFilename(for: date, prefix: prefix))
             }
-            packageURL = try write(
-                from: database,
-                to: candidate,
-                now: now,
-                appVersion: appVersion,
-                appBuild: appBuild
-            )
+            packageURL = try writePackage(candidate)
         } catch {
             throw BackupPackageError.safetyBackupFailed(error.localizedDescription)
         }

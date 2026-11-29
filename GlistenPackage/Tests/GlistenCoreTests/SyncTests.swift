@@ -714,6 +714,24 @@ private final class RunningProbe: Sendable {
     }
 }
 
+/// Records the running state of the engine each time the writer connection starts a
+/// `VACUUM INTO`, the statement of a backup of a database writer.
+private final class BackupProbe: Sendable {
+    private let values = Mutex<[Bool]>([])
+
+    var recorded: [Bool] { values.withLock { $0 } }
+
+    func install(on database: DatabasePool, engine: SyncEngine) throws {
+        try database.writeWithoutTransaction { db in
+            db.trace { [self] event in
+                guard case .statement(let statement) = event, statement.sql.contains("VACUUM INTO") else { return }
+                let isRunning = engine.isRunning
+                values.withLock { $0.append(isRunning) }
+            }
+        }
+    }
+}
+
 @MainActor
 @Suite(.serialized, .dependencies {
     $0.date.now = testNow
@@ -797,15 +815,18 @@ struct SyncPauseTests {
         #expect(!controller.isRunning)
     }
 
-    /// A package restore and a JSON import stop the engine for the safety backup and the
-    /// restore. After the restore the engine runs again and sends the restored rows.
+    /// A package restore and a JSON import do not stop the engine. The safety backup and the
+    /// restore are one write transaction, so the restore changes go through the live path of
+    /// the running engine, and the next sync uploads each restored row.
     @Test(arguments: [false, true])
-    func aRestoreRunsWithTheEngineStopped(json: Bool) async throws {
+    func aRestoreWithARunningEngineUploadsEachRow(json: Bool) async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         let source = try SyncedDatabase()
         defer { source.remove() }
-        let restoredID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
+        let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
+        let eventID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!
+        let entryID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B3")!
         let data: Data
         let package: URL
         do {
@@ -814,7 +835,18 @@ struct SyncPauseTests {
             } operation: {
                 ProfileManager()
             }
-            sourceManager.addProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday))
+            sourceManager.addProfile(Profile(id: profileID, name: "Restored", birthday: testBirthday))
+            sourceManager.addEvent(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow))
+            sourceManager.addLedgerEntries([
+                TokenLedgerEntry(
+                    id: entryID,
+                    profileID: profileID,
+                    amount: 5,
+                    reason: .brushSession,
+                    timestamp: testNow,
+                    brushingEventID: eventID
+                ),
+            ])
             data = try sourceManager.exportData()
             package = try sourceManager.writeBackup(
                 to: source.directory.url.appending(path: "Picked.glistenbackup"),
@@ -828,6 +860,7 @@ struct SyncPauseTests {
         try probe.install(on: synced.database, engine: engine)
         try await engine.start()
         defer { engine.stop() }
+        #expect(controller.isRunning)
         let manager = withDependencies {
             $0.defaultDatabase = synced.database
         } operation: {
@@ -843,22 +876,25 @@ struct SyncPauseTests {
             workDirectory: synced.directory.url.appending(path: "Work"),
             safetyBackupDirectory: safety,
             copyPickedItem: { try FileManager.default.copyItem(at: $0, to: $1) },
-            readFile: { _ in data },
-            syncController: controller
+            readFile: { _ in data }
         )
         vm.fileImported(result: .success(json ? URL(filePath: "/nonexistent/Glisten.json") : package))
 
         await vm.importConfirmed()
 
         #expect(vm.state.isError == false)
-        #expect(manager.profiles.map(\.id) == [restoredID])
-        #expect(probe.recorded == [false])
+        #expect(manager.profiles.map(\.id) == [profileID])
+        #expect(probe.recorded == [true])
         #expect(engine.isRunning)
         #expect(try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix).count == 1)
 
         try await engine.syncChanges()
         let uploaded = try await metadata(synced)
-        #expect(uploaded.map(\.recordPrimaryKey) == [restoredID.uuidString.lowercased()])
+        #expect(
+            Set(uploaded.map(\.recordPrimaryKey))
+                == Set([profileID, eventID, entryID].map { $0.uuidString.lowercased() })
+        )
+        #expect(uploaded.count == 3)
         #expect(uploaded.allSatisfy { $0.hasLastKnownServerRecord })
     }
 
@@ -879,11 +915,16 @@ struct SyncPauseTests {
             accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old"))
         )
 
+        let backupProbe = BackupProbe()
+        try backupProbe.install(on: synced.database, engine: engine)
+
         controller.removeLocalDataButtonTapped()
         controller.accountChangeParentalGatePassed()
         await controller.accountChangeParentalGateDismissed()
 
         #expect(controller.lastAccountChange?.resolution == .removedLocalData)
+        #expect(controller.lastAccountChange?.removalBackupURL != nil)
+        #expect(backupProbe.recorded == [false])
         #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 0)
         #expect(engine.isRunning)
     }
@@ -918,6 +959,178 @@ struct SyncPauseTests {
         }
         #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 1)
         #expect(engine.isRunning)
+    }
+}
+
+// MARK: - Safety backups inside the restore transaction
+
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct RestoreSafetyBackupTests {
+    private let liveID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+    private let syncedID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!
+    private let restoredID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C3")!
+
+    private func makeManager(_ synced: SyncedDatabase) -> ProfileManager {
+        withDependencies {
+            $0.defaultDatabase = synced.database
+        } operation: {
+            ProfileManager()
+        }
+    }
+
+    /// A JSON export and a backup package that hold only the restored profile.
+    private func restoreSource() throws -> (source: SyncedDatabase, data: Data, package: URL) {
+        let source = try SyncedDatabase()
+        let manager = makeManager(source)
+        manager.addProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday))
+        let package = try manager.writeBackup(
+            to: source.directory.url.appending(path: "Picked.glistenbackup"),
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        return (source, try manager.exportData(), package)
+    }
+
+    private func importFile(
+        json: Bool,
+        data: Data,
+        package: URL,
+        into manager: ProfileManager,
+        in synced: SyncedDatabase
+    ) throws -> URL {
+        let safety = synced.directory.url.appending(path: "Pre-Import Backups")
+        if json {
+            return try manager.importProfiles(
+                from: data,
+                safetyBackupDirectory: safety,
+                now: testNow,
+                appVersion: "1.0",
+                appBuild: "1"
+            )
+        }
+        return try manager.importBackup(
+            at: package,
+            workDir: synced.directory.url.appending(path: "Work"),
+            safetyBackupDirectory: safety,
+            now: testNow,
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+    }
+
+    private func stagedProfileIDs(_ package: URL, in synced: SyncedDatabase) throws -> Set<UUID> {
+        Set(try BackupPackage.stage(package, in: synced.directory.url.appending(path: "Work")).profiles.map(\.id))
+    }
+
+    private func liveProfileIDs(_ synced: SyncedDatabase) throws -> Set<UUID> {
+        Set(try synced.database.read { db in try Profile.fetchAll(db) }.map(\.id))
+    }
+
+    /// A sync write that commits just before the restore is in the safety backup. The engine
+    /// writes through the same database writer. `asyncWrite` queues the write at once, so it
+    /// commits before the restore transaction starts.
+    @Test(arguments: [false, true])
+    func theSafetyBackupHoldsAWriteThatCommitsJustBeforeTheRestore(json: Bool) throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (source, data, package) = try restoreSource()
+        defer { source.remove() }
+        let manager = makeManager(synced)
+        manager.addProfile(Profile(id: liveID, name: "Live", birthday: testBirthday))
+        let syncedProfile = Profile(id: syncedID, name: "From iCloud", birthday: testBirthday)
+        let syncWrite = Mutex<Result<Void, any Error>?>(nil)
+        synced.database.asyncWrite { db in
+            try Profile.insert { syncedProfile }.execute(db)
+        } completion: { _, result in
+            syncWrite.withLock { $0 = result }
+        }
+
+        let safetyBackup = try importFile(json: json, data: data, package: package, into: manager, in: synced)
+
+        #expect(syncWrite.withLock { (try? $0?.get()) != nil })
+        #expect(try stagedProfileIDs(safetyBackup, in: synced) == [liveID, syncedID])
+        #expect(try liveProfileIDs(synced) == [restoredID])
+    }
+
+    /// The page copy reads through the connection of the deferred transaction. Before the
+    /// first write, that view is the committed state. After a write, SQLite refuses the copy,
+    /// so a safety backup can never hold the restored rows. The copy opens, passes
+    /// `integrity_check`, and stages as a valid package.
+    @Test
+    func aBackupInsideAWriteTransactionCopiesTheCommittedState() throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try synced.database.write { db in
+            try Profile.insert { Profile(id: liveID, name: "Live", birthday: testBirthday) }.execute(db)
+        }
+        let before = synced.directory.url.appending(path: "Before.glistenbackup")
+        let after = synced.directory.url.appending(path: "After.glistenbackup")
+        var afterError: (any Error)?
+
+        try synced.database.writeWithoutTransaction { db in
+            try db.inTransaction(.deferred) {
+                try BackupPackage.write(from: db, to: before, now: testNow, appVersion: "1.0", appBuild: "1")
+                try Profile.insert { Profile(id: restoredID, name: "Restored", birthday: testBirthday) }.execute(db)
+                do {
+                    try BackupPackage.write(from: db, to: after, now: testNow, appVersion: "1.0", appBuild: "1")
+                } catch {
+                    afterError = error
+                }
+                return .rollback
+            }
+        }
+
+        #expect((afterError as? DatabaseError)?.resultCode == .SQLITE_BUSY)
+        #expect(!FileManager.default.fileExists(atPath: after.path))
+        #expect(try stagedProfileIDs(before, in: synced) == [liveID])
+        #expect(try liveProfileIDs(synced) == [liveID])
+        #expect(BackupPackage.isComplete(before))
+        let files = try FileManager.default.contentsOfDirectory(atPath: before.path).sorted()
+        #expect(files == [BackupPackage.databaseFilename, BackupPackage.manifestFilename])
+        let databaseURL = before.appending(path: BackupPackage.databaseFilename)
+        // Bytes 18 and 19 of the header are 1 for a rollback journal and 2 for WAL.
+        let header = try Data(contentsOf: databaseURL).prefix(20)
+        #expect(Array(header.suffix(2)) == [1, 1])
+        var configuration = Configuration()
+        configuration.readonly = true
+        let copy = try DatabaseQueue(path: databaseURL.path, configuration: configuration)
+        defer { try? copy.close() }
+        #expect(try copy.read { db in try String.fetchOne(db, sql: "PRAGMA integrity_check") } == "ok")
+        #expect(try BackupPackage.readManifest(in: before).migrations == GlistenSchema.migrationIdentifiers)
+    }
+
+    /// A restore that fails after the safety backup rolls back. The database is unchanged, and
+    /// the safety backup stays as a complete package.
+    @Test(arguments: [false, true])
+    func aFailedRestoreRollsBackAndKeepsTheSafetyBackup(json: Bool) throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (source, data, package) = try restoreSource()
+        defer { source.remove() }
+        let manager = makeManager(synced)
+        manager.addProfile(Profile(id: liveID, name: "Live", birthday: testBirthday))
+        try synced.database.writeWithoutTransaction { db in
+            try db.execute(sql: """
+                CREATE TEMP TRIGGER glistenTestFail BEFORE INSERT ON profiles
+                BEGIN SELECT RAISE(ABORT, 'Test failure'); END
+                """)
+        }
+
+        #expect(throws: (any Error).self) {
+            try importFile(json: json, data: data, package: package, into: manager, in: synced)
+        }
+
+        #expect(try liveProfileIDs(synced) == [liveID])
+        let safety = synced.directory.url.appending(path: "Pre-Import Backups")
+        let names = try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix)
+        let name = try #require(names.first)
+        #expect(names.count == 1)
+        #expect(try stagedProfileIDs(safety.appending(path: name), in: synced) == [liveID])
     }
 }
 
@@ -1038,8 +1251,10 @@ struct MetadatabaseAttachTests {
     $0.calendar = testCalendar
 })
 struct BackupWithSyncTests {
-    @Test
-    func packageHoldsOnlyAppData() throws {
+    /// Both backup kinds copy only the main database: `VACUUM INTO` from the database writer,
+    /// and the page copy from inside a write transaction.
+    @Test(arguments: [false, true])
+    func packageHoldsOnlyAppData(inTransaction: Bool) throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         let controller = SyncController(
@@ -1065,7 +1280,16 @@ struct BackupWithSyncTests {
         #expect(liveFacts.tempTriggers > 0)
 
         let package = synced.directory.url.appending(path: "Backup.glistenbackup")
-        try BackupPackage.write(from: synced.database, to: package, now: testNow, appVersion: "1.0", appBuild: "1")
+        if inTransaction {
+            try synced.database.writeWithoutTransaction { db in
+                try db.inTransaction(.deferred) {
+                    try BackupPackage.write(from: db, to: package, now: testNow, appVersion: "1.0", appBuild: "1")
+                    return .commit
+                }
+            }
+        } else {
+            try BackupPackage.write(from: synced.database, to: package, now: testNow, appVersion: "1.0", appBuild: "1")
+        }
 
         let copy = try DatabaseQueue(path: package.appending(path: BackupPackage.databaseFilename).path)
         defer { try? copy.close() }
