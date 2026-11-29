@@ -5,6 +5,7 @@
 //  Created by Brian Partridge on 11/5/25.
 //
 
+import IssueReporting
 import SwiftUI
 import TipKit
 import UserNotifications
@@ -159,17 +160,15 @@ struct GlistenApp: App {
     }
 
     /// A daily backup into Documents/Automatic Backups. It is the safety net if iCloud data
-    /// is deleted. A failure changes no data, so the app only logs it.
+    /// is deleted. A failure changes no data, so the app only reports it.
     private func writeAutomaticBackupIfDue(profileManager: ProfileManager) {
-        do {
-            try profileManager.writeAutomaticBackupIfDue(
+        withErrorReporting {
+            _ = try profileManager.writeAutomaticBackupIfDue(
                 in: ProfileManager.defaultAutomaticBackupDirectory,
                 now: Date(),
                 appVersion: Self.appVersion,
                 appBuild: Self.appBuild
             )
-        } catch {
-            print("Automatic backup failed: \(error)")
         }
     }
 
