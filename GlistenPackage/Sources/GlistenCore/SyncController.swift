@@ -77,8 +77,11 @@ public final class MetadatabaseAttachment: Sendable {
 /// and the app asks the parent what to do. Only the parent's choice, after the parental gate,
 /// calls `deleteLocalData()`. The default delegate of the sync engine would delete all local
 /// rows with no question.
+///
+/// The engine holds its delegate strongly, and the controller holds the engine. So the engine
+/// gets a `SyncControllerDelegate`, which holds the controller weakly.
 @MainActor @Observable
-public final class SyncController: SyncEngineDelegate {
+public final class SyncController {
     /// One iCloud account change that the sync engine reported.
     public struct AccountChange: Equatable, Sendable {
         public enum Kind: String, Equatable, Sendable {
@@ -93,6 +96,9 @@ public final class SyncController: SyncEngineDelegate {
         public var backupURL: URL?
         /// Why the backup failed, if it failed.
         public var backupError: String?
+        /// The backup written just before the local data was removed. It also holds the
+        /// changes that were saved while the prompt was open.
+        public var removalBackupURL: URL?
         /// What the parent chose. Nil for a sign in, or while the question is open.
         public var resolution: Resolution?
 
@@ -240,7 +246,7 @@ public final class SyncController: SyncEngineDelegate {
                 tables: Profile.self, BrushingEvent.self, TokenLedgerEntry.self,
                 containerIdentifier: GlistenSync.containerIdentifier,
                 startImmediately: startImmediately,
-                delegate: self,
+                delegate: SyncControllerDelegate(controller: self),
                 logger: Logger(subsystem: "net.brianpartridge.Glisten", category: "CloudKit")
             )
             self.engine = engine
@@ -299,8 +305,9 @@ public final class SyncController: SyncEngineDelegate {
         }
     }
 
-    // MARK: - SyncEngineDelegate
+    // MARK: - Account changes
 
+    /// `SyncControllerDelegate` forwards the account changes of the engine here.
     public func syncEngine(
         _ syncEngine: SyncEngine,
         accountChanged changeType: CKSyncEngine.Event.AccountChange.ChangeType
@@ -320,6 +327,9 @@ public final class SyncController: SyncEngineDelegate {
     /// asks the parent with `accountChangePrompt`. This never calls `deleteLocalData()` itself.
     /// When the backup fails, the prompt offers only to keep the data.
     ///
+    /// Each change first closes an open prompt and its parental gate, also a sign in. So a pass
+    /// of the gate never removes data under the words of an older change.
+    ///
     /// Known limit (SQLiteData 1.6.6) when the parent keeps the data: the kept rows keep the
     /// sync metadata of the previous account. A row that synced to that account and does not
     /// change later is not sent to the new account. A row that changes later is sent. Version
@@ -329,6 +339,10 @@ public final class SyncController: SyncEngineDelegate {
     /// `deleteLocalData()` clears the metadata with the rows. A restore of the backup after it
     /// inserts each row as new, so each row uploads to the new account.
     func accountChanged(_ kind: AccountChange.Kind, database: any DatabaseWriter) {
+        accountChangePrompt = nil
+        didPassAccountChangeParentalGate = false
+        isAccountChangeParentalGatePresented = false
+        isAccountChangeAlertPresented = false
         var change = AccountChange(kind: kind, date: now)
         if kind != .signIn {
             do {
@@ -350,8 +364,6 @@ public final class SyncController: SyncEngineDelegate {
                 backupURL: change.backupURL,
                 backupError: change.backupError
             )
-            didPassAccountChangeParentalGate = false
-            isAccountChangeParentalGatePresented = false
             isAccountChangeAlertPresented = true
         }
         lastAccountChange = change
@@ -380,8 +392,12 @@ public final class SyncController: SyncEngineDelegate {
         didPassAccountChangeParentalGate = true
     }
 
-    /// The gate closed. After a pass, this removes the local data. After a cancel, the alert
-    /// shows again, so the parent still makes a choice.
+    /// The gate closed. After a pass, this writes a new backup and then removes the local data.
+    /// After a cancel, the alert shows again, so the parent still makes a choice.
+    ///
+    /// The backup of the prompt was written when the account changed. A brush or an edit
+    /// saved while the prompt was open is not in it. So a new backup is written just before
+    /// the delete. If it fails, nothing is deleted.
     public func accountChangeParentalGateDismissed() async {
         isAccountChangeParentalGatePresented = false
         guard accountChangePrompt != nil else { return }
@@ -391,8 +407,23 @@ public final class SyncController: SyncEngineDelegate {
         }
         didPassAccountChangeParentalGate = false
         accountChangePrompt = nil
-        guard let engine else {
+        guard let engine, let database else {
             lastAccountChange?.resolution = .removeFailed(SyncControllerError.notRunning(startError).localizedDescription)
+            return
+        }
+        do {
+            lastAccountChange?.removalBackupURL = try BackupPackage.writeSafetyBackup(
+                of: database,
+                in: accountChangeBackupDirectory,
+                now: now,
+                appVersion: appVersion,
+                appBuild: appBuild,
+                prefix: BackupPackage.accountChangeBackupPrefix,
+                keep: nil
+            )
+        } catch {
+            lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
+            reportIssue(error, "The backup before the removal failed. The local data is not removed.")
             return
         }
         do {
@@ -402,6 +433,25 @@ public final class SyncController: SyncEngineDelegate {
             lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
             reportIssue(error, "The local data was not removed after an account change.")
         }
+    }
+}
+
+/// The delegate of the sync engine. It holds the controller weakly, so the engine does not
+/// keep the controller alive. When the controller is gone, an account change does nothing.
+/// The engine still has a delegate, so it never deletes the local data by itself.
+@MainActor
+final class SyncControllerDelegate: SyncEngineDelegate {
+    private(set) weak var controller: SyncController?
+
+    init(controller: SyncController) {
+        self.controller = controller
+    }
+
+    func syncEngine(
+        _ syncEngine: SyncEngine,
+        accountChanged changeType: CKSyncEngine.Event.AccountChange.ChangeType
+    ) async {
+        await controller?.syncEngine(syncEngine, accountChanged: changeType)
     }
 }
 

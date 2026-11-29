@@ -25,8 +25,16 @@ public final class ProfileManager {
     @ObservationIgnored private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     public init() {
-        loadProfiles()
         startObservation()
+        loadProfiles()
+    }
+
+    /// `afterObservationStart` runs between the start of the observation and the first load.
+    /// A test writes there to check that no change is missed.
+    init(afterObservationStart: () throws -> Void) rethrows {
+        startObservation()
+        try afterObservationStart()
+        loadProfiles()
     }
 
     // MARK: - Change Observation
@@ -47,6 +55,8 @@ public final class ProfileManager {
         return stream
     }
 
+    /// Starts before the first load. GRDB sends no initial value, so a change that commits
+    /// between a load and a later start would be missed.
     private func startObservation() {
         let regions: [any DatabaseRegionConvertible] = [
             GRDB.Table<Row>(Profile.tableName),

@@ -449,6 +449,157 @@ struct SyncControllerTests {
         #expect(uploaded.allSatisfy { $0.hasLastKnownServerRecord })
     }
 
+    /// A sign in arrives while the sign out prompt is open. The old prompt and its gate close,
+    /// so a pass of the gate cannot remove data under the old "Signed Out" words.
+    @Test
+    func aSignInBeforeTheParentAnswersClosesTheSignOutPrompt() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        await controller.syncEngine(engine, accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        #expect(controller.isAccountChangeParentalGatePresented)
+
+        await controller.syncEngine(engine, accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "new")))
+
+        #expect(controller.accountChangePrompt == nil)
+        #expect(!controller.isAccountChangeAlertPresented)
+        #expect(!controller.isAccountChangeParentalGatePresented)
+        #expect(controller.lastAccountChange?.kind == .signIn)
+
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(controller.lastAccountChange?.resolution == nil)
+        #expect(!controller.isAccountChangeAlertPresented)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    /// A switch arrives while the sign out gate is open. The gate closes, and the alert shows
+    /// the words of the switch. The old pass of the gate does not count.
+    @Test
+    func aNewChangeReplacesTheOpenPromptAndResetsTheGate() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        await controller.syncEngine(engine, accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+
+        await switchAccounts(controller, engine)
+
+        #expect(controller.accountChangePrompt?.kind == .switchAccounts)
+        #expect(controller.isAccountChangeAlertPresented)
+        #expect(!controller.isAccountChangeParentalGatePresented)
+
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(controller.accountChangePrompt?.kind == .switchAccounts)
+        #expect(controller.lastAccountChange?.resolution == nil)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    /// A brush saved while the prompt is open is not in the account change backup. A new
+    /// backup just before the removal holds it.
+    @Test
+    func removalWritesANewBackupWithChangesFromWhileThePromptWasOpen() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        await switchAccounts(controller, engine)
+        let promptBackup = try #require(controller.accountChangePrompt?.backupURL)
+
+        try await synced.database.write { db in
+            try BrushingEvent.insert { BrushingEvent(profileID: profileID, timestamp: testNow) }.execute(db)
+        }
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(controller.lastAccountChange?.resolution == .removedLocalData)
+        #expect(try counts(synced) == (0, 0))
+        let removalBackup = try #require(controller.lastAccountChange?.removalBackupURL)
+        #expect(removalBackup != promptBackup)
+        #expect(removalBackup.lastPathComponent.hasPrefix(BackupPackage.accountChangeBackupPrefix))
+        #expect(try BackupPackage.readManifest(in: promptBackup).brushingEventCount == 1)
+        let manifest = try BackupPackage.readManifest(in: removalBackup)
+        #expect(manifest.profileCount == 1)
+        #expect(manifest.brushingEventCount == 2)
+    }
+
+    @Test
+    func aFailedRemovalBackupRemovesNothing() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        await switchAccounts(controller, engine)
+        #expect(controller.accountChangePrompt?.canRemoveLocalData == true)
+        // A file where the backup folder must be, so the new backup cannot be written.
+        try FileManager.default.removeItem(at: controller.accountChangeBackupDirectory)
+        try Data().write(to: controller.accountChangeBackupDirectory)
+
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        await withKnownIssue {
+            await controller.accountChangeParentalGateDismissed()
+        }
+
+        guard case .removeFailed = controller.lastAccountChange?.resolution else {
+            Issue.record("Expected removeFailed, got \(String(describing: controller.lastAccountChange?.resolution))")
+            return
+        }
+        #expect(controller.lastAccountChange?.removalBackupURL == nil)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    @Test
+    func theDelegateForwardsToTheController() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        let delegate = SyncControllerDelegate(controller: controller)
+
+        await delegate.syncEngine(engine, accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
+
+        #expect(controller.accountChangePrompt?.kind == .signOut)
+    }
+
+    /// The engine holds its delegate strongly. The delegate holds the controller weakly, so
+    /// the engine does not keep the controller alive.
+    @Test
+    func theControllerDeinitializesWhileItsEngineIsAlive() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        weak var weakController: SyncController?
+        var engine: SyncEngine?
+        var delegate: SyncControllerDelegate?
+        do {
+            let controller = SyncController(
+                accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+                appVersion: "1.0",
+                appBuild: "1"
+            )
+            engine = controller.start(database: synced.database, startImmediately: false)
+            delegate = SyncControllerDelegate(controller: controller)
+            weakController = controller
+        }
+        #expect(engine != nil)
+
+        #expect(await eventually { weakController == nil })
+        #expect(delegate?.controller == nil)
+        // With no controller, an account change does nothing and removes no row.
+        await delegate?.syncEngine(try #require(engine), accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
+        #expect(try counts(synced) == (1, 1))
+    }
+
     @Test
     func signOutWritesABackupAndKeepsTheRows() async throws {
         let synced = try SyncedDatabase()

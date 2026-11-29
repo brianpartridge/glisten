@@ -86,6 +86,33 @@ struct ProfileManagerObservationTests {
         _ = await first.next()
         _ = await second.next()
     }
+
+    /// The observation starts before the first load. GRDB sends no initial value, so a sync
+    /// commit just after the first load must still reach the observation.
+    @Test
+    func aCommitDuringInitIsObserved() async throws {
+        let manager = try ProfileManager(afterObservationStart: {
+            try writeOutside { db in
+                try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
+            }
+        })
+        let received = Flag()
+        let task = Task { [changes = manager.changes()] in
+            for await _ in changes {
+                received.value = true
+                return
+            }
+        }
+        defer { task.cancel() }
+
+        #expect(await eventually { received.value })
+        #expect(manager.profiles.map(\.id) == [emmaID])
+    }
+}
+
+@MainActor
+private final class Flag {
+    var value = false
 }
 
 // MARK: - Profile detail

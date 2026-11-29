@@ -229,6 +229,9 @@ enum ExportImportError: Error, LocalizedError, Equatable {
     case ledgerAmountOutOfRange(Int)
     case ledgerBalanceOutOfRange(UUID)
     case ledgerEventMissing(UUID)
+    case duplicateProfileID(UUID)
+    case duplicateEventID(UUID)
+    case duplicateLedgerEntryID(UUID)
 
     var errorDescription: String? {
         switch self {
@@ -240,6 +243,12 @@ enum ExportImportError: Error, LocalizedError, Equatable {
             "The file has a token balance that is too large for profile \(profileID)."
         case .ledgerEventMissing(let eventID):
             "The file has a token entry that links to a brush that is not in the file: \(eventID)."
+        case .duplicateProfileID(let id):
+            "The file has the same profile two times: \(id)."
+        case .duplicateEventID(let id):
+            "The file has the same brush two times: \(id)."
+        case .duplicateLedgerEntryID(let id):
+            "The file has the same token entry two times: \(id)."
         }
     }
 }
@@ -310,6 +319,7 @@ extension ExportFile {
     /// differs. Then the live rows that the file does not have are deleted: ledger entries,
     /// then events, then profiles. The legacy format has no ledger, so all ledger entries go.
     func replaceAll(in db: Database) throws {
+        try validateUniqueIDs()
         if case .v2(let file) = self {
             try ExportV2.validateLedger(file)
             try ExportV2.validateLinks(file)
@@ -381,6 +391,33 @@ extension ExportFile {
             live: (Set(liveProfiles.keys), Set(liveEvents.keys), Set(liveEntries.keys)),
             in: db
         )
+    }
+
+    /// Throws if one profile, event, or ledger entry id is in the file more than one time,
+    /// across all profiles. When the row is already in the database, the second copy updates it
+    /// with no error, so the check runs before any write.
+    func validateUniqueIDs() throws {
+        let profileIDs: [UUID]
+        let eventIDs: [UUID]
+        let entryIDs: [UUID]
+        switch self {
+        case .legacy(let profiles):
+            profileIDs = profiles.map(\.id)
+            eventIDs = profiles.flatMap { $0.brushingEvents.map(\.id) }
+            entryIDs = []
+        case .v2(let file):
+            profileIDs = file.profiles.map(\.id)
+            eventIDs = file.profiles.flatMap { $0.brushingEvents.map(\.id) }
+            entryIDs = file.profiles.flatMap { $0.tokenLedgerEntries.map(\.id) }
+        }
+        if let id = Self.firstDuplicate(in: profileIDs) { throw ExportImportError.duplicateProfileID(id) }
+        if let id = Self.firstDuplicate(in: eventIDs) { throw ExportImportError.duplicateEventID(id) }
+        if let id = Self.firstDuplicate(in: entryIDs) { throw ExportImportError.duplicateLedgerEntryID(id) }
+    }
+
+    private static func firstDuplicate(in ids: [UUID]) -> UUID? {
+        var seen = Set<UUID>()
+        return ids.first { !seen.insert($0).inserted }
     }
 
     private static func writeProfile(_ profile: ExportV2.ProfileRecord, live: Profile?, in db: Database) throws {
