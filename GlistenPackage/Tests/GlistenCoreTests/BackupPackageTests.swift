@@ -567,6 +567,29 @@ struct BackupPackageTests {
         )
     }
 
+    /// SQLite keeps two TEXT ids that differ only in letter case, but they decode to one UUID.
+    /// The restore would merge the two rows, so the stage rejects the file before any write.
+    @Test
+    func idsThatDifferOnlyInCaseAreRejected() throws {
+        let folders = Folders(root: try TemporaryDirectory())
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        seed(manager)
+        let package = try writeBackup(manager, in: folders.root)
+        try tamper(package, sql: """
+            CREATE TEMP TABLE copy AS SELECT * FROM profiles WHERE name = 'Noah';
+            UPDATE copy SET id = CASE WHEN id = upper(id) THEN lower(id) ELSE upper(id) END, name = 'Noah 2';
+            INSERT INTO profiles SELECT * FROM copy;
+            """) { $0.profileCount = 3 }
+
+        try expectRejected(
+            package,
+            .damaged(ExportImportError.duplicateProfileID(noahID).localizedDescription),
+            manager: manager,
+            folders: folders
+        )
+    }
+
     @Test
     func badLedgerIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())

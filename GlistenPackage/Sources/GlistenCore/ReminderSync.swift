@@ -11,6 +11,11 @@ import Foundation
 /// It compares the profile ids, names, and reminders after each database change. A brushing
 /// event or a ledger change does not reschedule. `rescheduleAll` removes all pending reminders
 /// first, so a deleted profile loses its reminders.
+///
+/// A profile that comes down by sync skips the create screen, so nothing asked for notification
+/// permission. So while the app is in the foreground, a profile with an enabled reminder asks
+/// first, and the reschedule runs after the answer. `requestPermissionIfNeeded()` asks only
+/// when the permission is not determined, so a denial is never asked again.
 @MainActor
 public final class ReminderSync {
     struct Fingerprint: Equatable {
@@ -32,6 +37,8 @@ public final class ReminderSync {
     private let profileManager: ProfileManager
     private let notificationScheduler: any NotificationScheduler
     private var fingerprint: Fingerprint
+    /// True between `appBecameActive()` and `appEnteredBackground()`.
+    private(set) var isInForeground = false
     nonisolated(unsafe) private var task: Task<Void, Never>?
 
     public init(profileManager: ProfileManager, notificationScheduler: any NotificationScheduler) {
@@ -52,15 +59,39 @@ public final class ReminderSync {
         task = Task { [weak self] in
             for await _ in changes {
                 guard let self else { return }
-                self.databaseChanged()
+                await self.databaseChanged()
             }
         }
     }
 
-    private func databaseChanged() {
+    /// Call it each time the app becomes active. It asks for permission when a profile has an
+    /// enabled reminder, for example a profile that synced while the app was in the background.
+    /// Then it reschedules all reminders.
+    public func appBecameActive() async {
+        isInForeground = true
+        await reschedule(askingForPermission: true)
+    }
+
+    /// Call it when the app goes to the background. A change after it asks for no permission
+    /// until the app is active again.
+    public func appEnteredBackground() {
+        isInForeground = false
+    }
+
+    private func databaseChanged() async {
         let current = Fingerprint(profileManager.profiles)
         guard current != fingerprint else { return }
         fingerprint = current
+        await reschedule(askingForPermission: isInForeground)
+    }
+
+    private func reschedule(askingForPermission: Bool) async {
+        let hasEnabledReminder = profileManager.profiles.contains {
+            $0.brushingReminder.morningEnabled || $0.brushingReminder.eveningEnabled
+        }
+        if askingForPermission && hasEnabledReminder {
+            _ = await notificationScheduler.requestPermissionIfNeeded()
+        }
         notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
     }
 }

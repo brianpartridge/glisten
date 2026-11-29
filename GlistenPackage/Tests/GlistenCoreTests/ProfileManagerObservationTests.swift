@@ -235,6 +235,52 @@ struct ReminderSyncTests {
         withExtendedLifetime(sync) {}
     }
 
+    /// A synced profile skips the create screen, so nothing asked for permission. In the
+    /// foreground, a synced reminder asks, and then all reminders are rescheduled.
+    @Test
+    func syncedReminderInTheForegroundAsksForPermission() async throws {
+        let (_, scheduler, sync) = await makeSync()
+        scheduler.permissionGranted = true
+        await sync.appBecameActive()
+        // No profile has a reminder yet, so nothing asks.
+        #expect(scheduler.permissionRequestCount == 0)
+        #expect(scheduler.rescheduleAllCallCount == 1)
+
+        try writeOutside { db in
+            try Profile.find(emmaID).update {
+                $0.brushingReminder.eveningEnabled = true
+            }
+            .execute(db)
+        }
+
+        #expect(await eventually { scheduler.rescheduleAllCallCount == 2 })
+        #expect(scheduler.permissionRequestCount == 1)
+        withExtendedLifetime(sync) {}
+    }
+
+    /// A change in the background asks for nothing. The next activation asks.
+    @Test
+    func syncedReminderInTheBackgroundAsksAtTheNextActivation() async throws {
+        let (_, scheduler, sync) = await makeSync()
+        await sync.appBecameActive()
+        sync.appEnteredBackground()
+
+        try writeOutside { db in
+            try Profile.find(emmaID).update {
+                $0.brushingReminder.morningEnabled = true
+            }
+            .execute(db)
+        }
+        #expect(await eventually { scheduler.rescheduleAllCallCount == 2 })
+        #expect(scheduler.permissionRequestCount == 0)
+
+        await sync.appBecameActive()
+
+        #expect(scheduler.permissionRequestCount == 1)
+        #expect(scheduler.rescheduleAllCallCount == 3)
+        withExtendedLifetime(sync) {}
+    }
+
     @Test
     func eventChangeDoesNotReschedule() async throws {
         let (manager, scheduler, sync) = await makeSync()

@@ -279,6 +279,17 @@ public enum BackupPackage {
         else {
             throw BackupPackageError.countMismatch
         }
+        // SQLite keeps TEXT ids that differ only in letter case as two rows, but they decode
+        // to one UUID. The upserts of the restore would then merge those rows.
+        do {
+            try ExportFile.validateUniqueIDs(
+                profileIDs: staged.profiles.map(\.id),
+                eventIDs: staged.events.map(\.id),
+                entryIDs: staged.entries.map(\.id)
+            )
+        } catch {
+            throw BackupPackageError.damaged(error.localizedDescription)
+        }
         do {
             for (profileID, entries) in Dictionary(grouping: staged.entries, by: \.profileID) {
                 try ExportV2.validateLedger(profileID: profileID, amounts: entries.map(\.amount))
@@ -536,11 +547,27 @@ public enum BackupPackage {
 
     /// True when `directory` has no automatic backup that is newer than
     /// `automaticBackupInterval` before `now`.
+    ///
+    /// Only a complete package counts: it has a valid manifest and a database file. A package
+    /// that an interrupted write left has no manifest. A name with a time after `now` does not
+    /// count either, so a wrong clock cannot stop the backups for days.
     static func isAutomaticBackupDue(in directory: URL, now: Date) -> Bool {
         let names = (try? backupNames(in: directory, prefix: automaticBackupPrefix)) ?? []
-        guard let newest = names.compactMap({ backupDate(fromFilename: $0, prefix: automaticBackupPrefix) }).max()
-        else { return true }
-        return now.timeIntervalSince(newest) >= automaticBackupInterval
+        let newest = names
+            .compactMap { name in
+                backupDate(fromFilename: name, prefix: automaticBackupPrefix).map { (name: name, date: $0) }
+            }
+            .filter { $0.date <= now }
+            .sorted { $0.date > $1.date }
+            .first { isComplete(directory.appending(path: $0.name)) }
+        guard let newest else { return true }
+        return now.timeIntervalSince(newest.date) >= automaticBackupInterval
+    }
+
+    /// True when the package has a valid manifest and its database file.
+    static func isComplete(_ packageURL: URL) -> Bool {
+        guard (try? readManifest(in: packageURL)) != nil else { return false }
+        return FileManager.default.fileExists(atPath: packageURL.appending(path: databaseFilename).path)
     }
 }
 

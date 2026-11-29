@@ -410,9 +410,15 @@ extension ExportFile {
             eventIDs = file.profiles.flatMap { $0.brushingEvents.map(\.id) }
             entryIDs = file.profiles.flatMap { $0.tokenLedgerEntries.map(\.id) }
         }
-        if let id = Self.firstDuplicate(in: profileIDs) { throw ExportImportError.duplicateProfileID(id) }
-        if let id = Self.firstDuplicate(in: eventIDs) { throw ExportImportError.duplicateEventID(id) }
-        if let id = Self.firstDuplicate(in: entryIDs) { throw ExportImportError.duplicateLedgerEntryID(id) }
+        try Self.validateUniqueIDs(profileIDs: profileIDs, eventIDs: eventIDs, entryIDs: entryIDs)
+    }
+
+    /// Throws if one profile, event, or ledger entry id is in its list more than one time.
+    /// The JSON import and the backup restore both use it before any write.
+    static func validateUniqueIDs(profileIDs: [UUID], eventIDs: [UUID], entryIDs: [UUID]) throws {
+        if let id = firstDuplicate(in: profileIDs) { throw ExportImportError.duplicateProfileID(id) }
+        if let id = firstDuplicate(in: eventIDs) { throw ExportImportError.duplicateEventID(id) }
+        if let id = firstDuplicate(in: entryIDs) { throw ExportImportError.duplicateLedgerEntryID(id) }
     }
 
     private static func firstDuplicate(in ids: [UUID]) -> UUID? {

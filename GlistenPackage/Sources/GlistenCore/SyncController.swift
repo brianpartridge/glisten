@@ -261,9 +261,21 @@ public final class SyncController {
         }
     }
 
+    /// True when the engine exists and runs. A stopped engine is not nil, so check this, not
+    /// `engine != nil`.
+    public var isRunning: Bool {
+        engine?.isRunning ?? false
+    }
+
     /// Sends local changes, then fetches remote changes. Throws when sync is not running.
+    ///
+    /// A stopped engine returns from `syncChanges()` with no send and no fetch, so it throws
+    /// here. Then the caller does not report a sync that did not happen.
     public func syncNow() async throws {
         guard let engine else { throw SyncControllerError.notRunning(startError) }
+        guard engine.isRunning else {
+            throw SyncControllerError.notRunning(startError ?? SyncControllerError.stoppedReason)
+        }
         try await engine.syncChanges()
     }
 
@@ -457,6 +469,9 @@ final class SyncControllerDelegate: SyncEngineDelegate {
 
 public enum SyncControllerError: Error, LocalizedError, Equatable {
     case notRunning(String?)
+
+    /// The reason of `notRunning` when the engine exists but is stopped.
+    public static let stoppedReason = "The sync engine is stopped."
 
     public var errorDescription: String? {
         switch self {

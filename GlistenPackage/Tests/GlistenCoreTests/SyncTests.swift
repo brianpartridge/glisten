@@ -659,6 +659,21 @@ struct SyncControllerTests {
         #expect(controller.engine === engine)
     }
 
+    /// A stopped engine returns from `syncChanges()` with no fetch. So `syncNow()` must throw,
+    /// and a caller does not report a sync that did not happen.
+    @Test
+    func syncNowThrowsWhenTheEngineIsStopped() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (controller, engine) = makeController(in: synced)
+        #expect(!engine.isRunning)
+        #expect(!controller.isRunning)
+
+        await #expect(throws: SyncControllerError.notRunning(SyncControllerError.stoppedReason)) {
+            try await controller.syncNow()
+        }
+    }
+
     @Test
     func syncNowThrowsWhenSyncDidNotStart() async {
         let controller = SyncController(
@@ -887,7 +902,13 @@ struct DebugMenuSyncTests {
         )
         let engine = try #require(controller.start(database: synced.database, startImmediately: false))
         let menu = makeMenu(syncController: controller)
-        #expect(menu.state.isSyncNowEnabled)
+        // An engine that exists but is stopped is not running.
+        #expect(!menu.state.isSyncNowEnabled)
+        #expect(menu.state.syncRows.first { $0.label == "Engine" }?.value == "Not Running")
+
+        try await engine.start()
+        defer { engine.stop() }
+        #expect(await eventually { menu.state.isSyncNowEnabled })
         #expect(menu.state.syncRows.first { $0.label == "Engine" }?.value == "Running")
 
         await controller.syncEngine(engine, accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "new")))
@@ -1012,6 +1033,40 @@ struct AutomaticBackupTests {
 
         let after = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         #expect(after == before)
+    }
+
+    /// An interrupted write leaves a package with no manifest. It must not stop the backups.
+    @Test
+    func incompleteNewestBackupDoesNotStopBackups() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        _ = try write(manager, in: directory.url, at: testNow)
+        let later = testNow.addingTimeInterval(24 * 3600)
+        let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
+            for: later.addingTimeInterval(-3600),
+            prefix: BackupPackage.automaticBackupPrefix
+        ))
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
+        try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
+
+        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
+        #expect(try write(manager, in: directory.url, at: later) != nil)
+    }
+
+    /// A backup whose name has a time after now, for example after a wrong clock, must not
+    /// stop the backups.
+    @Test
+    func futureBackupDoesNotStopBackups() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
+
+        #expect(try write(manager, in: directory.url, at: testNow) != nil)
+        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
     }
 
     @Test

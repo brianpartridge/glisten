@@ -201,6 +201,7 @@ public final class DebugMenuViewModel {
     /// The controller values that the sync rows show. A change to one updates the rows.
     private struct SyncSnapshot: Equatable, Sendable {
         var hasEngine: Bool
+        var isRunning: Bool
         var isSynchronizing: Bool
         var lastSyncEnded: Date?
         var startError: String?
@@ -211,6 +212,7 @@ public final class DebugMenuViewModel {
     private static func syncSnapshot(_ controller: SyncController) -> SyncSnapshot {
         SyncSnapshot(
             hasEngine: controller.engine != nil,
+            isRunning: controller.isRunning,
             isSynchronizing: controller.isSynchronizing,
             lastSyncEnded: controller.lastSyncEnded,
             startError: controller.startError,
@@ -248,7 +250,7 @@ public final class DebugMenuViewModel {
         typealias Row = ViewState.SyncRow
         var rows = [
             Row(label: "Account", value: syncController.accountStatus ?? "Checking"),
-            Row(label: "Engine", value: syncController.engine == nil
+            Row(label: "Engine", value: !syncController.isRunning
                 ? "Not Running"
                 : (syncController.isSynchronizing ? "Running, Syncing" : "Running")),
             Row(label: "Last Sync End", value: syncController.lastSyncEnded.map(formattedDate) ?? "None"),
@@ -273,7 +275,7 @@ public final class DebugMenuViewModel {
             rows.append(Row(label: "Last Account Change", value: value))
         }
         state.syncRows = rows
-        state.isSyncNowEnabled = syncController.engine != nil
+        state.isSyncNowEnabled = syncController.isRunning
     }
 
     /// For example "Nov 10, 2026 at 10:40 AM", in the calendar's time zone and locale.

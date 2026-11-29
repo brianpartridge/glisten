@@ -122,8 +122,14 @@ struct GlistenApp: App {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active, let profileManager {
-                RealNotificationScheduler.shared.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
+                // ReminderSync asks for permission when a synced profile has a reminder, then
+                // reschedules all reminders.
+                if let reminderSync {
+                    Task { await reminderSync.appBecameActive() }
+                }
                 writeAutomaticBackupIfDue(profileManager: profileManager)
+            } else if newPhase == .background {
+                reminderSync?.appEnteredBackground()
             }
         }
         .onChange(of: hasCompletedOnboarding) { _, completed in
