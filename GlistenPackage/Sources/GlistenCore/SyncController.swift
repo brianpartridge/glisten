@@ -73,8 +73,10 @@ public final class MetadatabaseAttachment: Sendable {
 /// live value, so a read of it crashes when the engine did not start.
 ///
 /// Account changes: on a sign out or a switch to a different account, the controller writes a
-/// backup of all data to `accountChangeBackupDirectory`, and it never deletes local data. The
-/// default delegate of the sync engine would delete all local rows.
+/// backup of all data to `accountChangeBackupDirectory`. Then it sets `accountChangePrompt`,
+/// and the app asks the parent what to do. Only the parent's choice, after the parental gate,
+/// calls `deleteLocalData()`. The default delegate of the sync engine would delete all local
+/// rows with no question.
 @MainActor @Observable
 public final class SyncController: SyncEngineDelegate {
     /// One iCloud account change that the sync engine reported.
@@ -91,6 +93,66 @@ public final class SyncController: SyncEngineDelegate {
         public var backupURL: URL?
         /// Why the backup failed, if it failed.
         public var backupError: String?
+        /// What the parent chose. Nil for a sign in, or while the question is open.
+        public var resolution: Resolution?
+
+        public enum Resolution: Equatable, Sendable {
+            case keptLocalData
+            case removedLocalData
+            case removeFailed(String)
+        }
+    }
+
+    /// The question that the app asks after a sign out or an account switch.
+    public struct AccountChangePrompt: Equatable, Sendable {
+        public var kind: AccountChange.Kind
+        public var backupURL: URL?
+        public var backupError: String?
+
+        /// The parent can remove the data only when the backup holds it.
+        public var canRemoveLocalData: Bool { backupURL != nil }
+
+        public var title: String {
+            kind == .signOut ? "Signed Out of iCloud" : "iCloud Account Changed"
+        }
+
+        public var removeButtonTitle: String {
+            kind == .signOut ? "Remove from This iPhone" : "Use New Account"
+        }
+
+        public var keepButtonTitle: String { "Keep on This iPhone" }
+
+        public var message: String {
+            let change = kind == .signOut
+                ? "This iPhone is no longer signed in to iCloud."
+                : "This iPhone now uses a different iCloud account."
+            guard let backupURL else {
+                return """
+                    \(change) Glisten could not save a backup, so your data stays on this iPhone. \
+                    Reason: \(backupError ?? "Unknown error.")
+
+                    Data that synced to the old account does not upload to a new account until it changes.
+                    """
+            }
+            let backup = """
+                Glisten saved a backup of all your data in the Files app: \
+                On My iPhone > Glisten > Account Change Backups > \(backupURL.lastPathComponent).
+                """
+            let remove = kind == .signOut
+                ? """
+                    \(removeButtonTitle): the data leaves this iPhone. Your data in iCloud does not \
+                    change. To get it back, sign in again or restore the backup.
+                    """
+                : """
+                    \(removeButtonTitle): the data leaves this iPhone, and the data in the new \
+                    account comes down. To move the old data into the new account, restore the backup.
+                    """
+            let keep = """
+                \(keepButtonTitle): the data stays here. Data that synced to the old account does \
+                not upload to a new account until it changes.
+                """
+            return "\(change) \(backup)\n\n\(remove)\n\n\(keep)"
+        }
     }
 
     /// The running sync engine. Nil when sync did not start.
@@ -103,6 +165,13 @@ public final class SyncController: SyncEngineDelegate {
     public private(set) var isSynchronizing = false
     /// The iCloud account status, for example "Available". Nil until the first check.
     public private(set) var accountStatus: String?
+    /// The open question after a sign out or an account switch. Nil when there is none.
+    public private(set) var accountChangePrompt: AccountChangePrompt?
+    /// The alert that shows `accountChangePrompt`.
+    public var isAccountChangeAlertPresented = false
+    /// The parental gate before the local data is removed.
+    public var isAccountChangeParentalGatePresented = false
+    @ObservationIgnored private var didPassAccountChangeParentalGate = false
 
     public let accountChangeBackupDirectory: URL
     private let appVersion: String
@@ -247,18 +316,18 @@ public final class SyncController: SyncEngineDelegate {
         accountChanged(kind, database: database)
     }
 
-    /// Records the change. A sign out or a switch writes a backup and keeps all local rows.
-    /// This never calls `deleteLocalData()`.
+    /// Records the change. A sign out or a switch writes a backup, keeps all local rows, and
+    /// asks the parent with `accountChangePrompt`. This never calls `deleteLocalData()` itself.
+    /// When the backup fails, the prompt offers only to keep the data.
     ///
-    /// Known limit (SQLiteData 1.6.6): the kept rows keep the sync metadata of the previous
-    /// account. A row that synced to that account and does not change later is not sent to
-    /// the new account. A row that changes later is sent: the engine clears the old server
-    /// record on `zoneNotFound` or `unknownItem` and sends the row again. A sign in after a
-    /// sign out sends only rows that never synced. Version 1.6.6 has no public API that resets
-    /// only the metadata. `deleteLocalData()` deletes the rows too. A no-op update of each row
-    /// would send all rows, but it marks each field as changed now, so it can overwrite newer
-    /// edits that other devices made in the new account. So this keeps the rows and changes
-    /// no metadata. The account change backup holds all rows. The owner decides on a fix.
+    /// Known limit (SQLiteData 1.6.6) when the parent keeps the data: the kept rows keep the
+    /// sync metadata of the previous account. A row that synced to that account and does not
+    /// change later is not sent to the new account. A row that changes later is sent. Version
+    /// 1.6.6 has no public API that resets only the metadata. A no-op update of each row would
+    /// send all rows, but it marks each field as changed now, so it can overwrite newer edits
+    /// that other devices made in the new account. So a kept row changes no metadata.
+    /// `deleteLocalData()` clears the metadata with the rows. A restore of the backup after it
+    /// inserts each row as new, so each row uploads to the new account.
     func accountChanged(_ kind: AccountChange.Kind, database: any DatabaseWriter) {
         var change = AccountChange(kind: kind, date: now)
         if kind != .signIn {
@@ -276,8 +345,63 @@ public final class SyncController: SyncEngineDelegate {
                 change.backupError = error.localizedDescription
                 reportIssue(error, "The account change backup failed. The local data is not changed.")
             }
+            accountChangePrompt = AccountChangePrompt(
+                kind: kind,
+                backupURL: change.backupURL,
+                backupError: change.backupError
+            )
+            didPassAccountChangeParentalGate = false
+            isAccountChangeParentalGatePresented = false
+            isAccountChangeAlertPresented = true
         }
         lastAccountChange = change
+    }
+
+    // MARK: - Account change prompt
+
+    /// "Keep on This iPhone": the rows stay, with the known limit above.
+    public func keepLocalDataButtonTapped() {
+        guard accountChangePrompt != nil else { return }
+        accountChangePrompt = nil
+        isAccountChangeAlertPresented = false
+        lastAccountChange?.resolution = .keptLocalData
+    }
+
+    /// "Use New Account" or "Remove from This iPhone": opens the parental gate first.
+    public func removeLocalDataButtonTapped() {
+        guard accountChangePrompt?.canRemoveLocalData == true else { return }
+        didPassAccountChangeParentalGate = false
+        isAccountChangeAlertPresented = false
+        isAccountChangeParentalGatePresented = true
+    }
+
+    /// The parent solved the gate. The data is removed when the gate is dismissed.
+    public func accountChangeParentalGatePassed() {
+        didPassAccountChangeParentalGate = true
+    }
+
+    /// The gate closed. After a pass, this removes the local data. After a cancel, the alert
+    /// shows again, so the parent still makes a choice.
+    public func accountChangeParentalGateDismissed() async {
+        isAccountChangeParentalGatePresented = false
+        guard accountChangePrompt != nil else { return }
+        guard didPassAccountChangeParentalGate else {
+            isAccountChangeAlertPresented = true
+            return
+        }
+        didPassAccountChangeParentalGate = false
+        accountChangePrompt = nil
+        guard let engine else {
+            lastAccountChange?.resolution = .removeFailed(SyncControllerError.notRunning(startError).localizedDescription)
+            return
+        }
+        do {
+            try await engine.deleteLocalData()
+            lastAccountChange?.resolution = .removedLocalData
+        } catch {
+            lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
+            reportIssue(error, "The local data was not removed after an account change.")
+        }
     }
 }
 

@@ -96,6 +96,28 @@ struct GlistenApp: App {
             .onOpenURL { url in
                 appRouter.handleIncomingURL(url)
             }
+            .alert(
+                syncController.accountChangePrompt?.title ?? "",
+                isPresented: $syncController.isAccountChangeAlertPresented,
+                presenting: syncController.accountChangePrompt
+            ) { prompt in
+                if prompt.canRemoveLocalData {
+                    Button(prompt.removeButtonTitle, role: .destructive) {
+                        syncController.removeLocalDataButtonTapped()
+                    }
+                }
+                Button(prompt.keepButtonTitle, role: .cancel) {
+                    syncController.keepLocalDataButtonTapped()
+                }
+            } message: { prompt in
+                Text(prompt.message)
+            }
+            .sheet(
+                isPresented: $syncController.isAccountChangeParentalGatePresented,
+                onDismiss: { Task { await syncController.accountChangeParentalGateDismissed() } }
+            ) {
+                ParentalGateView { syncController.accountChangeParentalGatePassed() }
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active, let profileManager {

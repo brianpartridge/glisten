@@ -264,6 +264,12 @@ public final class DebugMenuViewModel {
             if let error = change.backupError {
                 value += ", backup failed: \(error)"
             }
+            switch change.resolution {
+            case .keptLocalData: value += ", kept local data"
+            case .removedLocalData: value += ", removed local data"
+            case .removeFailed(let error): value += ", remove failed: \(error)"
+            case nil: break
+            }
             rows.append(Row(label: "Last Account Change", value: value))
         }
         state.syncRows = rows

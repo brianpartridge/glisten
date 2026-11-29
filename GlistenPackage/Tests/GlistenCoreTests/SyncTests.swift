@@ -237,12 +237,11 @@ struct SyncControllerTests {
         #expect(manifest.brushingEventCount == 1)
     }
 
-    /// Pins the known limit of an account switch in SQLiteData 1.6.6 (see AGENTS.md, "Account
-    /// changes"). The controller writes no app row and no sync metadata on a switch. So a row
-    /// that synced to the old account and does not change is not sent to the new account.
-    /// A change to this behavior must be a deliberate decision of the owner.
+    /// The delegate itself changes nothing on a switch: it writes no app row and no sync
+    /// metadata. Only the parent's choice removes the local data. If the parent keeps the
+    /// data, this is the known limit (see AGENTS.md, "Account changes").
     @Test
-    func switchAccountsChangesNoRowAndNoMetadata() async throws {
+    func switchAccountsChangesNoRowAndNoMetadataBeforeTheParentChooses() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try addProfile(to: synced)
@@ -274,6 +273,180 @@ struct SyncControllerTests {
         #expect(metadataAfter == metadataBefore)
         #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 1)
         #expect(controller.lastAccountChange?.backupURL != nil)
+    }
+
+    private func switchAccounts(_ controller: SyncController, _ engine: SyncEngine) async {
+        await controller.syncEngine(
+            engine,
+            accountChanged: .switchAccounts(
+                previousUser: CKRecord.ID(recordName: "old"),
+                currentUser: CKRecord.ID(recordName: "new")
+            )
+        )
+    }
+
+    private func metadata(_ synced: SyncedDatabase) async throws -> [SyncMetadata] {
+        try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
+    }
+
+    @Test
+    func switchAccountsAsksTheParent() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+
+        await switchAccounts(controller, engine)
+
+        let prompt = try #require(controller.accountChangePrompt)
+        #expect(controller.isAccountChangeAlertPresented)
+        #expect(!controller.isAccountChangeParentalGatePresented)
+        #expect(prompt.kind == .switchAccounts)
+        #expect(prompt.canRemoveLocalData)
+        #expect(prompt.title == "iCloud Account Changed")
+        #expect(prompt.removeButtonTitle == "Use New Account")
+        #expect(prompt.keepButtonTitle == "Keep on This iPhone")
+        let backup = try #require(prompt.backupURL)
+        #expect(prompt.message.contains(backup.lastPathComponent))
+        #expect(prompt.message.contains("restore the backup"))
+        #expect(prompt.message.contains("does not upload to a new account until it changes"))
+        #expect(controller.lastAccountChange?.resolution == nil)
+    }
+
+    @Test
+    func signOutAsksTheParentWithItsOwnWords() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+
+        await controller.syncEngine(engine, accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
+
+        let prompt = try #require(controller.accountChangePrompt)
+        #expect(prompt.title == "Signed Out of iCloud")
+        #expect(prompt.removeButtonTitle == "Remove from This iPhone")
+        #expect(prompt.message.contains("Your data in iCloud does not change"))
+    }
+
+    @Test
+    func signInAsksNothing() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (controller, engine) = makeController(in: synced)
+
+        await controller.syncEngine(engine, accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "new")))
+
+        #expect(controller.accountChangePrompt == nil)
+        #expect(!controller.isAccountChangeAlertPresented)
+    }
+
+    @Test
+    func aFailedBackupOffersOnlyToKeepTheData() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        // A file where the backup folder must be, so the backup cannot be written.
+        let blocked = synced.directory.url.appending(path: "Blocked")
+        try Data().write(to: blocked)
+        let controller = SyncController(accountChangeBackupDirectory: blocked, appVersion: "1.0", appBuild: "1")
+        let engine = try #require(controller.start(database: synced.database, startImmediately: false))
+
+        await withKnownIssue {
+            await switchAccounts(controller, engine)
+        }
+
+        let prompt = try #require(controller.accountChangePrompt)
+        #expect(!prompt.canRemoveLocalData)
+        #expect(prompt.backupURL == nil)
+        #expect(prompt.message.contains("could not save a backup"))
+        #expect(prompt.message.contains(try #require(prompt.backupError)))
+
+        controller.removeLocalDataButtonTapped()
+
+        #expect(!controller.isAccountChangeParentalGatePresented)
+        #expect(controller.accountChangePrompt != nil)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    @Test
+    func keepOnThisIPhoneKeepsTheRows() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        await switchAccounts(controller, engine)
+
+        controller.keepLocalDataButtonTapped()
+
+        #expect(controller.accountChangePrompt == nil)
+        #expect(!controller.isAccountChangeAlertPresented)
+        #expect(controller.lastAccountChange?.resolution == .keptLocalData)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    @Test
+    func aCancelledParentalGateAsksAgain() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        await switchAccounts(controller, engine)
+
+        controller.removeLocalDataButtonTapped()
+
+        #expect(controller.isAccountChangeParentalGatePresented)
+        #expect(!controller.isAccountChangeAlertPresented)
+
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(!controller.isAccountChangeParentalGatePresented)
+        #expect(controller.isAccountChangeAlertPresented)
+        #expect(controller.accountChangePrompt != nil)
+        #expect(controller.lastAccountChange?.resolution == nil)
+        #expect(try counts(synced) == (1, 1))
+    }
+
+    /// The full "Back up, then ask" path: the rows synced to the old account, the parent
+    /// chooses "Use New Account", and then restores the account change backup. The restore
+    /// inserts each row as new, so each row uploads to the new account.
+    @Test
+    func useNewAccountThenRestoreUploadsEachRow() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        try await engine.syncChanges()
+        let synchronized = try await metadata(synced)
+        #expect(synchronized.count == 2)
+        #expect(synchronized.allSatisfy { $0.hasLastKnownServerRecord })
+
+        await switchAccounts(controller, engine)
+        let backup = try #require(controller.accountChangePrompt?.backupURL)
+        controller.removeLocalDataButtonTapped()
+        controller.accountChangeParentalGatePassed()
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(controller.accountChangePrompt == nil)
+        #expect(!controller.isAccountChangeAlertPresented)
+        #expect(controller.lastAccountChange?.resolution == .removedLocalData)
+        #expect(try counts(synced) == (0, 0))
+        #expect(try await metadata(synced).isEmpty)
+
+        let staged = try BackupPackage.stage(backup, in: synced.directory.url.appending(path: "Work"))
+        try await synced.database.write { db in try BackupPackage.replaceAll(with: staged, in: db) }
+
+        #expect(try counts(synced) == (1, 1))
+        let restored = try await metadata(synced)
+        #expect(restored.count == 2)
+        #expect(restored.allSatisfy { !$0.hasLastKnownServerRecord })
+
+        try await engine.syncChanges()
+
+        let uploaded = try await metadata(synced)
+        #expect(uploaded.count == 2)
+        #expect(uploaded.allSatisfy { $0.hasLastKnownServerRecord })
     }
 
     @Test
