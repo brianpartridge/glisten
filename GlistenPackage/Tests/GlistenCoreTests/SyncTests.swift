@@ -237,6 +237,45 @@ struct SyncControllerTests {
         #expect(manifest.brushingEventCount == 1)
     }
 
+    /// Pins the known limit of an account switch in SQLiteData 1.6.6 (see AGENTS.md, "Account
+    /// changes"). The controller writes no app row and no sync metadata on a switch. So a row
+    /// that synced to the old account and does not change is not sent to the new account.
+    /// A change to this behavior must be a deliberate decision of the owner.
+    @Test
+    func switchAccountsChangesNoRowAndNoMetadata() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try addProfile(to: synced)
+        let (controller, engine) = makeController(in: synced)
+        try await synced.database.write { db in
+            try db.execute(sql: "CREATE TEMP TABLE writeLog (tableName TEXT, kind TEXT)")
+            for table in GlistenSync.tableNames {
+                for kind in ["INSERT", "UPDATE", "DELETE"] {
+                    try db.execute(sql: """
+                        CREATE TEMP TRIGGER "log_\(table)_\(kind)" AFTER \(kind) ON "\(table)"
+                        BEGIN INSERT INTO writeLog VALUES ('\(table)', '\(kind)'); END
+                        """)
+                }
+            }
+        }
+        let metadataBefore = try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
+
+        await controller.syncEngine(
+            engine,
+            accountChanged: .switchAccounts(
+                previousUser: CKRecord.ID(recordName: "old"),
+                currentUser: CKRecord.ID(recordName: "new")
+            )
+        )
+
+        let log = try await synced.database.write { db in try Int.fetchOne(db, sql: "SELECT count(*) FROM writeLog") }
+        #expect(log == 0)
+        let metadataAfter = try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
+        #expect(metadataAfter == metadataBefore)
+        #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 1)
+        #expect(controller.lastAccountChange?.backupURL != nil)
+    }
+
     @Test
     func signOutWritesABackupAndKeepsTheRows() async throws {
         let synced = try SyncedDatabase()

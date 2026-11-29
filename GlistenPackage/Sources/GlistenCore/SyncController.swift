@@ -249,6 +249,16 @@ public final class SyncController: SyncEngineDelegate {
 
     /// Records the change. A sign out or a switch writes a backup and keeps all local rows.
     /// This never calls `deleteLocalData()`.
+    ///
+    /// Known limit (SQLiteData 1.6.6): the kept rows keep the sync metadata of the previous
+    /// account. A row that synced to that account and does not change later is not sent to
+    /// the new account. A row that changes later is sent: the engine clears the old server
+    /// record on `zoneNotFound` or `unknownItem` and sends the row again. A sign in after a
+    /// sign out sends only rows that never synced. Version 1.6.6 has no public API that resets
+    /// only the metadata. `deleteLocalData()` deletes the rows too. A no-op update of each row
+    /// would send all rows, but it marks each field as changed now, so it can overwrite newer
+    /// edits that other devices made in the new account. So this keeps the rows and changes
+    /// no metadata. The account change backup holds all rows. The owner decides on a fix.
     func accountChanged(_ kind: AccountChange.Kind, database: any DatabaseWriter) {
         var change = AccountChange(kind: kind, date: now)
         if kind != .signIn {
