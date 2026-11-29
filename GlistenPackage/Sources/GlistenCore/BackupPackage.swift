@@ -518,6 +518,10 @@ public enum BackupPackage {
     ///
     /// `newest` is never removed, and it uses one of the `keep` places. A clock that moved back
     /// gives the new backup an older name, and a sort by name alone would remove it.
+    ///
+    /// Only complete packages use the `keep` places. An incomplete package, from an
+    /// interrupted write, is not counted and is not removed, so it cannot push a complete
+    /// backup out.
     static func pruneSafetyBackups(
         in directory: URL,
         keep: Int,
@@ -526,7 +530,8 @@ public enum BackupPackage {
     ) throws {
         let fileManager = FileManager.default
         let keptName = newest?.lastPathComponent
-        let names = try backupNames(in: directory, prefix: prefix).filter { $0 != keptName }
+        let names = try backupNames(in: directory, prefix: prefix)
+            .filter { $0 != keptName && isComplete(directory.appending(path: $0)) }
         let othersToKeep = max(0, keep - (keptName == nil ? 0 : 1))
         for name in names.dropFirst(othersToKeep) {
             try fileManager.removeItem(at: directory.appending(path: name))

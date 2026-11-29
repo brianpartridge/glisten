@@ -1055,6 +1055,33 @@ struct AutomaticBackupTests {
         #expect(try write(manager, in: directory.url, at: later) != nil)
     }
 
+    /// An incomplete package must not use a retention place, so the limit keeps that many
+    /// complete backups.
+    @Test
+    func incompleteBackupDoesNotPushOutACompleteBackup() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        let limit = BackupPackage.automaticBackupLimit
+        for day in 0..<limit {
+            #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
+        }
+        let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
+            for: testNow.addingTimeInterval(Double(limit) * 24 * 3600 - 3600),
+            prefix: BackupPackage.automaticBackupPrefix
+        ))
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
+        try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
+
+        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(limit) * 24 * 3600)) != nil)
+
+        let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
+        let complete = names.filter { BackupPackage.isComplete(directory.url.appending(path: $0)) }
+        #expect(complete.count == limit)
+        #expect(names.contains(partial.lastPathComponent))
+    }
+
     /// A backup whose name has a time after now, for example after a wrong clock, must not
     /// stop the backups.
     @Test
