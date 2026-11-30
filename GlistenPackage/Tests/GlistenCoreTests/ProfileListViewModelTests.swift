@@ -5,6 +5,7 @@
 
 import Testing
 import Foundation
+import Synchronization
 import Dependencies
 import DependenciesTestSupport
 import SQLiteData
@@ -250,5 +251,46 @@ struct ProfileListViewModelTests {
 
         #expect(scheduler.permissionRequestCount == 1)
         #expect(scheduler.rescheduleAllCallCount == 1)
+    }
+}
+
+/// The picker rows are cached. The cache must not keep a streak from an earlier day.
+@Suite(.dependencies {
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileListViewModelRowsCacheTests {
+    private final class MovableDate: Sendable {
+        private let value: Mutex<Date>
+        init(_ date: Date) { value = Mutex(date) }
+        var now: Date { value.withLock { $0 } }
+        func set(_ date: Date) { value.withLock { $0 = date } }
+    }
+
+    @Test func aNewDayComputesTheRowsAgain() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        for hour in [8, 20] {
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: hour)))
+        }
+        let date = MovableDate(.testDay(0, hour: 7))
+        let vm = withDependencies {
+            $0.date = DateGenerator { date.now }
+        } operation: {
+            ProfileListViewModel(
+                profileManager: manager,
+                navigationStore: NavigationStore(),
+                makePhotoService: { FakePhotoService() }
+            )
+        }
+        #expect(try #require(vm.rows.first).currentStreak == 1)
+
+        date.set(.testDay(0, hour: 19))
+        #expect(try #require(vm.rows.first).currentStreak == 1)
+
+        date.set(.testDay(2, hour: 7))
+        #expect(try #require(vm.rows.first).currentStreak == 0)
     }
 }

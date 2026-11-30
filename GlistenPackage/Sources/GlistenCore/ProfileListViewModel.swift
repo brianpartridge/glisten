@@ -71,9 +71,28 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
+    /// The rows from the last computation, with the fetch value and the day they came from.
+    @ObservationIgnored private var rowsCache: (key: RowsKey, rows: [Row])?
+
     /// The rows of the brusher picker, from the observed fetch.
+    ///
+    /// The view reads this more than one time for each render, so the rows are cached. They
+    /// are computed again only when the fetch value or the day changes. A streak depends on
+    /// the day, not on the time of day.
     public var rows: [Row] {
-        Self.rows(profiles: rowsData.profiles, events: rowsData.events, now: now, calendar: calendar)
+        let key = RowsKey(data: rowsData, day: calendar.startOfDay(for: now), calendar: calendar)
+        if let rowsCache, rowsCache.key == key {
+            return rowsCache.rows
+        }
+        let rows = Self.rows(profiles: key.data.profiles, events: key.data.events, now: now, calendar: calendar)
+        rowsCache = (key, rows)
+        return rows
+    }
+
+    private struct RowsKey: Equatable {
+        let data: RowsRequest.Value
+        let day: Date
+        let calendar: Calendar
     }
 
     /// The profiles for navigation, the selection, and the pager. This is not a fetch on
