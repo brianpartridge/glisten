@@ -137,6 +137,10 @@ struct GlistenApp: App {
                 navigationStore.onboardingCompleted(hasProfiles: !(profileManager?.profiles.isEmpty ?? true))
             }
         }
+        // The onboarding checks read `ProfileManager.profiles`, not a fetch. The app makes
+        // its state before `bootstrapGlisten` opens the database, so a fetch wrapper here
+        // would read no database. The manager exists only after a good bootstrap, and it
+        // follows each profile change, also from iCloud sync.
         .onChange(of: profileManager?.profiles.isEmpty ?? true, initial: true) { _, isEmpty in
             // Profiles from iCloud sync skip the welcome screen and the create sheet.
             if NavigationStore.shouldCompleteOnboarding(

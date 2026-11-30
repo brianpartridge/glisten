@@ -76,8 +76,12 @@ public final class ProfileListViewModel {
         Self.rows(profiles: rowsData.profiles, events: rowsData.events, now: now, calendar: calendar)
     }
 
-    /// The profiles for navigation and the pager. `ProfileManager` reloads them right after
-    /// its own writes and after each committed change, so a new profile opens at once.
+    /// The profiles for navigation, the selection, and the pager. This is not a fetch on
+    /// purpose. After the create sheet saves a profile, `profileCreated` selects it and the
+    /// pager makes its page in the same run loop. A fetch value arrives later, so the pager
+    /// would have no page for the new profile. `ProfileManager` reloads `profiles` right after
+    /// its own writes and after each committed change to the profiles table, also from iCloud
+    /// sync.
     public var profiles: [Profile] { profileManager.profiles }
 
     public init(
