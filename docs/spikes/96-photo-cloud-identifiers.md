@@ -275,3 +275,32 @@ Confidence: medium high.
 - V3 and V4: the cloud ID is stable. Without these, the stored value is not reliable.
 - V5: the speed. If it is slow, the design needs a stronger cache and a background backfill.
 - T4, T5, T8 and T10: the size of the fallback.
+
+## 6. Results of T1, 2026-11-30
+
+Devices: A is an iPhone with iOS 27.2.1. B is an iPad with iPadOS 26.5. Both have full photo access and the same library size, so iCloud Photos is on for both.
+
+| Album kind | Count on both | Local ID same | Cloud ID same |
+|---|---|---|---|
+| User album | 38 | 0 | 38 |
+| Shared album | 19 | 0 | 19 |
+| Smart album | 20 | 20 differ | 0 |
+
+- V1 passes for user and shared albums. The cloud ID text is the same on A and B. Each device maps it back to its own local ID.
+- V3 passes. On A, the cloud ID of all 80 albums is the same in run 1 and run 2. All round trips give "(same)".
+- V5 passes for small batches. One batch of 80 albums takes 5 to 24 ms. The 500 photo batch is not measured.
+- N1, N2 and N3 do not occur.
+- The synced only API is not on B, because it needs iOS 27. The plain API works on iPadOS 26.5.
+
+Facts for the design:
+
+- A smart album has no cloud ID. Its cloud ID text is its local ID, which is different on each device. Store a smart album by its subtype.
+- Two smart albums show only on A. Store the subtype, and show "not on this device" when a device does not have it.
+- One shared album has a cloud ID with the prefix `FS-`. B cannot map this ID back to a local ID, but A can. Treat it as a fallback case. T5 can tell more.
+- The current data shows the defect of #96. B cannot find 26 of the 30 local IDs that A stored, with `3201`. The 4 that B finds were picked on B, and A cannot find them.
+- A photo cloud ID has a third part after the local ID part. This part looks like a content hash.
+
+Not known after T1:
+
+- V2. T1 does not show that a photo cloud ID from A resolves on B. Paste the A report into "Resolve Cloud IDs" on B to test this.
+- V4, rename. T7, delete. T8, limited access. T10, iCloud Photos off.
