@@ -189,10 +189,12 @@ struct ProfileTransferViewModelTests {
         let (vm, _) = makeVM(folders: folders, profileManager: manager)
 
         @Dependency(\.defaultDatabase) var database
+        // A full row, so the profile is readable. A row with no `imageRevealStyle` or
+        // `tintColor` cannot be read (#91).
         try database.write { db in
-            try Profile.insert { ($0.id, $0.name, $0.birthday) } values: { (UUID(), "Ben", testBirthday) }
-                .execute(db)
+            try Profile.insert { Profile(name: "Ben", birthday: testBirthday) }.execute(db)
         }
+        #expect(try database.read { db in try Profile.fetchCount(db) } == 2)
         vm.backUpButtonTapped()
         vm.fileExported(result: .success(URL(fileURLWithPath: "/nonexistent/Glisten.glistenbackup")))
 
