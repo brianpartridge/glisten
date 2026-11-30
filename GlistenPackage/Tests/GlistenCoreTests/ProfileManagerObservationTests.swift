@@ -44,75 +44,51 @@ private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
     try $0.bootstrapDatabase()
 })
 struct ProfileManagerObservationTests {
-    @Test
-    func outsideInsertReloadsProfilesAndSendsAChange() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func outsideInsertReloadsProfiles() async throws {
         let manager = ProfileManager()
-        var changes = manager.changes().makeAsyncIterator()
 
         try writeOutside { db in
             try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
         }
 
-        _ = await changes.next()
+        for await ids in Observations({ manager.profiles.map(\.id) }) where ids == [emmaID] {
+            break
+        }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 
-    @Test
-    func outsideDeleteReloadsProfilesAndSendsAChange() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func outsideDeleteReloadsProfiles() async throws {
         let manager = ProfileManager()
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        var changes = manager.changes().makeAsyncIterator()
-        // The change from addProfile can still be on its way. Wait for a state with Emma.
         #expect(manager.profiles.count == 1)
 
         try writeOutside { db in
             try Profile.find(emmaID).delete().execute(db)
         }
 
-        #expect(await eventually { manager.profiles.isEmpty })
-        _ = await changes.next()
-    }
-
-    @Test
-    func everySubscriberGetsTheChange() async throws {
-        let manager = ProfileManager()
-        var first = manager.changes().makeAsyncIterator()
-        var second = manager.changes().makeAsyncIterator()
-
-        try writeOutside { db in
-            try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
+        for await isEmpty in Observations({ manager.profiles.isEmpty }) where isEmpty {
+            break
         }
-
-        _ = await first.next()
-        _ = await second.next()
+        #expect(manager.profiles.isEmpty)
     }
 
     /// The observation starts before the first load. GRDB sends no initial value, so a sync
     /// commit just after the first load must still reach the observation.
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func aCommitDuringInitIsObserved() async throws {
         let manager = try ProfileManager(afterObservationStart: {
             try writeOutside { db in
                 try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
             }
         })
-        let received = Flag()
-        let task = Task { [changes = manager.changes()] in
-            for await _ in changes {
-                received.value = true
-                return
-            }
-        }
-        defer { task.cancel() }
 
-        #expect(await eventually { received.value })
+        for await count in Observations({ manager.observedChangeCount }) where count >= 1 {
+            break
+        }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
-}
-
-@MainActor
-private final class Flag {
-    var value = false
 }
 
 // MARK: - Profile detail
