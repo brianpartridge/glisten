@@ -98,7 +98,7 @@ struct ProfileListView: View {
                     .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.8))
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        viewModel.profileSelected(row.profile)
+                        viewModel.rowTapped(row)
                     }
             }
         }

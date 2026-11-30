@@ -104,6 +104,26 @@ struct TokenLedgerOverflowTests {
         #expect(manager.tokenBalance(for: profileID) == limit)
     }
 
+    /// The fetch reads the ledger newest first, like the manager. With this ledger, the
+    /// insert order overflows, but newest first does not.
+    @Test
+    func fetchedBalanceUsesTheSameOrderAsTheManager() throws {
+        let manager = ProfileManager()
+        manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
+        manager.addLedgerEntries([
+            TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
+            TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(1)),
+            TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(2))
+        ])
+
+        @Dependency(\.defaultDatabase) var database
+        let fetched = try database.read { db in
+            try ProfileActivityRequest(profileID: profileID).fetch(db)
+        }
+        #expect(manager.tokenBalance(for: profileID) == Int.max)
+        #expect(fetched.tokenBalance == Int.max)
+    }
+
     // MARK: - Balance readers with a ledger that is already bad
 
     @Test

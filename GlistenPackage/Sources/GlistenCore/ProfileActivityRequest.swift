@@ -31,8 +31,13 @@ struct ProfileActivityRequest: FetchKeyRequest {
                 .where { $0.profileID.eq(profileID) }
                 .order { $0.timestamp.desc() }
                 .fetchAll(db),
+            // Newest first, the same order as `ProfileManager.tokenBalance(for:)`. A sum that
+            // overflows on the way gives 0, so the order must match.
             tokenBalance: ProfileManager.balance(
-                of: TokenLedgerEntry.where { $0.profileID.eq(profileID) }.fetchAll(db)
+                of: TokenLedgerEntry
+                    .where { $0.profileID.eq(profileID) }
+                    .order { $0.timestamp.desc() }
+                    .fetchAll(db)
             )
         )
     }

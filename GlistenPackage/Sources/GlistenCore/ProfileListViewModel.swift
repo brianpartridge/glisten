@@ -142,6 +142,13 @@ public final class ProfileListViewModel {
         )
     }
 
+    /// A tap on a picker row. The rows come from a fetch, and `profiles` comes from the
+    /// manager, so a row of a deleted profile can show for a moment. A tap on it does nothing,
+    /// because the pager would have no page for it.
+    public func rowTapped(_ row: Row) {
+        navigateToProfile(id: row.profile.id)
+    }
+
     public func profileSelected(_ profile: Profile) {
         navigationStore.navigateToProfile(id: profile.id)
     }

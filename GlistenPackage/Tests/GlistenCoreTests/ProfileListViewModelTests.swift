@@ -294,3 +294,35 @@ struct ProfileListViewModelRowsCacheTests {
         #expect(try #require(vm.rows.first).currentStreak == 0)
     }
 }
+
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileListViewModelRowTapTests {
+    @Test func aTapOnARowSelectsItsProfile() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        manager.addProfile(Profile(name: "Liam", birthday: testBirthday))
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let row = try #require(vm.rows.first { $0.profile.id == profile.id })
+        vm.rowTapped(row)
+        #expect(vm.navigationStore.selectedProfileId == profile.id)
+    }
+
+    /// The fetch can still show a row after the manager removed its profile.
+    @Test func aTapOnARowOfADeletedProfileDoesNothing() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        manager.addProfile(Profile(name: "Liam", birthday: testBirthday))
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let staleRow = try #require(vm.rows.first { $0.profile.id == profile.id })
+        manager.deleteProfile(profile)
+        vm.rowTapped(staleRow)
+        #expect(vm.navigationStore.selectedProfileId == nil)
+    }
+}
