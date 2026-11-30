@@ -5,6 +5,7 @@
 
 import Dependencies
 import Foundation
+import SQLiteData
 import SwiftUI
 
 @MainActor @Observable
@@ -107,14 +108,24 @@ public final class ProfileDetailViewModel {
         public init() {}
     }
 
-    public var state = ViewState()
+    /// The screen state. The values that come from the database are computed from the
+    /// observed fetch (`summary`), so they update on each committed change, also a change from
+    /// iCloud sync. The other values, for example the sheet, are stored.
+    public var state: ViewState {
+        get {
+            var state = storedState
+            summary?.apply(to: &state)
+            return state
+        }
+        set { storedState = newValue }
+    }
     public var editProfileViewModel: ProfileCreationViewModel?
     public var rewardsShopViewModel: RewardsShopViewModel?
     public let muteWarningViewModel: MuteWarningViewModel
     /// The brushing screen's view model. It exists from the start of a brush until the screen goes away.
     public var brushingActivityViewModel: BrushingActivityViewModel?
-    public var todayBrushingEvents: [BrushingEvent] = []
-    public var previousBrushingEvents: [BrushingEvent] = []
+    public var todayBrushingEvents: [BrushingEvent] { summary?.todayBrushingEvents ?? [] }
+    public var previousBrushingEvents: [BrushingEvent] { summary?.previousBrushingEvents ?? [] }
 
     public let profileManager: ProfileManager
     public let photoService: any PhotoService
@@ -131,10 +142,19 @@ public final class ProfileDetailViewModel {
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
-    /// Listens for database changes, also changes from iCloud sync. It holds the view model
-    /// weakly and ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) fileprivate var changesTask: Task<Void, Never>?
+    /// The profile, its events, and its token balance. The fetch observes the three tables.
+    @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
+    private var storedState = ViewState()
+    /// The "now" of the day-based state. A refresh sets it: the init, `viewAppeared()`, a
+    /// refresh signal, and each action of this screen. A database change does not set it.
+    private var refreshedAt = Date.distantPast
+    /// Counts the refreshes, so a refresh also computes the album availability again.
+    private var refreshGeneration = 0
+    @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
     /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
+    ///
+    /// It is read with `ProfileManager`, not from the fetch. The fetch value arrives
+    /// asynchronously, so after the purchase it can already show the repaired streak.
     @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
     public init(
@@ -158,12 +178,12 @@ public final class ProfileDetailViewModel {
         self.albumTitleProvider = albumTitleProvider
         self.notificationScheduler = notificationScheduler
         self.brushingActivityServices = brushingActivityServices
+        _activity = Fetch(wrappedValue: ProfileActivityRequest.Value(), ProfileActivityRequest(profileID: profileId))
         refreshFromProfile()
     }
 
     deinit {
         refreshTask?.cancel()
-        changesTask?.cancel()
     }
 
     // MARK: - Actions
@@ -333,52 +353,51 @@ public final class ProfileDetailViewModel {
 
     // MARK: - Private
 
+    /// Sets the "now" of the day-based state and reads the Streak Keeper opportunity again.
+    /// The values from the database come from the fetch, so this does not read them.
     private func refreshFromProfile() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        state.profileName = profile.name
-        state.profileTintColorRawValue = profile.tintColor.rawValue
-        state.avatarImageData = profile.avatarImageData
-        let profileEvents = profileManager.events(for: profileId)
-        state.brushingEventCount = profileEvents.count
         let now = self.now
-        state.isBirthday = BirthdayCheck.isBirthday(profile.birthday, referenceDate: now, calendar: calendar)
-        state.todayBrushCount = StreakCalculations.todayBrushCount(
-            from: profileEvents,
+        refreshedAt = now
+        refreshGeneration += 1
+        guard profileManager.getProfile(by: profileId) != nil else { return }
+        streakKeeperOpportunity = StreakKeeperCalculations.opportunity(
+            events: profileManager.events(for: profileId),
             referenceDate: now,
             calendar: calendar
         )
-        let streak = StreakCalculations.currentStreak(from: profileEvents, referenceDate: now, calendar: calendar)
-        state.currentStreak = streak
-        state.tokenBalance = profileManager.tokenBalance(for: profileId)
-        state.showsTokenBalance = profileEvents.count > 0
-        state.showsViewAllActivity = profileEvents.count > 0
-        state.statusMessages = makeStatusMessages(
-            profileName: profile.name,
-            isBirthday: state.isBirthday,
-            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) }
-        )
-        state.todayPrompt = makeTodayPrompt(
-            todayBrushCount: state.todayBrushCount,
-            currentStreak: streak
-        )
-        let opportunity = StreakKeeperCalculations.opportunity(
-            events: profileEvents,
-            referenceDate: now,
-            calendar: calendar
-        )
-        streakKeeperOpportunity = opportunity
-        state.streakKeeperPrompt = makeStreakKeeperPrompt(
-            opportunity: opportunity,
-            tokenBalance: state.tokenBalance,
-            now: now
-        )
-        updateRecentEvents()
     }
 
-    private func makeStreakKeeperPrompt(
+    private struct SummaryKey: Equatable {
+        let activity: ProfileActivityRequest.Value
+        let refreshedAt: Date
+        let refreshGeneration: Int
+    }
+
+    /// The summary of the fetched value at the last refresh date. When the profile is not in
+    /// the database, it keeps the last summary, so a deleted profile keeps its last state.
+    private var summary: Summary? {
+        let key = SummaryKey(activity: activity, refreshedAt: refreshedAt, refreshGeneration: refreshGeneration)
+        if let summaryCache, summaryCache.key == key {
+            return summaryCache.summary
+        }
+        guard let profile = key.activity.profile else { return summaryCache?.summary }
+        let summary = Self.summary(
+            profile: profile,
+            events: key.activity.events,
+            tokenBalance: key.activity.tokenBalance,
+            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) },
+            now: key.refreshedAt,
+            calendar: calendar
+        )
+        summaryCache = (key, summary)
+        return summary
+    }
+
+    nonisolated static func makeStreakKeeperPrompt(
         opportunity: StreakKeeperCalculations.Opportunity?,
         tokenBalance: Int,
-        now: Date
+        now: Date,
+        calendar: Calendar
     ) -> ViewState.StreakKeeperPromptModel? {
         guard let opportunity,
               StreakKeeperCalculations.isRecent(opportunity, referenceDate: now, calendar: calendar)
@@ -401,18 +420,6 @@ public final class ProfileDetailViewModel {
             subtitle: "\(dayName) was missed. Earn \(cost - tokenBalance) more tokens for a Streak Keeper to bring it back.",
             buttonTitle: "View Rewards Shop",
             canAfford: false
-        )
-    }
-
-    private func updateRecentEvents() {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
-        let sorted = profileManager.events(for: profileId)
-        let now = self.now
-        let calendar = self.calendar
-        todayBrushingEvents = sorted.filter { calendar.isDate($0.timestamp, inSameDayAs: now) }
-        previousBrushingEvents = Array(
-            sorted.filter { !calendar.isDate($0.timestamp, inSameDayAs: now) }
-                .prefix(Constants.recentBrushingEventsLimit)
         )
     }
 
@@ -454,7 +461,7 @@ public final class ProfileDetailViewModel {
     }
 
     /// - Parameter albumAvailability: Nil when the profile has no album.
-    private func makeStatusMessages(
+    nonisolated static func makeStatusMessages(
         profileName: String,
         isBirthday: Bool,
         albumAvailability: AlbumAvailability?
@@ -489,7 +496,7 @@ public final class ProfileDetailViewModel {
         return messages
     }
 
-    private func makeTodayPrompt(
+    nonisolated static func makeTodayPrompt(
         todayBrushCount: Int,
         currentStreak: Int
     ) -> ViewState.TodayPromptModel {
@@ -534,12 +541,14 @@ public final class ProfileDetailViewModel {
 }
 
 extension ProfileDetailViewModel {
-    /// Starts the listeners for the life of the view model. Each day signal and each database
-    /// change refreshes the screen state.
+    /// Starts the day listener for the life of the view model. Each signal refreshes the
+    /// day-based state.
     ///
-    /// A database change only refreshes. It never checks for a streak milestone, so a brush
-    /// that arrives from another device shows no celebration. Only `brushingCompleted()` and
-    /// `rewardPurchased()` check for a milestone.
+    /// A database change reaches the screen only through the fetch. It never checks for a
+    /// streak milestone, so a brush that arrives from another device shows no celebration.
+    /// Only `brushingCompleted()` and `rewardPurchased()` check for a milestone. They read the
+    /// events with `ProfileManager`, because the fetch can still hold the value from before
+    /// the write.
     fileprivate func startRefreshListener() {
         guard refreshTask == nil else { return }
         let signals = refreshSignal.signals()
@@ -549,12 +558,90 @@ extension ProfileDetailViewModel {
                 self.refreshFromProfile()
             }
         }
-        let changes = profileManager.changes()
-        changesTask = Task { [weak self] in
-            for await _ in changes {
-                guard let self else { return }
-                self.refreshFromProfile()
-            }
+    }
+}
+
+// MARK: - Summary
+
+extension ProfileDetailViewModel {
+    /// The state that comes from the database, computed from one fetched value.
+    struct Summary: Equatable, Sendable {
+        var profileName: String
+        var profileTintColorRawValue: String
+        var avatarImageData: Data?
+        var brushingEventCount: Int
+        var isBirthday: Bool
+        var todayBrushCount: Int
+        var currentStreak: Int
+        var tokenBalance: Int
+        var showsTokenBalance: Bool
+        var showsViewAllActivity: Bool
+        var statusMessages: [ViewState.StatusMessageModel]
+        var todayPrompt: ViewState.TodayPromptModel
+        var streakKeeperPrompt: ViewState.StreakKeeperPromptModel?
+        var todayBrushingEvents: [BrushingEvent]
+        var previousBrushingEvents: [BrushingEvent]
+
+        func apply(to state: inout ViewState) {
+            state.profileName = profileName
+            state.profileTintColorRawValue = profileTintColorRawValue
+            state.avatarImageData = avatarImageData
+            state.brushingEventCount = brushingEventCount
+            state.isBirthday = isBirthday
+            state.todayBrushCount = todayBrushCount
+            state.currentStreak = currentStreak
+            state.tokenBalance = tokenBalance
+            state.showsTokenBalance = showsTokenBalance
+            state.showsViewAllActivity = showsViewAllActivity
+            state.statusMessages = statusMessages
+            state.todayPrompt = todayPrompt
+            state.streakKeeperPrompt = streakKeeperPrompt
         }
+    }
+
+    /// Computes the screen state from the fetched profile, its events (the newest first), and
+    /// its token balance, for the day of `now`.
+    /// - Parameter albumAvailability: Nil when the profile has no album.
+    nonisolated static func summary(
+        profile: Profile,
+        events: [BrushingEvent],
+        tokenBalance: Int,
+        albumAvailability: AlbumAvailability?,
+        now: Date,
+        calendar: Calendar
+    ) -> Summary {
+        let isBirthday = BirthdayCheck.isBirthday(profile.birthday, referenceDate: now, calendar: calendar)
+        let todayBrushCount = StreakCalculations.todayBrushCount(from: events, referenceDate: now, calendar: calendar)
+        let streak = StreakCalculations.currentStreak(from: events, referenceDate: now, calendar: calendar)
+        let opportunity = StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar)
+        let todayEvents = events.filter { calendar.isDate($0.timestamp, inSameDayAs: now) }
+        let previousEvents = events.filter { !calendar.isDate($0.timestamp, inSameDayAs: now) }
+            .prefix(Constants.recentBrushingEventsLimit)
+        return Summary(
+            profileName: profile.name,
+            profileTintColorRawValue: profile.tintColor.rawValue,
+            avatarImageData: profile.avatarImageData,
+            brushingEventCount: events.count,
+            isBirthday: isBirthday,
+            todayBrushCount: todayBrushCount,
+            currentStreak: streak,
+            tokenBalance: tokenBalance,
+            showsTokenBalance: !events.isEmpty,
+            showsViewAllActivity: !events.isEmpty,
+            statusMessages: makeStatusMessages(
+                profileName: profile.name,
+                isBirthday: isBirthday,
+                albumAvailability: albumAvailability
+            ),
+            todayPrompt: makeTodayPrompt(todayBrushCount: todayBrushCount, currentStreak: streak),
+            streakKeeperPrompt: makeStreakKeeperPrompt(
+                opportunity: opportunity,
+                tokenBalance: tokenBalance,
+                now: now,
+                calendar: calendar
+            ),
+            todayBrushingEvents: todayEvents,
+            previousBrushingEvents: Array(previousEvents)
+        )
     }
 }

@@ -98,7 +98,7 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.showsTokenBalance == true)
     }
 
-    @Test func brushingCompletedRefreshesState() {
+    @Test func brushingCompletedRefreshesState() async throws {
         let (manager, profile) = makeManagerWithProfile()
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -107,6 +107,7 @@ struct ProfileDetailViewModelTests {
         )
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
         vm.brushingCompleted()
+        try await vm.$activity.load()
         #expect(vm.state.brushingEventCount == 1)
         #expect(vm.todayBrushingEvents.count == 1)
     }
@@ -299,7 +300,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.rewardsShopViewModel == nil)
     }
 
-    @Test func purchaseThroughShopRefreshesParentState() throws {
+    @Test func purchaseThroughShopRefreshesParentState() async throws {
         let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
@@ -319,6 +320,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let shop = try #require(vm.rewardsShopViewModel)
         shop.itemTapped(.streakKeeper)
         shop.confirmPurchase()
+        try await vm.$activity.load()
 
         #expect(vm.state.currentStreak == 3)
         #expect(vm.state.tokenBalance == 0)
@@ -383,7 +385,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.state.activeSheet == .rewardsShop)
     }
 
-    @Test func promptClearsAfterPurchase() throws {
+    @Test func promptClearsAfterPurchase() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
@@ -396,6 +398,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let shop = try #require(vm.rewardsShopViewModel)
         shop.itemTapped(.streakKeeper)
         shop.confirmPurchase()
+        try await vm.$activity.load()
 
         #expect(vm.state.streakKeeperPrompt == nil)
         #expect(vm.state.currentStreak == 3)
