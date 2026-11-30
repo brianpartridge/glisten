@@ -83,9 +83,9 @@ struct DebugMenuView: View {
                     }
                 }
 
-                if !viewModel.state.profiles.isEmpty {
+                if !viewModel.profiles.isEmpty {
                     Section {
-                        ForEach(viewModel.state.profiles) { profile in
+                        ForEach(viewModel.profiles) { profile in
                             Button(profile.name) {
                                 viewModel.duplicateProfileButtonTapped(id: profile.id)
                             }
@@ -97,7 +97,7 @@ struct DebugMenuView: View {
                     }
 
                     Section {
-                        ForEach(viewModel.state.profiles) { profile in
+                        ForEach(viewModel.profiles) { profile in
                             Button(profile.name) {
                                 Task { await viewModel.testNotificationButtonTapped(id: profile.id) }
                             }
