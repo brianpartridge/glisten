@@ -300,7 +300,22 @@ Facts for the design:
 - The current data shows the defect of #96. B cannot find 18 of the 19 stored local IDs, with `3201`. The 1 that B finds was picked on B, and A cannot find it.
 - A photo cloud ID has a third part after the local ID part. This part looks like a content hash.
 
-Not known after T1:
+## 7. Results of the cross-device resolve, 2026-11-30
 
-- V2. T1 does not show that a photo cloud ID from A resolves on B. Paste the A report into "Resolve Cloud IDs" on B to test this.
+B resolves the 94 cloud IDs from the A report in one batch of 47 ms.
+
+| Kind | Sent from A | Resolve on B | Result |
+|---|---|---|---|
+| Event photo | 14 | 14 | Same creation date as on A |
+| User album | 38 | 38 | Same title |
+| Shared album | 19 | 18 | The `FS-` album gives `3201` |
+| Smart album | 22 | 0 | Each gives `3201` |
+
+- V2 passes. Each photo resolves to a different local ID on B, with the same creation date as on A.
+- N2 does not occur. No cloud ID resolves to a different item. Each failure is a clean `3201`.
+- The option is viable for user albums, shared albums and photos.
+
+Not known yet:
+
 - V4, rename. T7, delete. T8, limited access. T10, iCloud Photos off.
+- The 500 photo batch. The measured rate is about 0.5 ms for each ID, so 500 IDs take about 250 ms.
