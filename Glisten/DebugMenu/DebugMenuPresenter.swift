@@ -64,6 +64,9 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
             appVersion: info?["CFBundleShortVersionString"] as? String,
             buildNumber: info?["CFBundleVersion"] as? String,
             syncController: syncController,
+            // TEMPORARY: issue #96 spike.
+            photoCloudIdentifierService: RealPhotoCloudIdentifierService(),
+            copyToPasteboard: { UIPasteboard.general.string = $0 },
             dismiss: { [weak self] in
                 self?.presentedController?.dismiss(animated: true)
             }

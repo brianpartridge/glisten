@@ -77,6 +77,17 @@ struct DebugMenuView: View {
                     Text("Sends local changes, then fetches changes from iCloud.")
                 }
 
+                // TEMPORARY: issue #96 spike. Remove with PhotoCloudIDDiagnosticView.
+                if let photoCloudIDViewModel = viewModel.photoCloudIDViewModel {
+                    Section {
+                        NavigationLink("Photo Cloud IDs") {
+                            PhotoCloudIDDiagnosticView(viewModel: photoCloudIDViewModel)
+                        }
+                    } footer: {
+                        Text("Issue #96 spike: converts the stored photo IDs to cloud IDs and back.")
+                    }
+                }
+
                 Section("Data") {
                     Button("Export and Import") {
                         viewModel.exportImportButtonTapped()
