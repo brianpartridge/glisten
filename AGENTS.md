@@ -157,7 +157,7 @@ Data:
 - `SyncController.swift` — `GlistenSync` (container identifier, synced tables) and `SyncController`: the sync engine, its status, and the account change prompt
 - `ReminderSync.swift` — Reschedules reminders when a profile id, name, or reminder changes
 - `ExportFormat.swift` — The JSON export formats (legacy and version 2) and their import
-- `ProfileManager.swift` — `@MainActor @Observable`; the only type that reads and writes the database
+- `ProfileManager.swift` — `@MainActor @Observable`; the only type that writes the database. View models also read it with the SQLiteData fetch wrappers. See "Fetch strategy" below
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
 
@@ -169,7 +169,7 @@ Navigation:
 
 ViewModels (`@MainActor @Observable`, one per screen):
 
-- `ProfileListViewModel.swift` — Root list, profile selection, child VM creation
+- `ProfileListViewModel.swift` — Root list (rows from one `@Fetch` of the profiles and their events), profile selection, child VM creation
 - `ProfileDetailViewModel.swift` — Profile hub: today prompt, streak, token balance, Streak Keeper prompt, recent events, milestone celebration
 - `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss, reminder scheduling
 - `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
@@ -218,7 +218,7 @@ Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `As
 
 ### Persistence
 
-`ProfileManager` is the single source of truth. It stores data in SQLite through SQLiteData and reaches the database with `@Dependency(\.defaultDatabase)`.
+`ProfileManager` owns all writes. It stores data in SQLite through SQLiteData and reaches the database with `@Dependency(\.defaultDatabase)`.
 
 Tables (all `STRICT`, UUID text primary keys):
 
@@ -230,7 +230,7 @@ Tables (all `STRICT`, UUID text primary keys):
 
 Rules:
 
-- `ProfileManager.profiles` is an in-memory array. The manager reloads it after each profile write, and after each committed change to the three tables, also a change from iCloud sync. Events and ledger entries are queried on demand. ViewModels must call their refresh method after their own write. See "iCloud sync" below for the observation.
+- `ProfileManager.profiles` is an in-memory array. The manager reloads it after each profile write, and after each committed change to the three tables, also a change from iCloud sync. Events and ledger entries are queried on demand. A ViewModel that reads with the manager must call its refresh method after its own write. A ViewModel that reads with a fetch wrapper needs no refresh. See "Fetch strategy" below, and "iCloud sync" for the observation.
 - Add a schema change as a new `registerMigration` at the end of `GlistenSchema.makeMigrator`. Never edit a migration that has shipped. Update the `@Table` struct in the same change. Also obey the sync rules for the schema in "iCloud sync" below.
 - A data migration must name its columns, for example `Profile.insert { ($0.id, $0.name) } values: { (id, name) }`. Do not insert a full-row `@Table` value in a migration. A full-row insert names every current column, so it fails when a later migration adds a column. The one exception is the backup restore. See "Backup packages" below.
 - Milestone record: read and write it with `ProfileManager.milestoneRecord(for:)` and `setMilestoneRecord(_:for:)`. A profile edit does not change the record. The record counts only while its start day is a day of the current streak. The migration "Add lastCelebratedMilestone to profiles" adds both columns and copies the old `streakMilestone.<profile UUID>` defaults value one time, with the start of the most recent run of complete days. `StreakMilestoneCalculations` holds the celebration rule. Export and import carry the record.
@@ -244,6 +244,17 @@ Rules:
 - Import reads version 2 and the legacy format (a bare array of `LegacyProfile`, with profiles and events only). `ExportFile.decode` checks the top-level JSON value: an array is legacy, and an object must name a known `formatVersion`. Use `ProfileManager.exportProfileCount(in:)` to count the profiles in a file.
 - Import makes the database hold exactly the rows of the file, in one write transaction, so an error changes nothing. It is a diff restore: a new row is inserted with its columns named. A row that is already in the database gets `find(id).update` of only the columns that the format carries, and only when a value differs. Then it deletes the live rows that the file does not have: ledger entries, then events, then profiles. A column that the format does not carry keeps its live value on an existing row, and gets its database default on a new row. The legacy format has no ledger, so all ledger entries are deleted. Before a write, the import rejects a version 2 file when a ledger entry links to an event that the file does not have (`ExportV2.validateLinks`). Otherwise the restore deletes that live event, and the foreign key clears the link with no error. Before a write, the import also rejects a file, legacy or version 2, that has one profile, event, or ledger entry id more than one time across all its profiles (`ExportFile.validateUniqueIDs`). A second copy of a row that is already in the database would update that row with no error.
 - Export reads all tables in one read transaction and throws on a read error, so a failed read never gives a partial file.
+
+Fetch strategy (issue #84):
+
+- A screen that shows database data must update on each committed change to each table that it shows, also a change from iCloud sync. A plain `database.read` or a `ProfileManager` read does not update. Do not call one from a view `body`.
+- Use the SQLiteData fetch wrappers in the view model, marked `@ObservationIgnored`: `@FetchAll` for rows of one table, `@FetchOne` for one value, and `@Fetch` with a `FetchKeyRequest` when a screen needs more than one query. A `@Fetch` reads all its queries in one transaction and observes each table that they read. The brusher picker uses one `@Fetch` (`ProfileListViewModel.RowsRequest`) for the profiles and their events.
+- The wrappers start with a synchronous read at init, and later changes arrive asynchronously. Put the math, for example the streak, in a computed property or a `nonisolated static` function in `GlistenCore` that takes the fetched value, `now`, and `calendar` (see `ProfileListViewModel.rows(profiles:events:now:calendar:)`). Do not compute it in the view.
+- Use a `@Selection` type when a screen needs only some columns (see `DebugMenuViewModel.profiles`).
+- Writes do not change. They go through `ProfileManager` and name their columns.
+- Navigation that must see a new profile at once, in the same run loop as the write, reads `ProfileManager.profiles`. `ProfileListViewModel.profiles` does this for the pager and the selection.
+- `ProfileDetailViewModel`, `BrushingHistoryViewModel`, and `RewardsShopViewModel` still refresh from `ProfileManager.changes()`. They update on each change, but they read again with the manager. Move them to fetch wrappers when you change them.
+- Tests: after a write, call `try await viewModel.$property.load()` before the check. To check the live path with no `load()`, wait on `Observations { viewModel.rows }` for the expected value, and give the test a `.timeLimit`. Do not sleep. See `ProfileListViewModelTests`.
 
 Backup packages (`BackupPackage.swift`):
 
@@ -287,7 +298,7 @@ Glisten syncs all data to the private database of the CloudKit container `iCloud
   Known limit: while the removal waits for `deleteLocalData()`, another caller (for example a brush) can still write a row. That change has the late task problem above. No test covers it.
 - Engine facts (SQLiteData 1.6.6): `stop()` does nothing when the engine is stopped. It does not wait for an event that the engine already handles, so a fetch that started before the stop can still write. `start()` does nothing when the engine runs. `isRunning` is true from `start()` until `stop()`. A local write while the engine is stopped is not lost: a trigger queues it in an unstructured task that writes a `PendingRecordZoneChange`, and a later `start()` sends it. But `start()` does not wait for that task. A task that writes after `start()` has read and cleared the table is sent only at the next start. Upstream (after 1.6.6) handles these changes at commit. `deleteLocalData()` calls `stop()`, drops the triggers, erases the metadatabase, deletes the rows of the synced tables, makes the triggers again, and always calls `start()` at the end. So after a removal the engine runs, also when it was stopped before. `SyncPauseTests` checks the pause with the mock CloudKit container.
 - A deleted iCloud zone deletes the local rows, and no hook can stop it. The automatic backups are the safety net.
-- Observation: `ProfileManager` observes the three tables with `DatabaseRegionObservation`. The init starts the observation before the first load, because GRDB sends no initial value. A sync commit between a load and a later start would be missed. After each committed change it reloads `profiles` and sends a value to each stream from `changes()`. A change from the manager itself also sends a value, so a subscriber must only refresh, never write. `ProfileDetailViewModel` (from `viewAppeared()`), `BrushingHistoryViewModel`, and `RewardsShopViewModel` subscribe while they are alive. Each task holds its view model weakly and is cancelled at `deinit`.
+- Observation: `ProfileManager` observes the three tables with `DatabaseRegionObservation`. The init starts the observation before the first load, because GRDB sends no initial value. A sync commit between a load and a later start would be missed. After each committed change it reloads `profiles` and sends a value to each stream from `changes()`. A change from the manager itself also sends a value, so a subscriber must only refresh, never write. `ProfileDetailViewModel` (from `viewAppeared()`), `BrushingHistoryViewModel`, `RewardsShopViewModel`, and `ReminderSync` subscribe while they are alive. The fetch wrappers do not use this stream: they observe the database themselves. Each task holds its view model weakly and is cancelled at `deinit`.
 - Side effects of a remote change: a remote change only refreshes. It never checks for a streak milestone. Only `brushingCompleted()` and `rewardPurchased()` check, so a brush from another device shows no celebration. `ReminderSync` reschedules reminders. A synced profile skips the create screen, so nothing asked for notification permission. In the foreground, a change that leaves a profile with an enabled reminder first calls `requestPermissionIfNeeded()`, then reschedules. A change in the background asks at the next `ReminderSync.appBecameActive()`. The request asks only when the permission is not determined, so a denial is never asked again. The onboarding create sheet opens only when there are no profiles (`NavigationStore.onboardingCompleted(hasProfiles:)`). If profiles arrive by sync before onboarding is done, `GlistenApp` sets `hasCompletedOnboarding` and opens no create sheet.
 - Album and photo identifiers sync as they are, but they are local to one device. When `PhotoService.albumAvailability(for:)` gives `.notFound`, the profile screen shows "Choose <name>'s album on this iPhone". A tap opens the parental gate, then the edit screen. The edit screen shows "Album not found on this iPhone" with the picker. `.notFound` needs full photo access. With limited or no access the answer is `.noAccess`, and no message shows. Never clear a stored identifier automatically, because the album is still on the other device.
 
