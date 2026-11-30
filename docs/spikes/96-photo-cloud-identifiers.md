@@ -297,7 +297,7 @@ Facts for the design:
 - A smart album has no cloud ID. Its cloud ID text is its local ID, which is different on each device. Store a smart album by its subtype.
 - Two smart albums show only on A. Store the subtype, and show "not on this device" when a device does not have it.
 - One shared album has a cloud ID with the prefix `FS-`. B cannot map this ID back to a local ID, but A can. Treat it as a fallback case. T5 can tell more.
-- The current data shows the defect of #96. B cannot find 26 of the 30 local IDs that A stored, with `3201`. The 4 that B finds were picked on B, and A cannot find them.
+- The current data shows the defect of #96. B cannot find 18 of the 19 stored local IDs, with `3201`. The 1 that B finds was picked on B, and A cannot find it.
 - A photo cloud ID has a third part after the local ID part. This part looks like a content hash.
 
 Not known after T1:
