@@ -259,14 +259,41 @@ struct ProfileDetailMilestoneTests {
         let viewModel = makeViewModel(manager, profile)
         #expect(viewModel.state.currentStreak == 0)
 
-        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
-        viewModel.rewardPurchased()
+        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
         #expect(viewModel.state.currentStreak == 80)
         #expect(viewModel.state.streakMilestoneMessage == nil)
         #expect(viewModel.state.showStreakMilestone == false)
         #expect(manager.lastCelebratedMilestone(for: profile.id) == 30)
+    }
+
+    /// The screen starts with no events. Then sync adds a 7-day streak that ends two days ago,
+    /// with no milestone record. A purchase through the shop must use the gap that the redeem
+    /// filled, not a snapshot from before the sync. The broken streak already reached 7, so
+    /// the restore must not show 7.
+    @Test func streakKeeperRestoreAfterSyncedEventsDoesNotRepeatAnOldMilestone() async throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let viewModel = makeViewModel(manager, profile)
+        #expect(viewModel.state.currentStreak == 0)
+
+        addCompleteDays(-8 ... -2, to: profile.id, in: manager)
+        addTokens(manager, profile)
+        viewModel.tokensTapped()
+        let shop = try #require(viewModel.rewardsShopViewModel)
+        try await shop.$activity.load()
+        shop.itemTapped(.streakKeeper)
+        shop.confirmPurchase()
+        #expect(shop.state.errorMessage == nil)
+
+        try await viewModel.$activity.load()
+        #expect(viewModel.state.currentStreak == 8)
+        #expect(viewModel.state.streakMilestoneMessage == nil)
+        #expect(viewModel.state.showStreakMilestone == false)
+        #expect(manager.milestoneRecord(for: profile.id) == record(7, -8))
     }
 
     @Test func streakKeeperRestoreAfterBrushingTodayDoesNotRepeatAnOldMilestone() async throws {
@@ -287,8 +314,8 @@ struct ProfileDetailMilestoneTests {
         #expect(viewModel.state.streakMilestoneMessage == nil)
         #expect(manager.milestoneRecord(for: profile.id) == record(30, -80))
 
-        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
-        viewModel.rewardPurchased()
+        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
         #expect(viewModel.state.currentStreak == 81)
@@ -308,8 +335,8 @@ struct ProfileDetailMilestoneTests {
         let viewModel = makeViewModel(manager, profile)
         #expect(viewModel.state.currentStreak == 3)
 
-        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
-        viewModel.rewardPurchased()
+        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
         #expect(viewModel.state.currentStreak == 44)
@@ -328,8 +355,8 @@ struct ProfileDetailMilestoneTests {
         addTokens(manager, profile)
         let viewModel = makeViewModel(manager, profile)
 
-        try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
-        viewModel.rewardPurchased()
+        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
         #expect(viewModel.state.currentStreak == 7)
@@ -473,15 +500,15 @@ struct ProfileDetailMilestoneReviewTests {
             ])
             clock.set(day(0, hour: 7))
 
-            try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
-            viewModel.rewardPurchased()
+            let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            viewModel.rewardPurchased(.streakKeeper(opportunity))
             try await viewModel.$activity.load()
             #expect(viewModel.state.currentStreak == 3)
             #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
             viewModel.state.streakMilestoneMessage = nil
 
-            try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
-            viewModel.rewardPurchased()
+            let secondOpportunity = try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            viewModel.rewardPurchased(.streakKeeper(secondOpportunity))
             try await viewModel.$activity.load()
             #expect(viewModel.state.currentStreak == 9)
             #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 7))

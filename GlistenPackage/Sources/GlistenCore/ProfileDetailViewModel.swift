@@ -151,12 +151,6 @@ public final class ProfileDetailViewModel {
     /// Counts the refreshes, so a refresh also computes the album availability again.
     private var refreshGeneration = 0
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
-    /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
-    ///
-    /// It is read with `ProfileManager`, not from the fetch. The fetch value arrives
-    /// asynchronously, so after the purchase it can already show the repaired streak.
-    @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
-
     public init(
         profileManager: ProfileManager,
         profileId: UUID,
@@ -263,8 +257,8 @@ public final class ProfileDetailViewModel {
         rewardsShopViewModel = RewardsShopViewModel(
             profileManager: profileManager,
             profileId: profileId,
-            onPurchaseCompleted: { [weak self] _ in
-                self?.rewardPurchased()
+            onPurchaseCompleted: { [weak self] purchase in
+                self?.rewardPurchased(purchase)
             },
             onDismiss: { [weak self] in
                 self?.rewardsShopDismissed()
@@ -278,19 +272,25 @@ public final class ProfileDetailViewModel {
         rewardsShopViewModel = nil
     }
 
-    public func rewardPurchased() {
-        let opportunity = streakKeeperOpportunity
+    /// Refreshes after a purchase and checks for a streak milestone.
+    ///
+    /// The Streak Keeper gap comes from `purchase`, the value of the redeem transaction. A
+    /// snapshot from an earlier refresh can be stale, for example after a sync added events.
+    public func rewardPurchased(_ purchase: RewardPurchase) {
         refreshFromProfile()
         updateTipParameters()
         // When the purchase repaired the gap, the broken streak before it already celebrated
         // each milestone up to its length.
         var restoredStreakLength = 0
-        if let opportunity, StreakCalculations.isDayComplete(
-            opportunity.gapDay,
-            events: profileManager.events(for: profileId),
-            calendar: calendar
-        ) {
-            restoredStreakLength = opportunity.brokenStreakLength
+        switch purchase {
+        case .streakKeeper(let opportunity):
+            if StreakCalculations.isDayComplete(
+                opportunity.gapDay,
+                events: profileManager.events(for: profileId),
+                calendar: calendar
+            ) {
+                restoredStreakLength = opportunity.brokenStreakLength
+            }
         }
         checkStreakMilestone(restoredStreakLength: restoredStreakLength)
     }
@@ -353,18 +353,12 @@ public final class ProfileDetailViewModel {
 
     // MARK: - Private
 
-    /// Sets the "now" of the day-based state and reads the Streak Keeper opportunity again.
-    /// The values from the database come from the fetch, so this does not read them.
+    /// Sets the "now" of the day-based state. The values from the database come from the
+    /// fetch, so this does not read them.
     private func refreshFromProfile() {
         let now = self.now
         refreshedAt = now
         refreshGeneration += 1
-        guard profileManager.getProfile(by: profileId) != nil else { return }
-        streakKeeperOpportunity = StreakKeeperCalculations.opportunity(
-            events: profileManager.events(for: profileId),
-            referenceDate: now,
-            calendar: calendar
-        )
     }
 
     private struct SummaryKey: Equatable {

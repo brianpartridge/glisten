@@ -45,7 +45,7 @@ struct RewardsShopViewModelTests {
     private func makeVM(
         _ manager: ProfileManager,
         _ profile: Profile,
-        onPurchaseCompleted: ((RewardItem) -> Void)? = nil,
+        onPurchaseCompleted: ((RewardPurchase) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) -> RewardsShopViewModel {
         RewardsShopViewModel(
@@ -155,7 +155,7 @@ struct RewardsShopViewModelTests {
     @Test func confirmPurchaseRedeemsAndReportsResult() async throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
-        let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
+        let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0.item) })
 
         vm.itemTapped(.streakKeeper)
         vm.confirmPurchase()
@@ -182,7 +182,7 @@ struct RewardsShopViewModelTests {
     @Test func purchaseFailsGracefullyWhenTokensSpentElsewhere() async throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
-        let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
+        let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0.item) })
         vm.itemTapped(.streakKeeper)
         // Balance drops after confirmation was shown.
         manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: -40, reason: .streakKeeperRedemption, timestamp: testNow)])

@@ -88,7 +88,7 @@ public final class RewardsShopViewModel {
 
     private let profileManager: ProfileManager
     private let profileId: UUID
-    private let onPurchaseCompleted: ((RewardItem) -> Void)?
+    private let onPurchaseCompleted: ((RewardPurchase) -> Void)?
     private let onDismiss: (() -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
@@ -100,7 +100,7 @@ public final class RewardsShopViewModel {
     public init(
         profileManager: ProfileManager,
         profileId: UUID,
-        onPurchaseCompleted: ((RewardItem) -> Void)? = nil,
+        onPurchaseCompleted: ((RewardPurchase) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         self.profileManager = profileManager
@@ -132,6 +132,7 @@ public final class RewardsShopViewModel {
         state.confirmation = nil
 
         do {
+            let purchase: RewardPurchase
             switch confirmation.item {
             case .streakKeeper:
                 let opportunity = try profileManager.redeemStreakKeeper(
@@ -143,8 +144,9 @@ public final class RewardsShopViewModel {
                     title: "Streak saved!",
                     message: "Your streak is back to \(opportunity.resultingStreakLength) days."
                 )
+                purchase = .streakKeeper(opportunity)
             }
-            onPurchaseCompleted?(confirmation.item)
+            onPurchaseCompleted?(purchase)
         } catch RewardError.insufficientTokens {
             state.errorMessage = "Not enough tokens for that yet."
         } catch RewardError.streakKeeperNotEligible {
@@ -285,5 +287,18 @@ extension RewardsShopViewModel {
             },
             streakKeeperOpportunity: opportunity
         )
+    }
+}
+
+/// A completed purchase, with what the purchase changed.
+public enum RewardPurchase: Equatable, Sendable {
+    /// The Streak Keeper repaired this gap. The opportunity comes from the redeem transaction,
+    /// so it is the gap that the purchase filled, not an older snapshot.
+    case streakKeeper(StreakKeeperCalculations.Opportunity)
+
+    public var item: RewardItem {
+        switch self {
+        case .streakKeeper: .streakKeeper
+        }
     }
 }
