@@ -5,6 +5,7 @@
 
 import Testing
 import Foundation
+import Dependencies
 import DependenciesTestSupport
 import SQLiteData
 @testable import GlistenCore
@@ -176,6 +177,28 @@ struct ProfileTransferViewModelTests {
         #expect(vm.state.resultMessage == "Backed up 1 profile.")
         #expect(vm.exportDocument == nil)
         #expect(contents(of: folders.work).isEmpty)
+    }
+
+    /// The message counts the profiles in the package, also a profile that arrived by sync
+    /// after the screen opened.
+    @Test func backupMessageCountsTheProfilesInThePackage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(name: "Alice", birthday: testBirthday))
+        let (vm, _) = makeVM(folders: folders, profileManager: manager)
+
+        @Dependency(\.defaultDatabase) var database
+        // A full row, so the profile is readable. A row with no `imageRevealStyle` or
+        // `tintColor` cannot be read (#91).
+        try database.write { db in
+            try Profile.insert { Profile(name: "Ben", birthday: testBirthday) }.execute(db)
+        }
+        #expect(try database.read { db in try Profile.fetchCount(db) } == 2)
+        vm.backUpButtonTapped()
+        vm.fileExported(result: .success(URL(fileURLWithPath: "/nonexistent/Glisten.glistenbackup")))
+
+        #expect(vm.state.resultMessage == "Backed up 2 profiles.")
     }
 
     @Test func fileExportedFailureShowsErrorAndRemovesTheTemporaryPackage() throws {

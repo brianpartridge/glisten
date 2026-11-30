@@ -9,6 +9,7 @@
 #if DEBUG_MENU
 import Dependencies
 import Foundation
+import SQLiteData
 
 // MARK: - Brush duration override
 
@@ -112,7 +113,7 @@ public final class DebugMenuViewModel {
             public var id: Self { self }
         }
 
-        public struct ProfileRow: Equatable, Sendable, Identifiable {
+        @Selection public struct ProfileRow: Equatable, Sendable, Identifiable {
             public let id: UUID
             public let name: String
         }
@@ -124,7 +125,6 @@ public final class DebugMenuViewModel {
         public var defaultBrushingDuration: TimeInterval = 0
         public var brushingControlStyle: BrushingControlStyle = .legacy
         public var brushingControlStyleOptions: [BrushingControlStyle] = BrushingControlStyle.allCases
-        public var profiles: [ProfileRow] = []
         public var statusMessage: String?
         public var activeSheet: ActiveSheet?
         /// The iCloud sync facts: account, engine, last sync, errors. Empty with no controller.
@@ -154,6 +154,11 @@ public final class DebugMenuViewModel {
     private let safetyBackupDirectory: URL
     private let syncController: SyncController?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    /// The profiles that the duplicate and notification rows show. The fetch observes the
+    /// table, so a profile from iCloud sync or an import shows at once.
+    @ObservationIgnored @FetchAll(
+        Profile.select { ViewState.ProfileRow.Columns(id: $0.id, name: $0.name) }
+    ) public var profiles
     @ObservationIgnored nonisolated(unsafe) private var syncStatusTask: Task<Void, Never>?
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
@@ -182,7 +187,6 @@ public final class DebugMenuViewModel {
         state.brushingDuration = brushingDurationOverride.value
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
         state.brushingControlStyle = brushingControlStyleOverride.value
-        refreshProfiles()
         refreshSyncStatus()
         if let syncController {
             syncStatusTask = Task { [weak self] in
@@ -340,7 +344,6 @@ public final class DebugMenuViewModel {
                 isStreakKeeper: event.isStreakKeeper
             ))
         }
-        refreshProfiles()
         state.statusMessage = "Added \(copy.name)."
     }
 
@@ -370,17 +373,10 @@ public final class DebugMenuViewModel {
     public func transferSheetDismissed() {
         state.activeSheet = nil
         profileTransferViewModel = nil
-        refreshProfiles()
         if let selectedProfileId = navigationStore.selectedProfileId,
            profileManager.getProfile(by: selectedProfileId) == nil {
             navigationStore.clearNavigation()
         }
-    }
-
-    // MARK: - Private
-
-    private func refreshProfiles() {
-        state.profiles = profileManager.profiles.map { ViewState.ProfileRow(id: $0.id, name: $0.name) }
     }
 }
 #endif

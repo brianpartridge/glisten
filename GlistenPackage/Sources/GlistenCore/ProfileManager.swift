@@ -13,8 +13,10 @@ import SQLiteData
 
 /// Manages profile data persistence using SQLite via SQLiteData.
 ///
-/// The manager observes the three tables. Each committed change, also a change that iCloud
-/// sync writes, reloads `profiles` and is sent to each stream from `changes()`.
+/// The manager observes the profiles table. Each committed change, also a change that iCloud
+/// sync writes, reloads `profiles`. Screens read their data with the SQLiteData fetch
+/// wrappers. `profiles` is for navigation, which must see a new profile in the same run loop
+/// as the write that made it. See "Fetch strategy" in AGENTS.md.
 @MainActor @Observable
 public final class ProfileManager {
     public var profiles: [Profile] = []
@@ -22,7 +24,8 @@ public final class ProfileManager {
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     /// Stops the table observation when the manager goes away.
     @ObservationIgnored private var observation: AnyDatabaseCancellable?
-    @ObservationIgnored private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+    /// Counts the committed changes that the observation saw. Tests read it.
+    private(set) var observedChangeCount = 0
 
     public init() {
         startObservation()
@@ -39,31 +42,10 @@ public final class ProfileManager {
 
     // MARK: - Change Observation
 
-    /// A stream that gets one value after each committed change to the profiles, events, or
-    /// ledger entries. `profiles` is already reloaded when the value arrives. A change from
-    /// this manager also sends a value, so a subscriber must only refresh, never write.
-    /// The stream keeps only the newest value. It ends when the subscriber cancels it.
-    public func changes() -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let id = UUID()
-        changeContinuations[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.changeContinuations[id] = nil
-            }
-        }
-        return stream
-    }
-
     /// Starts before the first load. GRDB sends no initial value, so a change that commits
     /// between a load and a later start would be missed.
     private func startObservation() {
-        let regions: [any DatabaseRegionConvertible] = [
-            GRDB.Table<Row>(Profile.tableName),
-            GRDB.Table<Row>(BrushingEvent.tableName),
-            GRDB.Table<Row>(TokenLedgerEntry.tableName),
-        ]
-        observation = DatabaseRegionObservation(tracking: regions).start(
+        observation = DatabaseRegionObservation(tracking: GRDB.Table<Row>(Profile.tableName)).start(
             in: database,
             onError: { error in
                 reportIssue(error)
@@ -77,10 +59,8 @@ public final class ProfileManager {
     }
 
     private func databaseChanged() {
+        observedChangeCount += 1
         loadProfiles()
-        for continuation in changeContinuations.values {
-            continuation.yield()
-        }
     }
 
     // MARK: - Profile Management

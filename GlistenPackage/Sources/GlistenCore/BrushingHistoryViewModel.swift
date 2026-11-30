@@ -5,6 +5,7 @@
 
 import Dependencies
 import Foundation
+import SQLiteData
 
 @MainActor @Observable
 public final class BrushingHistoryViewModel {
@@ -34,17 +35,29 @@ public final class BrushingHistoryViewModel {
         public init() {}
     }
 
-    public var state = ViewState()
-    public var groupedEvents: [(String, [BrushingEvent])] = []
+    /// The screen state. The values that come from the database are computed from the
+    /// observed fetch, so they update on each committed change, also a change from iCloud
+    /// sync. The other values, for example the sheet, are stored.
+    public var state: ViewState {
+        get {
+            var state = storedState
+            summary?.apply(to: &state)
+            return state
+        }
+        set { storedState = newValue }
+    }
+    /// The events by month, the newest first.
+    public var groupedEvents: [(String, [BrushingEvent])] { summary?.groupedEvents ?? [] }
 
     public let photoServiceForRows: any PhotoService
     public let profileManager: ProfileManager
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
-    /// Refreshes on each database change, also a change from iCloud sync. It holds the view
-    /// model weakly and ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) private var changesTask: Task<Void, Never>?
+    /// The profile and its events. The fetch observes the tables.
+    @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
+    private var storedState = ViewState()
+    @ObservationIgnored private var summaryCache: (activity: ProfileActivityRequest.Value, summary: Summary)?
 
     public init(
         profileManager: ProfileManager,
@@ -56,18 +69,7 @@ public final class BrushingHistoryViewModel {
         self.profileId = profileId
         self.photoServiceForRows = photoService
         self.onEventsChanged = onEventsChanged
-        refreshFromProfile()
-        let changes = profileManager.changes()
-        changesTask = Task { [weak self] in
-            for await _ in changes {
-                guard let self else { return }
-                self.refreshFromProfile()
-            }
-        }
-    }
-
-    deinit {
-        changesTask?.cancel()
+        _activity = Fetch(wrappedValue: ProfileActivityRequest.Value(), ProfileActivityRequest(profileID: profileId))
     }
 
     // MARK: - Actions
@@ -107,7 +109,6 @@ public final class BrushingHistoryViewModel {
     public func deleteEvent(_ event: BrushingEvent) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
         profileManager.deleteEvent(event)
-        refreshFromProfile()
         onEventsChanged?()
     }
 
@@ -120,19 +121,52 @@ public final class BrushingHistoryViewModel {
             let newEvent = BrushingEvent(profileID: profileId, timestamp: timestamp)
             profileManager.addEvent(newEvent)
         }
-        refreshFromProfile()
         onEventsChanged?()
     }
 
     // MARK: - Private
 
-    private func refreshFromProfile() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        let profileEvents = profileManager.events(for: profileId)
-        state.totalCount = profileEvents.count
-        state.profileTintColorRawValue = profile.tintColor.rawValue
-        state.longestStreak = StreakCalculations.longestStreak(from: profileEvents, calendar: calendar)
-        state.hasEvents = !profileEvents.isEmpty
-        groupedEvents = EventGrouping.groupedByMonth(profileEvents, calendar: calendar)
+    /// The summary of the fetched value. When the profile is not in the database, it keeps
+    /// the last summary, so a deleted profile keeps its last state.
+    private var summary: Summary? {
+        let activity = self.activity
+        if let summaryCache, summaryCache.activity == activity {
+            return summaryCache.summary
+        }
+        guard let profile = activity.profile else { return summaryCache?.summary }
+        let summary = Self.summary(profile: profile, events: activity.events, calendar: calendar)
+        summaryCache = (activity, summary)
+        return summary
+    }
+}
+
+// MARK: - Summary
+
+extension BrushingHistoryViewModel {
+    /// The state that comes from the database, computed from one fetched value.
+    struct Summary: Sendable {
+        var totalCount: Int
+        var profileTintColorRawValue: String
+        var longestStreak: Int
+        var hasEvents: Bool
+        var groupedEvents: [(String, [BrushingEvent])]
+
+        func apply(to state: inout ViewState) {
+            state.totalCount = totalCount
+            state.profileTintColorRawValue = profileTintColorRawValue
+            state.longestStreak = longestStreak
+            state.hasEvents = hasEvents
+        }
+    }
+
+    /// Computes the history from the fetched profile and its events, the newest first.
+    nonisolated static func summary(profile: Profile, events: [BrushingEvent], calendar: Calendar) -> Summary {
+        Summary(
+            totalCount: events.count,
+            profileTintColorRawValue: profile.tintColor.rawValue,
+            longestStreak: StreakCalculations.longestStreak(from: events, calendar: calendar),
+            hasEvents: !events.isEmpty,
+            groupedEvents: EventGrouping.groupedByMonth(events, calendar: calendar)
+        )
     }
 }

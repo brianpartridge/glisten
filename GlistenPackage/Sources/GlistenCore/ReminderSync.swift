@@ -4,12 +4,14 @@
 //
 
 import Foundation
+import SQLiteData
 
 /// Reschedules the reminder notifications when a reminder setting changes, also a change that
 /// iCloud sync brings from another device.
 ///
-/// It compares the profile ids, names, and reminders after each database change. A brushing
-/// event or a ledger change does not reschedule. `rescheduleAll` removes all pending reminders
+/// It reads the profiles with `@FetchAll` and waits on `Observations` of their ids, names, and
+/// reminders. The fetch observes only the profiles table, so a brushing event or a ledger
+/// change does not reschedule. `rescheduleAll` removes all pending reminders
 /// first, so a deleted profile loses its reminders.
 ///
 /// A profile that comes down by sync skips the create screen, so nothing asked for notification
@@ -18,8 +20,8 @@ import Foundation
 /// when the permission is not determined, so a denial is never asked again.
 @MainActor
 public final class ReminderSync {
-    struct Fingerprint: Equatable {
-        struct Entry: Equatable {
+    struct Fingerprint: Equatable, Sendable {
+        struct Entry: Equatable, Sendable {
             let id: UUID
             let name: String
             let reminder: BrushingReminder
@@ -36,7 +38,9 @@ public final class ReminderSync {
 
     private let profileManager: ProfileManager
     private let notificationScheduler: any NotificationScheduler
-    private var fingerprint: Fingerprint
+    /// The profiles, also the ones from iCloud sync. The fetch observes the profiles table.
+    @FetchAll private var profiles: [Profile]
+    private var fingerprint = Fingerprint([])
     /// True between `appBecameActive()` and `appEnteredBackground()`.
     private(set) var isInForeground = false
     nonisolated(unsafe) private var task: Task<Void, Never>?
@@ -44,22 +48,25 @@ public final class ReminderSync {
     public init(profileManager: ProfileManager, notificationScheduler: any NotificationScheduler) {
         self.profileManager = profileManager
         self.notificationScheduler = notificationScheduler
-        self.fingerprint = Fingerprint(profileManager.profiles)
+        fingerprint = Fingerprint(profiles)
     }
 
     deinit {
         task?.cancel()
     }
 
-    /// Starts to listen for database changes. A second call does nothing.
+    /// Starts to listen for profile changes. A second call does nothing.
     public func start() {
         guard task == nil else { return }
-        fingerprint = Fingerprint(profileManager.profiles)
-        let changes = profileManager.changes()
+        fingerprint = Fingerprint(profiles)
+        let fingerprints = Observations<Fingerprint, Never>.untilFinished { @MainActor [weak self] in
+            guard let self else { return .finish }
+            return .next(Fingerprint(self.profiles))
+        }
         task = Task { [weak self] in
-            for await _ in changes {
+            for await current in fingerprints {
                 guard let self else { return }
-                await self.databaseChanged()
+                await self.profilesChanged(to: current)
             }
         }
     }
@@ -78,20 +85,19 @@ public final class ReminderSync {
         isInForeground = false
     }
 
-    private func databaseChanged() async {
-        let current = Fingerprint(profileManager.profiles)
+    private func profilesChanged(to current: Fingerprint) async {
         guard current != fingerprint else { return }
         fingerprint = current
         await reschedule(askingForPermission: isInForeground)
     }
 
     private func reschedule(askingForPermission: Bool) async {
-        let hasEnabledReminder = profileManager.profiles.contains {
+        let hasEnabledReminder = profiles.contains {
             $0.brushingReminder.morningEnabled || $0.brushingReminder.eveningEnabled
         }
         if askingForPermission && hasEnabledReminder {
             _ = await notificationScheduler.requestPermissionIfNeeded()
         }
-        notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
+        notificationScheduler.rescheduleAll(profiles: profiles, events: profileManager.allEvents())
     }
 }

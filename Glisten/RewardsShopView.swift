@@ -49,9 +49,6 @@ struct RewardsShopView: View {
                     }
                 }
             }
-            .onAppear {
-                viewModel.viewAppeared()
-            }
             .confirmationDialog(
                 viewModel.state.confirmation?.title ?? "",
                 isPresented: Binding(

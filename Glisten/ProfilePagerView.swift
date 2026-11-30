@@ -24,6 +24,8 @@ struct ProfilePagerView: View {
         _detailViewModels = State(initialValue: models)
     }
 
+    /// From `ProfileManager.profiles`, not a fetch. The page of a new profile must exist in
+    /// the same run loop as the write that made it. See `ProfileListViewModel.profiles`.
     private var profiles: [Profile] { viewModel.profiles }
 
     private var selectedTintColor: Color {

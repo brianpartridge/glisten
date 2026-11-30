@@ -5,8 +5,10 @@
 
 import Testing
 import Foundation
+import Synchronization
 import Dependencies
 import DependenciesTestSupport
+import SQLiteData
 @testable import GlistenCore
 
 @Suite(.dependencies {
@@ -60,7 +62,6 @@ struct ProfileListViewModelTests {
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.isEmpty)
         manager.addProfile(Profile(name: "New Kid", birthday: testBirthday))
-        vm.refreshProfiles()
         #expect(vm.profiles.count == 1)
         #expect(vm.profiles.first?.name == "New Kid")
     }
@@ -72,7 +73,6 @@ struct ProfileListViewModelTests {
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.count == 1)
         manager.deleteProfile(profile)
-        vm.refreshProfiles()
         #expect(vm.profiles.isEmpty)
     }
 
@@ -83,6 +83,99 @@ struct ProfileListViewModelTests {
         let vm = makeVM(manager: manager)
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
         #expect(detailVM.state.profileName == "Emma")
+    }
+
+    // MARK: - Rows
+
+    @Test func rowsShowEachProfileAtInit() {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let vm = makeVM(manager: manager)
+        #expect(vm.rows == [.init(profile: profile, currentStreak: 0, brushCount: 0)])
+    }
+
+    @Test func rowsUpdateAfterBrushWithoutProfileChange() async throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let vm = makeVM(manager: manager)
+        let profilesBefore = manager.profiles
+
+        for day in [-2, -1] {
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 8)))
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 20)))
+        }
+        try await vm.$rowsData.load()
+
+        #expect(manager.profiles == profilesBefore)
+        let row = try #require(vm.rows.first)
+        #expect(row.brushCount == 4)
+        #expect(row.currentStreak == 2)
+        #expect(row.showsStreak)
+    }
+
+    @Test func rowsUpdateAfterEventDelete() async throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let events = [-2, -1].flatMap { day in
+            [8, 20].map { BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: $0)) }
+        }
+        for event in events {
+            manager.addEvent(event)
+        }
+        let vm = makeVM(manager: manager)
+        #expect(vm.rows.first?.currentStreak == 2)
+
+        let last = try #require(events.last)
+        manager.deleteEvent(last)
+        try await vm.$rowsData.load()
+
+        let row = try #require(vm.rows.first)
+        #expect(row.brushCount == 3)
+        #expect(row.currentStreak == 0)
+        #expect(!row.showsStreak)
+    }
+
+    /// The rows update with no call to `load()`. This is the path that a view uses.
+    @Test(.timeLimit(.minutes(1)))
+    func rowsObserveBrushFromAnotherWriter() async throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        let vm = makeVM(manager: manager)
+        #expect(vm.rows.first?.brushCount == 0)
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try BrushingEvent.insert {
+                ($0.id, $0.profileID, $0.timestamp)
+            } values: {
+                (UUID(), profile.id, Date.testDay(-1))
+            }
+            .execute(db)
+        }
+
+        for await rows in Observations({ vm.rows }) where rows.first?.brushCount == 1 {
+            break
+        }
+        #expect(vm.rows.first?.brushCount == 1)
+    }
+
+    @Test func rowsKeepProfileOrderAndGroupEventsByProfile() {
+        let a = Profile(name: "A", birthday: testBirthday)
+        let b = Profile(name: "B", birthday: testBirthday)
+        let events = [
+            BrushingEvent(profileID: b.id, timestamp: .testDay(0, hour: 8)),
+            BrushingEvent(profileID: b.id, timestamp: .testDay(0, hour: 9)),
+            BrushingEvent(profileID: a.id, timestamp: .testDay(-1, hour: 8)),
+        ]
+        let rows = ProfileListViewModel.rows(profiles: [a, b], events: events, now: testNow, calendar: testCalendar)
+        #expect(rows == [
+            .init(profile: a, currentStreak: 0, brushCount: 1),
+            .init(profile: b, currentStreak: 1, brushCount: 2),
+        ])
     }
 
     // MARK: - Paging
@@ -158,5 +251,78 @@ struct ProfileListViewModelTests {
 
         #expect(scheduler.permissionRequestCount == 1)
         #expect(scheduler.rescheduleAllCallCount == 1)
+    }
+}
+
+/// The picker rows are cached. The cache must not keep a streak from an earlier day.
+@Suite(.dependencies {
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileListViewModelRowsCacheTests {
+    private final class MovableDate: Sendable {
+        private let value: Mutex<Date>
+        init(_ date: Date) { value = Mutex(date) }
+        var now: Date { value.withLock { $0 } }
+        func set(_ date: Date) { value.withLock { $0 = date } }
+    }
+
+    @Test func aNewDayComputesTheRowsAgain() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        for hour in [8, 20] {
+            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: hour)))
+        }
+        let date = MovableDate(.testDay(0, hour: 7))
+        let vm = withDependencies {
+            $0.date = DateGenerator { date.now }
+        } operation: {
+            ProfileListViewModel(
+                profileManager: manager,
+                navigationStore: NavigationStore(),
+                makePhotoService: { FakePhotoService() }
+            )
+        }
+        #expect(try #require(vm.rows.first).currentStreak == 1)
+
+        date.set(.testDay(0, hour: 19))
+        #expect(try #require(vm.rows.first).currentStreak == 1)
+
+        date.set(.testDay(2, hour: 7))
+        #expect(try #require(vm.rows.first).currentStreak == 0)
+    }
+}
+
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileListViewModelRowTapTests {
+    @Test func aTapOnARowSelectsItsProfile() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        manager.addProfile(Profile(name: "Liam", birthday: testBirthday))
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let row = try #require(vm.rows.first { $0.profile.id == profile.id })
+        vm.rowTapped(row)
+        #expect(vm.navigationStore.selectedProfileId == profile.id)
+    }
+
+    /// The fetch can still show a row after the manager removed its profile.
+    @Test func aTapOnARowOfADeletedProfileDoesNothing() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        manager.addProfile(Profile(name: "Liam", birthday: testBirthday))
+        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let staleRow = try #require(vm.rows.first { $0.profile.id == profile.id })
+        manager.deleteProfile(profile)
+        vm.rowTapped(staleRow)
+        #expect(vm.navigationStore.selectedProfileId == nil)
     }
 }

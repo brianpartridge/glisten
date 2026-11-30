@@ -77,7 +77,7 @@ struct DebugMenuViewModelTests {
         let viewModel = makeViewModel(manager: manager)
 
         #expect(viewModel.state.versionText == "v1.0 (7)")
-        #expect(viewModel.state.profiles == [.init(id: profile.id, name: "Emma")])
+        #expect(viewModel.profiles == [.init(id: profile.id, name: "Emma")])
         #expect(viewModel.state.brushingDurationOptions == [5, 10, 30, nil])
     }
 
@@ -143,7 +143,7 @@ struct DebugMenuViewModelTests {
         #expect(store.keys.isEmpty)
     }
 
-    @Test func duplicateProfileCopiesTheProfileAndItsEvents() throws {
+    @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
         let (manager, profile) = makeManagerWithProfile()
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo"))
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
@@ -158,8 +158,35 @@ struct DebugMenuViewModelTests {
         #expect(events.count == 2)
         #expect(events.contains { $0.photoLocalIdentifier == "photo" })
         #expect(events.contains { $0.isStreakKeeper })
-        #expect(viewModel.state.profiles.map(\.name).sorted() == ["Emma", "Emma COPY"])
+        try await viewModel.$profiles.load()
+        #expect(viewModel.profiles.map(\.name).sorted() == ["Emma", "Emma COPY"])
         #expect(viewModel.state.statusMessage == "Added Emma COPY.")
+    }
+
+    /// A profile from another writer, for example iCloud sync, shows with no call to `load()`.
+    @Test(.timeLimit(.minutes(1)))
+    func profilesObserveAnInsertFromAnotherWriter() async throws {
+        let viewModel = makeViewModel(manager: ProfileManager())
+        #expect(viewModel.profiles.isEmpty)
+        let profile = Profile(name: "Ada", birthday: testBirthday)
+
+        ProfileManager().addProfile(profile)
+
+        for await profiles in Observations({ viewModel.profiles }) where !profiles.isEmpty {
+            break
+        }
+        #expect(viewModel.profiles == [.init(id: profile.id, name: "Ada")])
+    }
+
+    @Test func profilesUpdateAfterADelete() async throws {
+        let (manager, profile) = makeManagerWithProfile()
+        let viewModel = makeViewModel(manager: manager)
+        #expect(viewModel.profiles.count == 1)
+
+        manager.deleteProfile(profile)
+        try await viewModel.$profiles.load()
+
+        #expect(viewModel.profiles.isEmpty)
     }
 
     @Test func duplicateProfileDoesNothingForAMissingProfile() {
