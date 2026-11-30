@@ -54,6 +54,10 @@ public final class ProfileTransferViewModel {
             public var kind: Kind
         }
 
+        /// The number of profiles that the last backup or restore wrote. The screen shows it
+        /// only in a result message, so it is set by the action, not read live: a backup uses
+        /// the count in its manifest, and a restore reads `ProfileManager.profiles`, which the
+        /// manager reloads in the same run loop as the restore.
         public var profileCount: Int = 0
         public var activeDialog: ActiveDialog?
         public var importSummary: ImportSummary?
@@ -148,7 +152,6 @@ public final class ProfileTransferViewModel {
         self.copyPickedItem = copyPickedItem
         self.readFile = readFile
         self.syncBeforeRestore = syncBeforeRestore
-        state.profileCount = profileManager.profiles.count
     }
 
     /// A folder in the temporary directory for the transfer screen's files.
@@ -207,6 +210,7 @@ public final class ProfileTransferViewModel {
                 appVersion: appVersion,
                 appBuild: appBuild
             )
+            state.profileCount = try BackupPackage.readManifest(in: packageURL).profileCount
             exportDocument = GlistenBackupDocument(packageURL: packageURL)
             exportFilename = filename
             state.activeDialog = .fileExporter
