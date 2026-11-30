@@ -7,42 +7,80 @@
 
 import Dependencies
 import Foundation
+import GRDB
 import IssueReporting
 import SQLiteData
 
 /// Manages profile data persistence using SQLite via SQLiteData.
+///
+/// The manager observes the three tables. Each committed change, also a change that iCloud
+/// sync writes, reloads `profiles` and is sent to each stream from `changes()`.
 @MainActor @Observable
 public final class ProfileManager {
-    /// The listeners of `dataReplacements()`, by listener.
-    @ObservationIgnored private var replacementContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+    public var profiles: [Profile] = []
 
-    /// Returns a new stream that yields each time an import replaces all data.
-    ///
-    /// A screen that keeps rows from an earlier read, such as the history or the profile
-    /// detail, listens to this stream and reads its rows again. The stream ends when the
-    /// listener's task is cancelled.
-    public func dataReplacements() -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    /// Stops the table observation when the manager goes away.
+    @ObservationIgnored private var observation: AnyDatabaseCancellable?
+    @ObservationIgnored private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+
+    public init() {
+        startObservation()
+        loadProfiles()
+    }
+
+    /// `afterObservationStart` runs between the start of the observation and the first load.
+    /// A test writes there to check that no change is missed.
+    init(afterObservationStart: () throws -> Void) rethrows {
+        startObservation()
+        try afterObservationStart()
+        loadProfiles()
+    }
+
+    // MARK: - Change Observation
+
+    /// A stream that gets one value after each committed change to the profiles, events, or
+    /// ledger entries. `profiles` is already reloaded when the value arrives. A change from
+    /// this manager also sends a value, so a subscriber must only refresh, never write.
+    /// The stream keeps only the newest value. It ends when the subscriber cancels it.
+    public func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
-        replacementContinuations[id] = continuation
+        changeContinuations[id] = continuation
         continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.replacementContinuations[id] = nil }
+            Task { @MainActor [weak self] in
+                self?.changeContinuations[id] = nil
+            }
         }
         return stream
     }
 
-    private func notifyDataReplaced() {
-        for continuation in replacementContinuations.values {
-            continuation.yield()
-        }
+    /// Starts before the first load. GRDB sends no initial value, so a change that commits
+    /// between a load and a later start would be missed.
+    private func startObservation() {
+        let regions: [any DatabaseRegionConvertible] = [
+            GRDB.Table<Row>(Profile.tableName),
+            GRDB.Table<Row>(BrushingEvent.tableName),
+            GRDB.Table<Row>(TokenLedgerEntry.tableName),
+        ]
+        observation = DatabaseRegionObservation(tracking: regions).start(
+            in: database,
+            onError: { error in
+                reportIssue(error)
+            },
+            onChange: { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.databaseChanged()
+                }
+            }
+        )
     }
 
-    public var profiles: [Profile] = []
-
-    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
-
-    public init() {
+    private func databaseChanged() {
         loadProfiles()
+        for continuation in changeContinuations.values {
+            continuation.yield()
+        }
     }
 
     // MARK: - Profile Management
@@ -276,8 +314,11 @@ public final class ProfileManager {
     ///
     /// Reads export format version 2 and the legacy format (a bare array of profiles). The
     /// file is decoded before the write, and the write is one transaction, so an error leaves
-    /// the database unchanged. Before the write, a safety backup of the current data goes into
-    /// `safetyBackupDirectory`. If that backup fails, nothing changes.
+    /// the database unchanged. The transaction first writes a safety backup of the current
+    /// data into `safetyBackupDirectory`, then the restore. So no sync write can commit between
+    /// the backup and the restore, and the sync engine can keep running: the restore changes
+    /// go to iCloud through the normal path. If that backup fails, nothing changes. If the
+    /// restore fails, the backup file stays.
     /// - Returns: The URL of the safety backup.
     @discardableResult
     public func importProfiles(
@@ -291,18 +332,16 @@ public final class ProfileManager {
         if case .v2(let v2) = file {
             try ExportV2.validateLedger(v2)
         }
-        let safetyBackup = try BackupPackage.writeSafetyBackup(
+        let safetyBackup = try BackupPackage.restoreWithSafetyBackup(
             of: database,
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
             appBuild: appBuild
-        )
-        try database.write { db in
+        ) { db in
             try file.replaceAll(in: db)
         }
         loadProfiles()
-        notifyDataReplaced()
         return safetyBackup
     }
 
@@ -335,9 +374,11 @@ public final class ProfileManager {
     /// Replaces all profiles, events, and token ledger entries with the contents of a backup
     /// package.
     ///
-    /// The package is checked and read before any change. Then a safety backup of the current
-    /// data goes into `safetyBackupDirectory`. If that backup fails, nothing changes. The
-    /// replacement is one write transaction, so an error leaves the database unchanged.
+    /// The package is checked and read before any change. Then one write transaction first
+    /// writes a safety backup of the current data into `safetyBackupDirectory`, then the
+    /// replacement. So no sync write can commit between the backup and the restore, and the
+    /// sync engine can keep running. If that backup fails, nothing changes. An error rolls the
+    /// transaction back and leaves the database unchanged. The backup file then stays.
     /// - Returns: The URL of the safety backup.
     @discardableResult
     public func importBackup(
@@ -349,19 +390,72 @@ public final class ProfileManager {
         appBuild: String
     ) throws -> URL {
         let staged = try BackupPackage.stage(packageURL, in: workDir)
-        let safetyBackup = try BackupPackage.writeSafetyBackup(
+        let safetyBackup = try BackupPackage.restoreWithSafetyBackup(
             of: database,
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
             appBuild: appBuild
-        )
-        try database.write { db in
+        ) { db in
             try BackupPackage.replaceAll(with: staged, in: db)
         }
         loadProfiles()
-        notifyDataReplaced()
         return safetyBackup
+    }
+
+    // MARK: - Automatic Backups
+
+    /// Writes an automatic backup into `directory` when the newest one is 24 hours old or
+    /// older, then keeps only the newest 7. A database with no profiles gets no automatic
+    /// backup, so empty backups never push out good ones.
+    ///
+    /// The cached `profiles` can be stale: a sync delete can commit before the observation
+    /// reloads the cache. So the decision uses the profile count in the manifest of the new
+    /// backup. An empty backup is removed, and the old backups are pruned only after a
+    /// backup with profiles is kept.
+    /// - Returns: The URL of the new backup, or nil when no backup was due or the database
+    ///   had no profiles.
+    @discardableResult
+    public func writeAutomaticBackupIfDue(
+        in directory: URL,
+        now: Date,
+        appVersion: String,
+        appBuild: String
+    ) throws -> URL? {
+        guard BackupPackage.isAutomaticBackupDue(in: directory, now: now) else { return nil }
+        let backup = try BackupPackage.writeSafetyBackup(
+            of: database,
+            in: directory,
+            now: now,
+            appVersion: appVersion,
+            appBuild: appBuild,
+            prefix: BackupPackage.automaticBackupPrefix,
+            keep: nil
+        )
+        let manifest: BackupManifest
+        do {
+            manifest = try BackupPackage.readManifest(in: backup)
+        } catch {
+            // A backup that cannot be read must not push out good ones.
+            try? FileManager.default.removeItem(at: backup)
+            throw error
+        }
+        guard manifest.profileCount > 0 else {
+            try FileManager.default.removeItem(at: backup)
+            return nil
+        }
+        try? BackupPackage.pruneSafetyBackups(
+            in: directory,
+            keep: BackupPackage.automaticBackupLimit,
+            prefix: BackupPackage.automaticBackupPrefix,
+            keeping: backup
+        )
+        return backup
+    }
+
+    /// `Documents/Automatic Backups`. The Files app shows it, so a parent can restore it.
+    public nonisolated static var defaultAutomaticBackupDirectory: URL {
+        URL.documentsDirectory.appending(path: "Automatic Backups", directoryHint: .isDirectory)
     }
 
     // MARK: - Private

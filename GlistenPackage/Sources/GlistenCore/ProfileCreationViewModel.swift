@@ -24,6 +24,9 @@ public final class ProfileCreationViewModel: Identifiable {
         public var avatarImageData: Data?
         public var selectedAlbumIdentifier: String?
         public var selectedAlbumTitle: String?
+        /// The profile has an album identifier, but no album on this device has it. This is
+        /// normal after iCloud sync from another device. The identifier is kept.
+        public var albumNotOnThisDevice: Bool = false
         public var imageRevealStyle: ImageRevealStyle = .bubbles
         public var tintColor: ProfileColor = .blue
         public var isEditMode: Bool = false
@@ -44,6 +47,7 @@ public final class ProfileCreationViewModel: Identifiable {
     private let onProfileCreated: ((Profile) -> Void)?
     private let onProfileDeleted: (() -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
+    private let albumAvailabilityProvider: ((String) -> AlbumAvailability)?
     private let notificationScheduler: any NotificationScheduler
 
     @ObservationIgnored @Dependency(\.date.now) private var now
@@ -60,6 +64,7 @@ public final class ProfileCreationViewModel: Identifiable {
         onProfileCreated: ((Profile) -> Void)? = nil,
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
+        albumAvailabilityProvider: ((String) -> AlbumAvailability)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
@@ -68,6 +73,7 @@ public final class ProfileCreationViewModel: Identifiable {
         self.onProfileCreated = onProfileCreated
         self.onProfileDeleted = onProfileDeleted
         self.albumTitleProvider = albumTitleProvider
+        self.albumAvailabilityProvider = albumAvailabilityProvider
         self.notificationScheduler = notificationScheduler
 
         if let profile = existingProfile {
@@ -83,8 +89,12 @@ public final class ProfileCreationViewModel: Identifiable {
             state.isEditMode = true
             avatarImageData = profile.avatarImageData
 
-            if let albumId = profile.selectedAlbumIdentifier {
-                state.selectedAlbumTitle = albumTitleProvider?(albumId)
+            if let albumId = profile.selectedAlbumIdentifier, let albumTitleProvider {
+                state.selectedAlbumTitle = albumTitleProvider(albumId)
+                // No title can also mean no photo access. Say "not found" only when the
+                // availability check agrees, or when there is no check.
+                let availability = albumAvailabilityProvider?(albumId) ?? .notFound
+                state.albumNotOnThisDevice = state.selectedAlbumTitle == nil && availability == .notFound
             }
         }
     }
@@ -153,6 +163,7 @@ public final class ProfileCreationViewModel: Identifiable {
     public func albumSelected(identifier: String, title: String) {
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
+        state.albumNotOnThisDevice = false
     }
 
     // MARK: - Birthday

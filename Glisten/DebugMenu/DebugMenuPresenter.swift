@@ -17,6 +17,7 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
     /// Set by `GlistenApp` after the database opens. The menu does not open before that.
     var profileManager: ProfileManager?
     var navigationStore: NavigationStore?
+    var syncController: SyncController?
 
     private weak var window: UIWindow?
     private weak var presentedController: UIViewController?
@@ -62,6 +63,7 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
             notificationScheduler: RealNotificationScheduler.shared,
             appVersion: info?["CFBundleShortVersionString"] as? String,
             buildNumber: info?["CFBundleVersion"] as? String,
+            syncController: syncController,
             dismiss: { [weak self] in
                 self?.presentedController?.dismiss(animated: true)
             }

@@ -63,6 +63,20 @@ struct DebugMenuView: View {
                         + "Floating is a round button that you can drag to a corner.")
                 }
 
+                Section {
+                    ForEach(viewModel.state.syncRows) { row in
+                        LabeledContent(row.label, value: row.value)
+                    }
+                    Button("Sync Now") {
+                        Task { await viewModel.syncNowButtonTapped() }
+                    }
+                    .disabled(!viewModel.state.isSyncNowEnabled || viewModel.state.isSyncing)
+                } header: {
+                    Text("iCloud Sync")
+                } footer: {
+                    Text("Sends local changes, then fetches changes from iCloud.")
+                }
+
                 Section("Data") {
                     Button("Export and Import") {
                         viewModel.exportImportButtonTapped()
@@ -94,6 +108,9 @@ struct DebugMenuView: View {
                         Text("Asks for permission, then sends a reminder after 3 seconds.")
                     }
                 }
+            }
+            .task {
+                await viewModel.viewAppeared()
             }
             .navigationTitle("Debug Menu")
             .navigationBarTitleDisplayMode(.inline)

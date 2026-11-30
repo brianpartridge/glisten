@@ -41,9 +41,10 @@ public final class BrushingHistoryViewModel {
     public let profileManager: ProfileManager
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
-    /// Reads the events again after an import replaces all data. It ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) private var replacementTask: Task<Void, Never>?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    /// Refreshes on each database change, also a change from iCloud sync. It holds the view
+    /// model weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) private var changesTask: Task<Void, Never>?
 
     public init(
         profileManager: ProfileManager,
@@ -56,9 +57,9 @@ public final class BrushingHistoryViewModel {
         self.photoServiceForRows = photoService
         self.onEventsChanged = onEventsChanged
         refreshFromProfile()
-        let replacements = profileManager.dataReplacements()
-        replacementTask = Task { [weak self] in
-            for await _ in replacements {
+        let changes = profileManager.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
                 guard let self else { return }
                 self.refreshFromProfile()
             }
@@ -66,7 +67,7 @@ public final class BrushingHistoryViewModel {
     }
 
     deinit {
-        replacementTask?.cancel()
+        changesTask?.cancel()
     }
 
     // MARK: - Actions

@@ -246,19 +246,104 @@ struct ExportImportTests {
     }
 
     @Test
-    func failedInsertRollsBackTheDelete() throws {
+    func ledgerLinkToAnUnknownEventIsRejected() throws {
         let manager = ProfileManager()
         seed(manager)
         let before = try DatabaseContents.read()
 
         // The file decodes, but its ledger entry links to an event that does not exist.
-        // The foreign key fails after the delete and some inserts.
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
-        file.profiles[0].tokenLedgerEntries[0].brushingEventID = UUID()
+        let missing = UUID()
+        file.profiles[0].tokenLedgerEntries[0].brushingEventID = missing
         let data = try ExportV2.encoder().encode(file)
 
-        #expect(throws: DatabaseError.self) {
+        #expect(throws: ExportImportError.ledgerEventMissing(missing)) {
             try manager.importProfiles(from: data)
+        }
+        #expect(try DatabaseContents.read() == before)
+    }
+
+    /// The file does not have an event that the live database has, and a ledger entry in the
+    /// file links to that event. The insert of the entry would succeed, then the delete of the
+    /// event would set the link to NULL with no error. The import must reject the file.
+    @Test
+    func ledgerLinkToAnEventThatOnlyTheLiveDatabaseHasIsRejected() throws {
+        let manager = ProfileManager()
+        let seeded = seed(manager)
+        let before = try DatabaseContents.read()
+
+        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
+        file.profiles[emma].brushingEvents.removeAll { $0.id == seeded.keeper.id }
+        #expect(file.profiles[emma].tokenLedgerEntries.contains { $0.brushingEventID == seeded.keeper.id })
+        let data = try ExportV2.encoder().encode(file)
+
+        #expect(throws: ExportImportError.ledgerEventMissing(seeded.keeper.id)) {
+            try manager.importProfiles(from: data)
+        }
+        #expect(try DatabaseContents.read() == before)
+    }
+
+    /// Each duplicate is of a row that is already in the database, so a write would update the
+    /// row with no error. The import must reject the file before any write.
+    @Test
+    func duplicateIDsOfExistingRowsAreRejected() throws {
+        let manager = ProfileManager()
+        seed(manager)
+        let before = try DatabaseContents.read()
+        let file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
+        let noah = try #require(file.profiles.firstIndex { $0.id == noahID })
+
+        var profiles = file
+        profiles.profiles.append(file.profiles[emma])
+        var events = file
+        let event = try #require(file.profiles[emma].brushingEvents.first)
+        events.profiles[noah].brushingEvents.append(event)
+        var entries = file
+        let entry = try #require(file.profiles[emma].tokenLedgerEntries.first { $0.brushingEventID == nil })
+        entries.profiles[noah].tokenLedgerEntries.append(entry)
+
+        #expect(throws: ExportImportError.duplicateProfileID(emmaID)) {
+            try manager.importProfiles(from: ExportV2.encoder().encode(profiles))
+        }
+        #expect(throws: ExportImportError.duplicateEventID(event.id)) {
+            try manager.importProfiles(from: ExportV2.encoder().encode(events))
+        }
+        #expect(throws: ExportImportError.duplicateLedgerEntryID(entry.id)) {
+            try manager.importProfiles(from: ExportV2.encoder().encode(entries))
+        }
+        #expect(try DatabaseContents.read() == before)
+    }
+
+    @Test
+    func legacyDuplicateIDsOfExistingRowsAreRejected() throws {
+        let manager = ProfileManager()
+        let seeded = seed(manager)
+        let before = try DatabaseContents.read()
+        let profiles = try DatabaseContents.read().profiles
+        func legacy(_ profile: Profile, events: [LegacyBrushingEvent]) -> LegacyProfile {
+            LegacyProfile(
+                id: profile.id, name: profile.name, birthday: profile.birthday, avatarImageData: nil,
+                selectedAlbumIdentifier: nil, imageRevealStyle: "Bubbles", tintColor: "Blue",
+                brushingEvents: events,
+                brushingReminder: LegacyBrushingReminder(
+                    morningEnabled: false, morningHour: 7, morningMinute: 0,
+                    eveningEnabled: false, eveningHour: 19, eveningMinute: 0
+                )
+            )
+        }
+        let emma = try #require(profiles.first { $0.id == emmaID })
+        let noah = try #require(profiles.first { $0.id == noahID })
+        let event = LegacyBrushingEvent(id: seeded.brush.id, timestamp: Fixed.brush1, photoLocalIdentifier: nil)
+
+        #expect(throws: ExportImportError.duplicateProfileID(emmaID)) {
+            try manager.importProfiles(from: JSONEncoder().encode([legacy(emma, events: []), legacy(emma, events: [])]))
+        }
+        #expect(throws: ExportImportError.duplicateEventID(seeded.brush.id)) {
+            try manager.importProfiles(from: JSONEncoder().encode([
+                legacy(emma, events: [event]), legacy(noah, events: [event]),
+            ]))
         }
         #expect(try DatabaseContents.read() == before)
     }

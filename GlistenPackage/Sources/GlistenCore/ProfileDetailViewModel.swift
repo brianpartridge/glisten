@@ -21,16 +21,25 @@ public final class ProfileDetailViewModel {
         }
 
         public struct StatusMessageModel: Equatable, Sendable, Identifiable {
+            /// What a tap on the message does.
+            public enum Action: Equatable, Sendable {
+                /// Opens the parental gate, then the edit screen, to choose the album again.
+                case chooseAlbum
+            }
+
             public let id: String
             public let text: String
             public let systemImage: String
             public let tone: MessageTone
+            /// Nil when the message cannot be tapped.
+            public let action: Action?
 
-            public init(id: String, text: String, systemImage: String, tone: MessageTone) {
+            public init(id: String, text: String, systemImage: String, tone: MessageTone, action: Action? = nil) {
                 self.id = id
                 self.text = text
                 self.systemImage = systemImage
                 self.tone = tone
+                self.action = action
             }
         }
 
@@ -122,8 +131,9 @@ public final class ProfileDetailViewModel {
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
-    /// Reads the profile again after an import replaces all data. It ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) fileprivate var replacementTask: Task<Void, Never>?
+    /// Listens for database changes, also changes from iCloud sync. It holds the view model
+    /// weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) fileprivate var changesTask: Task<Void, Never>?
     /// The Streak Keeper opportunity at the last refresh. A purchase repairs this gap.
     @ObservationIgnored private var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
 
@@ -153,7 +163,7 @@ public final class ProfileDetailViewModel {
 
     deinit {
         refreshTask?.cancel()
-        replacementTask?.cancel()
+        changesTask?.cancel()
     }
 
     // MARK: - Actions
@@ -190,6 +200,7 @@ public final class ProfileDetailViewModel {
                 }
             },
             albumTitleProvider: albumTitleProvider,
+            albumAvailabilityProvider: { [photoService] in photoService.albumAvailability(for: $0) },
             notificationScheduler: notificationScheduler
         )
     }
@@ -270,6 +281,15 @@ public final class ProfileDetailViewModel {
         checkStreakMilestone()
     }
 
+    public func statusMessageTapped(_ message: ViewState.StatusMessageModel) {
+        switch message.action {
+        case .chooseAlbum:
+            state.activeSheet = .parentalGate
+        case nil:
+            break
+        }
+    }
+
     public func photoTapped(identifier: String) {
         state.fullscreenPhotoIdentifier = identifier
     }
@@ -334,7 +354,8 @@ public final class ProfileDetailViewModel {
         state.showsViewAllActivity = profileEvents.count > 0
         state.statusMessages = makeStatusMessages(
             profileName: profile.name,
-            isBirthday: state.isBirthday
+            isBirthday: state.isBirthday,
+            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) }
         )
         state.todayPrompt = makeTodayPrompt(
             todayBrushCount: state.todayBrushCount,
@@ -432,11 +453,27 @@ public final class ProfileDetailViewModel {
         }
     }
 
+    /// - Parameter albumAvailability: Nil when the profile has no album.
     private func makeStatusMessages(
         profileName: String,
-        isBirthday: Bool
+        isBirthday: Bool,
+        albumAvailability: AlbumAvailability?
     ) -> [ViewState.StatusMessageModel] {
         var messages: [ViewState.StatusMessageModel] = []
+
+        // The album identifier came from another device by iCloud sync. Keep it, because the
+        // album is still on that device. Ask for an album on this device.
+        if albumAvailability == .notFound {
+            messages.append(
+                ViewState.StatusMessageModel(
+                    id: "albumNotFound",
+                    text: "Choose \(profileName)'s album on this iPhone",
+                    systemImage: "photo.on.rectangle.angled",
+                    tone: .warning,
+                    action: .chooseAlbum
+                )
+            )
+        }
 
         if isBirthday {
             messages.append(
@@ -497,8 +534,12 @@ public final class ProfileDetailViewModel {
 }
 
 extension ProfileDetailViewModel {
-    /// Starts the listeners for the life of the view model. A day or app state signal, or an
-    /// import that replaces all data, refreshes the state.
+    /// Starts the listeners for the life of the view model. Each day signal and each database
+    /// change refreshes the screen state.
+    ///
+    /// A database change only refreshes. It never checks for a streak milestone, so a brush
+    /// that arrives from another device shows no celebration. Only `brushingCompleted()` and
+    /// `rewardPurchased()` check for a milestone.
     fileprivate func startRefreshListener() {
         guard refreshTask == nil else { return }
         let signals = refreshSignal.signals()
@@ -508,9 +549,9 @@ extension ProfileDetailViewModel {
                 self.refreshFromProfile()
             }
         }
-        let replacements = profileManager.dataReplacements()
-        replacementTask = Task { [weak self] in
-            for await _ in replacements {
+        let changes = profileManager.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
                 guard let self else { return }
                 self.refreshFromProfile()
             }

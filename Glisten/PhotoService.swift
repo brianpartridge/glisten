@@ -75,6 +75,22 @@ final class RealPhotoService: PhotoService {
         return collection.localizedTitle
     }
 
+    /// `.notFound` only with full access. With limited access or no access, the album list
+    /// can be incomplete, so the answer is `.noAccess`.
+    func albumAvailability(for identifier: String) -> AlbumAvailability {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        authorizationStatus = status
+        guard status == .authorized || status == .limited else { return .noAccess }
+        let found = PHAssetCollection.fetchAssetCollections(
+            withLocalIdentifiers: [identifier],
+            options: nil
+        ).firstObject != nil
+        if found {
+            return .available
+        }
+        return status == .authorized ? .notFound : .noAccess
+    }
+
     // MARK: - Random Photo
 
     func getRandomPhotoIdentifier(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> String? {

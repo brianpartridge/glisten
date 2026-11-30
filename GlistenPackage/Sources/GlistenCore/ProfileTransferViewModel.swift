@@ -59,6 +59,10 @@ public final class ProfileTransferViewModel {
         public var importSummary: ImportSummary?
         public var resultMessage: String?
         public var isError: Bool = false
+        /// True from the confirmation of a restore until the restore ends, also while the
+        /// sync before the restore runs. The screen turns off its buttons and cannot be
+        /// dismissed, and the view model ignores each action that could change the restore.
+        public var isRestoring: Bool = false
 
         public let backUpButtonTitle = "Back Up All Data"
         public let importButtonTitle = "Restore from Backup"
@@ -104,6 +108,7 @@ public final class ProfileTransferViewModel {
     private let safetyBackupDirectory: URL
     private let copyPickedItem: (URL, URL) throws -> Void
     private let readFile: (URL) throws -> Data
+    private let syncBeforeRestore: (@MainActor () async throws -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
@@ -118,6 +123,9 @@ public final class ProfileTransferViewModel {
     ///     default uses security-scoped access and file coordination.
     ///   - readFile: Reads the bytes of a picked JSON file. The default uses security-scoped
     ///     access when it is given. Tests give data in memory.
+    ///   - syncBeforeRestore: Runs before each restore. The app sends and fetches iCloud
+    ///     changes, so the restore starts from the newest data. If it fails, the restore still
+    ///     runs, and the result message warns that other devices can add back recent changes.
     public init(
         profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
@@ -127,7 +135,8 @@ public final class ProfileTransferViewModel {
         workDirectory: URL,
         safetyBackupDirectory: URL,
         copyPickedItem: @escaping (URL, URL) throws -> Void = ProfileTransferViewModel.copySecurityScopedItem(from:to:),
-        readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:)
+        readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:),
+        syncBeforeRestore: (@MainActor () async throws -> Void)? = nil
     ) {
         self.profileManager = profileManager
         self.dismiss = dismiss
@@ -138,6 +147,7 @@ public final class ProfileTransferViewModel {
         self.safetyBackupDirectory = safetyBackupDirectory
         self.copyPickedItem = copyPickedItem
         self.readFile = readFile
+        self.syncBeforeRestore = syncBeforeRestore
         state.profileCount = profileManager.profiles.count
     }
 
@@ -184,6 +194,7 @@ public final class ProfileTransferViewModel {
     // MARK: - Actions
 
     public func backUpButtonTapped() {
+        guard !state.isRestoring else { return }
         removeExportDirectory()
         let directory = workDirectory.appending(path: "Export-\(UUID().uuidString)", directoryHint: .isDirectory)
         let filename = BackupPackage.filename(for: now, calendar: calendar)
@@ -206,10 +217,12 @@ public final class ProfileTransferViewModel {
     }
 
     public func importButtonTapped() {
+        guard !state.isRestoring else { return }
         state.activeDialog = .fileImporter
     }
 
     public func fileImported(result: Result<URL, Error>) {
+        guard !state.isRestoring else { return }
         removePickedDirectory()
         pendingImport = nil
         state.importSummary = nil
@@ -233,14 +246,33 @@ public final class ProfileTransferViewModel {
         }
     }
 
-    public func importConfirmed() {
-        guard let pendingImport else { return }
+    /// Runs the confirmed restore. The restore owns the folder of the picked copy: it takes
+    /// the folder from `pickedDirectory`, so no other action can remove it while the sync
+    /// before the restore runs, and the cleanup removes only that folder.
+    public func importConfirmed() async {
+        guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil
+        let restoreDirectory = pickedDirectory
+        pickedDirectory = nil
+        state.isRestoring = true
         defer {
-            removePickedDirectory()
+            if let restoreDirectory {
+                try? FileManager.default.removeItem(at: restoreDirectory)
+            }
             state.importSummary = nil
+            state.isRestoring = false
+        }
+        var syncWarning = ""
+        if let syncBeforeRestore {
+            do {
+                try await syncBeforeRestore()
+            } catch {
+                syncWarning = " iCloud sync did not finish first, so other devices can add back recent changes."
+            }
         }
         do {
+            // The sync engine keeps running. Each import writes its safety backup and the
+            // restore in one write transaction, so no sync write can commit between them.
             let safetyBackup: URL
             switch pendingImport {
             case .package(let url):
@@ -268,7 +300,7 @@ public final class ProfileTransferViewModel {
             state.profileCount = profileManager.profiles.count
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "
-                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)."
+                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)." + syncWarning
             state.isError = false
         } catch {
             showError("Import failed: \(error.localizedDescription)")
@@ -276,6 +308,7 @@ public final class ProfileTransferViewModel {
     }
 
     public func importCancelled() {
+        guard !state.isRestoring else { return }
         pendingImport = nil
         state.importSummary = nil
         removePickedDirectory()
@@ -298,6 +331,7 @@ public final class ProfileTransferViewModel {
     }
 
     public func doneButtonTapped() {
+        guard !state.isRestoring else { return }
         removeExportDirectory()
         removePickedDirectory()
         dismiss()
