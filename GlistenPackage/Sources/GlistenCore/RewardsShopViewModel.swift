@@ -5,6 +5,7 @@
 
 import Dependencies
 import Foundation
+import SQLiteData
 
 @MainActor @Observable
 public final class RewardsShopViewModel {
@@ -73,7 +74,17 @@ public final class RewardsShopViewModel {
         public init() {}
     }
 
-    public var state = ViewState()
+    /// The screen state. The balance and the items are computed from the observed fetch, so
+    /// they update on each committed change, also a change from iCloud sync. The other
+    /// values, for example the confirmation, are stored.
+    public var state: ViewState {
+        get {
+            var state = storedState
+            summary?.apply(to: &state)
+            return state
+        }
+        set { storedState = newValue }
+    }
 
     private let profileManager: ProfileManager
     private let profileId: UUID
@@ -81,9 +92,10 @@ public final class RewardsShopViewModel {
     private let onDismiss: (() -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
-    /// Refreshes on each database change, also a change from iCloud sync. It holds the view
-    /// model weakly and ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) private var changesTask: Task<Void, Never>?
+    /// The profile, its events, and its token balance. The fetch observes the three tables.
+    @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
+    private var storedState = ViewState()
+    @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
 
     public init(
         profileManager: ProfileManager,
@@ -95,38 +107,23 @@ public final class RewardsShopViewModel {
         self.profileId = profileId
         self.onPurchaseCompleted = onPurchaseCompleted
         self.onDismiss = onDismiss
-        refresh()
-        let changes = profileManager.changes()
-        changesTask = Task { [weak self] in
-            for await _ in changes {
-                guard let self else { return }
-                self.refresh()
-            }
-        }
-    }
-
-    deinit {
-        changesTask?.cancel()
+        _activity = Fetch(wrappedValue: ProfileActivityRequest.Value(), ProfileActivityRequest(profileID: profileId))
     }
 
     // MARK: - Actions
 
-    public func viewAppeared() {
-        refresh()
-    }
-
     public func itemTapped(_ item: RewardItem) {
-        refresh()
-        guard let model = state.items.first(where: { $0.item == item }),
-              case .available(let summary) = model.availability
+        guard let shop = summary,
+              let model = shop.items.first(where: { $0.item == item }),
+              case .available(let itemSummary) = model.availability
         else { return }
 
         state.confirmation = ViewState.ConfirmationModel(
             item: item,
-            title: confirmationTitle(for: item),
-            message: "\(summary) This costs \(item.cost) tokens.",
+            title: Self.confirmationTitle(for: item, opportunity: shop.streakKeeperOpportunity),
+            message: "\(itemSummary) This costs \(item.cost) tokens.",
             cost: item.cost,
-            balanceAfter: state.tokenBalance - item.cost
+            balanceAfter: shop.tokenBalance - item.cost
         )
     }
 
@@ -147,17 +144,13 @@ public final class RewardsShopViewModel {
                     message: "Your streak is back to \(opportunity.resultingStreakLength) days."
                 )
             }
-            refresh()
             onPurchaseCompleted?(confirmation.item)
         } catch RewardError.insufficientTokens {
             state.errorMessage = "Not enough tokens for that yet."
-            refresh()
         } catch RewardError.streakKeeperNotEligible {
             state.errorMessage = "There's no streak to save right now."
-            refresh()
         } catch {
             state.errorMessage = "Something went wrong. Please try again."
-            refresh()
         }
     }
 
@@ -179,43 +172,61 @@ public final class RewardsShopViewModel {
 
     // MARK: - Private
 
-    private func refresh() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        state.profileName = profile.name
-        state.profileTintColorRawValue = profile.tintColor.rawValue
-        state.tokenBalance = profileManager.tokenBalance(for: profileId)
-        state.items = RewardItem.allCases.map { item in
-            ViewState.ItemModel(item: item, availability: availability(for: item, balance: state.tokenBalance))
-        }
+    private struct SummaryKey: Equatable {
+        let activity: ProfileActivityRequest.Value
+        let day: Date
     }
 
-    private func availability(for item: RewardItem, balance: Int) -> ViewState.Availability {
+    /// The summary of the fetched value for today. When the profile is not in the database,
+    /// it keeps the last summary.
+    private var summary: Summary? {
+        let now = self.now
+        let key = SummaryKey(activity: activity, day: calendar.startOfDay(for: now))
+        if let summaryCache, summaryCache.key == key {
+            return summaryCache.summary
+        }
+        guard let profile = key.activity.profile else { return summaryCache?.summary }
+        let summary = Self.summary(
+            profile: profile,
+            events: key.activity.events,
+            tokenBalance: key.activity.tokenBalance,
+            now: now,
+            calendar: calendar
+        )
+        summaryCache = (key, summary)
+        return summary
+    }
+
+    nonisolated static func availability(
+        for item: RewardItem,
+        balance: Int,
+        opportunity: StreakKeeperCalculations.Opportunity?,
+        now: Date,
+        calendar: Calendar
+    ) -> ViewState.Availability {
         switch item {
         case .streakKeeper:
-            guard let opportunity = profileManager.streakKeeperOpportunity(
-                for: profileId,
-                now: now,
-                calendar: calendar
-            ) else {
+            guard let opportunity else {
                 return .unavailable(reason: "No streak to save right now.")
             }
             if balance < item.cost {
                 return .unavailable(reason: "Need \(item.cost - balance) more tokens to save your \(opportunity.brokenStreakLength)-day streak.")
             }
-            return .available(summary: Self.streakKeeperSummary(for: opportunity, now: now, calendar: calendar))
+            return .available(summary: streakKeeperSummary(for: opportunity, now: now, calendar: calendar))
         }
     }
 
-    private func confirmationTitle(for item: RewardItem) -> String {
+    nonisolated static func confirmationTitle(
+        for item: RewardItem,
+        opportunity: StreakKeeperCalculations.Opportunity?
+    ) -> String {
         switch item {
         case .streakKeeper:
-            let days = profileManager.streakKeeperOpportunity(for: profileId, now: now, calendar: calendar)?
-                .brokenStreakLength ?? 0
-            return "Save your \(days)-day streak?"
+            return "Save your \(opportunity?.brokenStreakLength ?? 0)-day streak?"
         }
     }
 
-    static func streakKeeperSummary(
+    nonisolated static func streakKeeperSummary(
         for opportunity: StreakKeeperCalculations.Opportunity,
         now: Date,
         calendar: Calendar
@@ -225,5 +236,54 @@ public final class RewardsShopViewModel {
         )
         let brushes = opportunity.syntheticEventsNeeded == 1 ? "1 brush" : "\(opportunity.syntheticEventsNeeded) brushes"
         return "Save your \(opportunity.brokenStreakLength)-day streak by adding \(brushes) \(dayPhrase)."
+    }
+}
+
+// MARK: - Summary
+
+extension RewardsShopViewModel {
+    /// The state that comes from the database, computed from one fetched value.
+    struct Summary: Equatable, Sendable {
+        var profileName: String
+        var profileTintColorRawValue: String
+        var tokenBalance: Int
+        var items: [ViewState.ItemModel]
+        var streakKeeperOpportunity: StreakKeeperCalculations.Opportunity?
+
+        func apply(to state: inout ViewState) {
+            state.profileName = profileName
+            state.profileTintColorRawValue = profileTintColorRawValue
+            state.tokenBalance = tokenBalance
+            state.items = items
+        }
+    }
+
+    /// Computes the shop from the fetched profile, its events, and its token balance.
+    nonisolated static func summary(
+        profile: Profile,
+        events: [BrushingEvent],
+        tokenBalance: Int,
+        now: Date,
+        calendar: Calendar
+    ) -> Summary {
+        let opportunity = StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar)
+        return Summary(
+            profileName: profile.name,
+            profileTintColorRawValue: profile.tintColor.rawValue,
+            tokenBalance: tokenBalance,
+            items: RewardItem.allCases.map { item in
+                ViewState.ItemModel(
+                    item: item,
+                    availability: availability(
+                        for: item,
+                        balance: tokenBalance,
+                        opportunity: opportunity,
+                        now: now,
+                        calendar: calendar
+                    )
+                )
+            },
+            streakKeeperOpportunity: opportunity
+        )
     }
 }

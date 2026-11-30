@@ -5,7 +5,9 @@
 
 import Testing
 import Foundation
+import Dependencies
 import DependenciesTestSupport
+import SQLiteData
 @testable import GlistenCore
 
 /// The fixed "now" for the shop tests: 2026-10-11 15:00 UTC.
@@ -150,13 +152,14 @@ struct RewardsShopViewModelTests {
 
     // MARK: - Purchase
 
-    @Test func confirmPurchaseRedeemsAndReportsResult() throws {
+    @Test func confirmPurchaseRedeemsAndReportsResult() async throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
         let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
 
         vm.itemTapped(.streakKeeper)
         vm.confirmPurchase()
+        try await vm.$activity.load()
 
         #expect(vm.state.confirmation == nil)
         #expect(vm.state.tokenBalance == 10)
@@ -176,7 +179,7 @@ struct RewardsShopViewModelTests {
         #expect(manager.tokenBalance(for: profile.id) == 60)
     }
 
-    @Test func purchaseFailsGracefullyWhenTokensSpentElsewhere() throws {
+    @Test func purchaseFailsGracefullyWhenTokensSpentElsewhere() async throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
         let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0) })
@@ -189,6 +192,7 @@ struct RewardsShopViewModelTests {
         #expect(vm.state.errorMessage == "Not enough tokens for that yet.")
         #expect(vm.state.purchaseResult == nil)
         #expect(purchased.isEmpty)
+        try await vm.$activity.load()
         #expect(vm.state.tokenBalance == 20)
         vm.errorDismissed()
         #expect(vm.state.errorMessage == nil)
@@ -224,5 +228,67 @@ struct RewardsShopViewModelTests {
         let vm = makeVM(manager, profile, onDismiss: { dismissed = true })
         vm.doneTapped()
         #expect(dismissed)
+    }
+
+    // MARK: - Fetch
+
+    /// A brush from another writer fills the gap day, so the Streak Keeper is no longer
+    /// available. The profile does not change.
+    @Test func brushWithoutProfileChangeUpdatesTheAvailability() async throws {
+        let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let vm = makeVM(manager, profile)
+        let profilesBefore = manager.profiles
+        #expect(vm.state.items.first?.isPurchasable == true)
+
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            for hour in [8, 20] {
+                try BrushingEvent.insert {
+                    ($0.id, $0.profileID, $0.timestamp)
+                } values: {
+                    (UUID(), profile.id, calendar.date(bySettingHour: hour, minute: 0, second: 0, of: yesterday)!)
+                }
+                .execute(db)
+            }
+        }
+        try await vm.$activity.load()
+
+        #expect(manager.profiles == profilesBefore)
+        #expect(vm.state.items.first?.availability == .unavailable(reason: "No streak to save right now."))
+    }
+
+    @Test func ledgerDeleteUpdatesTheBalance() async throws {
+        let (manager, profile) = makeManager(tokens: 7)
+        let vm = makeVM(manager, profile)
+        #expect(vm.state.tokenBalance == 7)
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try TokenLedgerEntry.where { $0.profileID.eq(profile.id) }.delete().execute(db)
+        }
+        try await vm.$activity.load()
+
+        #expect(vm.state.tokenBalance == 0)
+    }
+
+    /// The balance updates with no call to `load()`. This is the path that a view uses.
+    @Test(.timeLimit(.minutes(1)))
+    func balanceObservesALedgerEntryFromAnotherWriter() async throws {
+        let (manager, profile) = makeManager()
+        let vm = makeVM(manager, profile)
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try TokenLedgerEntry.insert {
+                TokenLedgerEntry(profileID: profile.id, amount: 4, reason: .brushSession, timestamp: now)
+            }
+            .execute(db)
+        }
+
+        for await balance in Observations({ vm.state.tokenBalance }) where balance == 4 {
+            break
+        }
+        #expect(vm.state.tokenBalance == 4)
     }
 }
