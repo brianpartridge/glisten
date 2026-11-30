@@ -143,6 +143,8 @@ public final class DebugMenuViewModel {
 
     public var state = ViewState()
     public var profileTransferViewModel: ProfileTransferViewModel?
+    /// TEMPORARY, issue #96 spike: the "Photo Cloud IDs" screen. `nil` with no service.
+    public let photoCloudIDViewModel: PhotoCloudIDDiagnosticViewModel?
 
     private let profileManager: ProfileManager
     private let navigationStore: NavigationStore
@@ -172,6 +174,8 @@ public final class DebugMenuViewModel {
         transferWorkDirectory: URL = ProfileTransferViewModel.defaultWorkDirectory,
         safetyBackupDirectory: URL = ProfileTransferViewModel.defaultSafetyBackupDirectory,
         syncController: SyncController? = nil,
+        photoCloudIdentifierService: (any PhotoCloudIdentifierService)? = nil,
+        copyToPasteboard: @escaping @MainActor (String) -> Void = { _ in },
         dismiss: @escaping () -> Void
     ) {
         self.profileManager = profileManager
@@ -183,6 +187,9 @@ public final class DebugMenuViewModel {
         self.notificationScheduler = notificationScheduler
         self.syncController = syncController
         self.dismiss = dismiss
+        photoCloudIDViewModel = photoCloudIdentifierService.map {
+            PhotoCloudIDDiagnosticViewModel(service: $0, profileManager: profileManager, copyToPasteboard: copyToPasteboard)
+        }
         state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
         state.brushingDuration = brushingDurationOverride.value
         state.defaultBrushingDuration = BrushingActivityViewModel.defaultBrushingDuration
