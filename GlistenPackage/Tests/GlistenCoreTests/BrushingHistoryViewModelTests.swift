@@ -5,7 +5,9 @@
 
 import Testing
 import Foundation
+import Dependencies
 import DependenciesTestSupport
+import SQLiteData
 @testable import GlistenCore
 
 @Suite(.dependencies {
@@ -111,20 +113,22 @@ struct BrushingHistoryViewModelTests {
         #expect(vm.state.isEditing == false)
     }
 
-    @Test func deleteEventRemovesFromProfile() {
+    @Test func deleteEventRemovesFromProfile() async throws {
         let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 1)
         vm.deleteEvent(manager.events(for: profile.id).first!)
+        try await vm.$activity.load()
         #expect(vm.state.totalCount == 0)
         #expect(manager.events(for: profile.id).isEmpty)
     }
 
-    @Test func saveEventAddsNewEventWithCorrectProfileID() {
+    @Test func saveEventAddsNewEventWithCorrectProfileID() async throws {
         let (manager, profile) = makeManager()
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         vm.saveEvent(timestamp: testNow, existingEvent: nil)
+        try await vm.$activity.load()
         let events = manager.events(for: profile.id)
         #expect(vm.state.totalCount == 1)
         #expect(events.count == 1)
@@ -165,6 +169,71 @@ struct BrushingHistoryViewModelTests {
         )
         vm.deleteEvent(manager.events(for: profile.id).first!)
         #expect(callbackCalled == true)
+    }
+
+    // MARK: - Fetch
+
+    @Test func brushWithoutProfileChangeUpdatesTheHistory() async throws {
+        let (manager, profile) = makeManager()
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let profilesBefore = manager.profiles
+        #expect(vm.state.hasEvents == false)
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try BrushingEvent.insert {
+                ($0.id, $0.profileID, $0.timestamp)
+            } values: {
+                (UUID(), profile.id, testNow)
+            }
+            .execute(db)
+        }
+        try await vm.$activity.load()
+
+        #expect(manager.profiles == profilesBefore)
+        #expect(vm.state.totalCount == 1)
+        #expect(vm.state.hasEvents)
+        #expect(vm.groupedEvents.count == 1)
+    }
+
+    @Test func deleteFromAnotherWriterUpdatesTheHistory() async throws {
+        let event = BrushingEvent(timestamp: testNow)
+        let (manager, profile) = makeManager(events: [event])
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let saved = try #require(manager.events(for: profile.id).first)
+        #expect(vm.state.totalCount == 1)
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try BrushingEvent.find(saved.id).delete().execute(db)
+        }
+        try await vm.$activity.load()
+
+        #expect(vm.state.totalCount == 0)
+        #expect(vm.state.hasEvents == false)
+        #expect(vm.groupedEvents.isEmpty)
+    }
+
+    /// The history updates with no call to `load()`. This is the path that a view uses.
+    @Test(.timeLimit(.minutes(1)))
+    func historyObservesABrushFromAnotherWriter() async throws {
+        let (manager, profile) = makeManager()
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+
+        @Dependency(\.defaultDatabase) var database
+        try await database.write { db in
+            try BrushingEvent.insert {
+                ($0.id, $0.profileID, $0.timestamp)
+            } values: {
+                (UUID(), profile.id, testNow)
+            }
+            .execute(db)
+        }
+
+        for await count in Observations({ vm.state.totalCount }) where count == 1 {
+            break
+        }
+        #expect(vm.groupedEvents.count == 1)
     }
 
     /// Writes a backup with two events, removes the events, and returns the backup.
