@@ -281,18 +281,23 @@ struct ReminderSyncTests {
         withExtendedLifetime(sync) {}
     }
 
+    /// The event commits first. The profile insert after it is the only change to a
+    /// reminder fingerprint, so exactly one reschedule follows.
     @Test
     func eventChangeDoesNotReschedule() async throws {
-        let (manager, scheduler, sync) = await makeSync()
-        var changes = manager.changes().makeAsyncIterator()
+        let (_, scheduler, sync) = await makeSync()
 
         try writeOutside { db in
             try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)
         }
-        _ = await changes.next()
+        try writeOutside { db in
+            try Profile.insert { Profile(name: "Ava", birthday: testBirthday) }.execute(db)
+        }
+
+        #expect(await eventually { scheduler.rescheduleAllCallCount >= 1 })
         for _ in 0..<50 { await Task.yield() }
 
-        #expect(scheduler.rescheduleAllCallCount == 0)
+        #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }
 }
