@@ -9,6 +9,25 @@ Related docs:
 - `Rewards.md` — product rules for tokens, the Rewards Shop, and the Streak Keeper
 - `SwiftUI MVVM Architecture.md` — the MVVM pattern this app follows (ViewState, action naming, child ViewModels, testing)
 
+## Picking an issue
+
+Issue #107 has the planned order of the open issues. The milestones are its waves. Before you start work on an issue, check each of these:
+
+1. The issue has the `ready-for-agent` label. Do not start an issue with `needs-decision` or `on-hold`. Ask Brian.
+2. The issue is not blocked. GitHub shows "Blocked" on the issue while an issue that it depends on is open. To check from a shell:
+
+   ```bash
+   gh api repos/brianpartridge/glisten/issues/<number>/dependencies/blocked_by --jq '.[] | select(.state == "open") | .number'
+   ```
+
+   No output means that the issue is not blocked.
+3. The issue is in the earliest milestone that still has an open issue that is ready and not blocked. Brian can say otherwise.
+4. Read the "Order" section of the plan on the issue. It names the work that must not run at the same time, for example two PRs that edit the same view model. A "Blocked by" link holds only a hard dependency. This soft order is only in the plan and in #107.
+
+If a check fails, do not start. Tell Brian which check failed and which issue is in the way.
+
+When a PR for an issue merges, tick the item in #107.
+
 ## Build & Test
 
 ### Package tests (headless, no simulator needed — run this first)
