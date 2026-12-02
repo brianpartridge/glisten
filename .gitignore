@@ -31,7 +31,7 @@ buildServer.json
 .claude/settings.local.json
 .claude/worktrees
 
-# AI agentic workflow artifacts (go/agentic-engineering)
+# AI agentic workflow artifacts
 thoughts/
 .rp1/
 .superpowers/
