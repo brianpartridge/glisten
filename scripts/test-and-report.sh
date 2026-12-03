@@ -101,8 +101,18 @@ run_tests() {
     rm -f "$log"
 }
 
+# Prints "yes" when GitHub has HEAD and "no" when it does not.
+# Returns nonzero for any other error, for example no gh, no sign-in, or no network.
 commit_on_github() {
-    gh api "repos/{owner}/{repo}/commits/$sha" --silent >/dev/null 2>&1
+    local output
+    if output=$(gh api "repos/{owner}/{repo}/commits/$sha" --silent 2>&1); then
+        echo yes
+    elif [[ $output == *"No commit found for SHA"* ]]; then
+        echo no
+    else
+        echo "Cannot check HEAD on GitHub: $output" >&2
+        return 1
+    fi
 }
 
 post_status() {
@@ -132,8 +142,15 @@ elif [[ ! -f "$report" ]]; then
     exit 2
 fi
 
-if commit_on_github; then
+# In --post mode a status that is not posted is an error, so the caller can try again.
+if ! on_github=$(commit_on_github); then
+    echo "No status posted." >&2
+    [[ $mode == post ]] && exit 1
+elif [[ $on_github == yes ]]; then
     post_status
+elif [[ $mode == post ]]; then
+    echo "HEAD is not on GitHub. Push first, then run: scripts/test-and-report.sh --post" >&2
+    exit 1
 else
     echo "HEAD is not on GitHub yet. Push, then run: scripts/test-and-report.sh --post"
 fi
