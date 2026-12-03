@@ -11,7 +11,7 @@ Related docs:
 
 ## Picking an issue
 
-Issue #107 has the planned order of the open issues. The milestones are its waves. Before you start work on an issue, check each of these:
+Issue #107 has the planned order of the open issues. The milestones are its waves. The project board at https://github.com/users/brianpartridge/projects/2/views/1 shows each issue and its status. Brian keeps the board, because an agent session cannot read or change it. Before you start work on an issue, check each of these:
 
 1. The issue has the `ready-for-agent` label. Do not start an issue with `needs-decision` or `on-hold`. Ask Brian.
 2. The issue is not blocked. GitHub shows "Blocked" on the issue while an issue that it depends on is open. To check from a shell:
