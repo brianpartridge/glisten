@@ -40,6 +40,28 @@ All models, ViewModels, calculations, persistence, and business logic live in `G
 
 No test reads the wall clock, so a test run gives the same result at any time of day. See the Conventions section for the rules that keep it so.
 
+### CI
+
+Each PR gets two test results. Both run `swift test --package-path GlistenPackage`.
+
+| Check | Where it runs | What it proves |
+|---|---|---|
+| `tests (agent)` | The session that pushed, with `scripts/test-and-report.sh` | The author ran the full suite on this exact commit. It is self-reported, so it is weaker evidence than CI |
+| `tests` | GitHub Actions, `.github/workflows/tests.yml`, on the `xcode-27` macOS runner with Xcode 27.2 | The full suite passes on a clean machine for this commit |
+
+Rule for agents: before each push to a PR branch, commit all changes and run `scripts/test-and-report.sh`. Push only when it passes. After the push, run `scripts/test-and-report.sh --post`. It posts the saved result as the `tests (agent)` status on the head commit, and prints a line for the PR body. A status belongs to one commit, so a push with no test run shows no status. The script takes `GLISTEN_SCRATCH_PATH` and `GLISTEN_BUILD_LOCK` to share one build folder and one build lock between worktrees.
+
+The `tests` workflow:
+
+- Runs on a PR that is not a draft (opened, new push, reopened, or ready for review), and on each push to `main`. A draft PR runs nothing. Mark the PR ready for review to start it.
+- Runs only when `GlistenPackage/**`, the workspace `Package.resolved`, or the workflow file changes. A PR with only docs or app-target views runs nothing.
+- Stops the run of an older commit when a new commit arrives.
+- Caches `GlistenPackage/.build`, keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run.
+- Has no secrets and `contents: read` only. It builds no app and uses no simulator.
+- Is not required for a merge. It is evidence, not a gate.
+
+Minute budget: GitHub Free gives 2,000 Actions minutes each month for a private repository. A macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
+
 ### Troubleshooting: `Invalid manifest`
 
 The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, `xcode-select -p` points to the Command Line Tools, not to Xcode. Point at Xcode for that command:

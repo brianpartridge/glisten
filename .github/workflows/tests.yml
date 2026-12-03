@@ -1,0 +1,60 @@
+# Runs the package tests on macOS for each ready PR and each push to main.
+# See the "CI" section of AGENTS.md for what this check proves and the minute budget.
+name: Tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "GlistenPackage/**"
+      - "Glisten.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+      - ".github/workflows/tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "GlistenPackage/**"
+      - "Glisten.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+      - ".github/workflows/tests.yml"
+
+# A new push stops the run of the older commit.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The same Xcode as the local builds and Xcode Cloud. The xcode-27 image has it.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  tests:
+    name: tests
+    # A macOS minute counts as 10 minutes of the allowance, so a draft PR runs nothing.
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the Xcode version
+        run: |
+          if [[ ! -d "$DEVELOPER_DIR" ]]; then
+            echo "::error::$DEVELOPER_DIR is not on this runner image. Change DEVELOPER_DIR and the cache key, or move the job to a self-hosted runner."
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Restore the build cache
+        uses: actions/cache@v6
+        with:
+          path: GlistenPackage/.build
+          key: spm-${{ runner.os }}-xcode-27.2-${{ hashFiles('GlistenPackage/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-xcode-27.2-
+
+      - name: Run the package tests
+        run: swift test --package-path GlistenPackage
