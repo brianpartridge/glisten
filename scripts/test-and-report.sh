@@ -47,7 +47,7 @@ report="$report_dir/$sha"
 mkdir -p "$report_dir"
 
 run_tests() {
-    local log state summary total issues failed exit_code
+    local log state summary total failed exit_code
     log=$(mktemp -t glisten-test-log)
 
     local command=(swift test --package-path "$root/GlistenPackage")
@@ -66,12 +66,10 @@ run_tests() {
 
     # Swift Testing prints one summary line, for example:
     #   ✔ Test run with 712 tests in 76 suites passed after 19.1 seconds with 17 known issues.
-    #   ✘ Test run with 712 tests in 76 suites failed after 19.1 seconds with 2 issues.
+    #   ✘ Test run with 713 tests in 76 suites failed after 27.1 seconds with 18 issues (including 17 known issues).
     summary=$(grep -E 'Test run with [0-9]+ tests? ' "$log" | tail -n 1 || true)
     total=$(sed -nE 's/.*Test run with ([0-9]+) tests?.*/\1/p' <<<"$summary")
-    failed=$(grep -E '^✘ Test .* failed' "$log" | grep -vc 'Test run with' || true)
-    # A test that fails before it starts has no "Test ... failed" line, so also count the issues.
-    issues=$(sed -nE 's/.* with ([0-9]+) issues?\..*/\1/p' <<<"$summary")
+    failed=$(grep -E '^✘ Test .* failed after ' "$log" | grep -vc 'Test run with' || true)
 
     if [[ $exit_code -eq 0 && -n "$total" ]]; then
         state=success
@@ -79,12 +77,12 @@ run_tests() {
     elif [[ -z "$total" ]]; then
         state=failure
         description="The tests did not run. The build failed, or the output has no summary"
-    else
+    elif [[ $failed -gt 0 ]]; then
         state=failure
         description="$failed of $total tests failed"
-        if [[ -n "$issues" ]]; then
-            description+=", $issues issues"
-        fi
+    else
+        state=failure
+        description="The run of $total tests failed with no failed test. See the log"
     fi
 
     {
