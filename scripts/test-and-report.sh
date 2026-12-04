@@ -48,6 +48,14 @@ mkdir -p "$report_dir"
 
 run_tests() {
     local log state total failed exit_code
+
+    # "tests (agent)" is evidence for the full suite. On Linux, Package.swift leaves out
+    # GlistenCore and its tests, so a Linux run is not the full suite.
+    if [[ $(uname -s) != Darwin ]]; then
+        echo "Run this script on macOS. On $(uname -s), swift test runs only GlistenLogicTests, not the full suite." >&2
+        exit 2
+    fi
+
     log=$(mktemp -t glisten-test-log)
 
     local command=(swift test --package-path "$root/GlistenPackage")

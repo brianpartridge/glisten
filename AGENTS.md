@@ -98,7 +98,7 @@ Each PR gets three test results. All run `swift test --package-path GlistenPacka
 | `tests` | GitHub Actions, `.github/workflows/tests.yml`, on the `xcode-27` macOS runner with Xcode 27.2 | The full suite passes on a clean machine for this commit |
 | `linux tests` | GitHub Actions, `.github/workflows/linux-tests.yml`, on `ubuntu-latest` in the `swift:6.4.2-noble` container | `GlistenLogicTests` pass on Linux for this commit |
 
-Rule for agents: before each push to a PR branch, commit all changes and run `scripts/test-and-report.sh`. Push only when it passes. After the push, run `scripts/test-and-report.sh --post`. It posts the saved result as the `tests (agent)` status on the head commit, and prints a line for the PR body. A status belongs to one commit, so a push with no test run shows no status. The script takes `GLISTEN_SCRATCH_PATH` and `GLISTEN_BUILD_LOCK` to share one build folder and one build lock between worktrees.
+Rule for agents: before each push to a PR branch, commit all changes and run `scripts/test-and-report.sh`. Push only when it passes. After the push, run `scripts/test-and-report.sh --post`. It posts the saved result as the `tests (agent)` status on the head commit, and prints a line for the PR body. A status belongs to one commit, so a push with no test run shows no status. The script takes `GLISTEN_SCRATCH_PATH` and `GLISTEN_BUILD_LOCK` to share one build folder and one build lock between worktrees. The script runs only on macOS, because on Linux `swift test` runs only `GlistenLogicTests`. A Linux session posts no `tests (agent)` status. It writes in the PR body that it ran only the logic tests.
 
 The `tests` workflow:
 
