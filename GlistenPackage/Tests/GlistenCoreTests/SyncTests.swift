@@ -1560,6 +1560,9 @@ struct AutomaticBackupTests {
         let name = BackupPackage.safetyBackupFilename(for: testNow, prefix: BackupPackage.automaticBackupPrefix)
         let date = try #require(BackupPackage.backupDate(fromFilename: name, prefix: BackupPackage.automaticBackupPrefix))
         #expect(date == testNow)
-        #expect(BackupPackage.backupDate(fromFilename: "Glisten-Automatic-garbage.glistenbackup", prefix: BackupPackage.automaticBackupPrefix) == nil)
+        #expect(BackupPackage.backupDate(
+            fromFilename: "Glisten-Automatic-garbage.glistenbackup",
+            prefix: BackupPackage.automaticBackupPrefix
+        ) == nil)
     }
 }

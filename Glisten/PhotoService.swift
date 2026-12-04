@@ -135,7 +135,11 @@ final class RealPhotoService: PhotoService {
     // MARK: - Image Loading
 
     func loadImageData(for localIdentifier: String, targetWidth: Double, targetHeight: Double) async -> Data? {
-        let image = await loadUIImage(for: localIdentifier, targetSize: CGSize(width: targetWidth, height: targetHeight), contentMode: .aspectFill)
+        let image = await loadUIImage(
+            for: localIdentifier,
+            targetSize: CGSize(width: targetWidth, height: targetHeight),
+            contentMode: .aspectFill
+        )
         return image?.jpegData(compressionQuality: 0.8)
     }
 

@@ -16,7 +16,13 @@ struct TokenCalculationsTests {
     @Test func singleBrushEarnsOneToken() throws {
         let now = testNow
         let event = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [event], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [event],
+            now: now,
+            calendar: testCalendar
+        )
         try #require(entries.count == 1)
         #expect(entries[0].reason == .brushSession)
         #expect(entries[0].amount == 1)
@@ -26,7 +32,13 @@ struct TokenCalculationsTests {
         let now = testNow
         let first = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let second = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [first, second], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [first, second],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.count == 2)
         #expect(entries.map(\.reason).contains(.brushSession))
         #expect(entries.map(\.reason).contains(.dailyGoalBonus))
@@ -41,7 +53,13 @@ struct TokenCalculationsTests {
         let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let t2 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [ye1, ye2, t1, t2],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.count == 3)
         #expect(entries.map(\.reason).contains(.brushSession))
         #expect(entries.map(\.reason).contains(.dailyGoalBonus))
@@ -53,7 +71,13 @@ struct TokenCalculationsTests {
         let e1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-120))
         let e2 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let e3 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [e1, e2, e3], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [e1, e2, e3],
+            now: now,
+            calendar: testCalendar
+        )
         try #require(entries.count == 1)
         #expect(entries[0].reason == .brushSession)
     }
@@ -62,7 +86,13 @@ struct TokenCalculationsTests {
         let now = testNow
         let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let t2 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [t1, t2], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [t1, t2],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.count == 2)
         #expect(!entries.map(\.reason).contains(.streakBonus))
     }
@@ -75,7 +105,13 @@ struct TokenCalculationsTests {
         let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let t2 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [ye1, ye2, t1, t2],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.allSatisfy { $0.profileID == profileID })
     }
 
@@ -87,7 +123,13 @@ struct TokenCalculationsTests {
         let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let t2 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [ye1, ye2, t1, t2],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.allSatisfy { $0.brushingEventID == brushingEventID })
     }
 
@@ -99,7 +141,13 @@ struct TokenCalculationsTests {
         let ye2 = BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         let t1 = BrushingEvent(profileID: profileID, timestamp: now.addingTimeInterval(-60))
         let t2 = BrushingEvent(profileID: profileID, timestamp: now)
-        let entries = TokenCalculations.entries(profileID: profileID, brushingEventID: brushingEventID, allEventsAfterSave: [ye1, ye2, t1, t2], now: now, calendar: testCalendar)
+        let entries = TokenCalculations.entries(
+            profileID: profileID,
+            brushingEventID: brushingEventID,
+            allEventsAfterSave: [ye1, ye2, t1, t2],
+            now: now,
+            calendar: testCalendar
+        )
         #expect(entries.allSatisfy { $0.timestamp == now })
     }
 }

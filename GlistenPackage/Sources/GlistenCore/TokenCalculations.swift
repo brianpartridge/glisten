@@ -18,7 +18,13 @@ public enum TokenCalculations {
     ) -> [TokenLedgerEntry] {
         var result: [TokenLedgerEntry] = []
 
-        result.append(TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: now, brushingEventID: brushingEventID))
+        result.append(TokenLedgerEntry(
+            profileID: profileID,
+            amount: 1,
+            reason: .brushSession,
+            timestamp: now,
+            brushingEventID: brushingEventID
+        ))
 
         let todayCount = StreakCalculations.todayBrushCount(
             from: allEventsAfterSave,
@@ -28,7 +34,13 @@ public enum TokenCalculations {
 
         guard todayCount == StreakCalculations.dailyGoal else { return result }
 
-        result.append(TokenLedgerEntry(profileID: profileID, amount: 1, reason: .dailyGoalBonus, timestamp: now, brushingEventID: brushingEventID))
+        result.append(TokenLedgerEntry(
+            profileID: profileID,
+            amount: 1,
+            reason: .dailyGoalBonus,
+            timestamp: now,
+            brushingEventID: brushingEventID
+        ))
 
         let streak = StreakCalculations.currentStreak(
             from: allEventsAfterSave,
@@ -36,7 +48,13 @@ public enum TokenCalculations {
             calendar: calendar
         )
         if streak >= 2 {
-            result.append(TokenLedgerEntry(profileID: profileID, amount: 1, reason: .streakBonus, timestamp: now, brushingEventID: brushingEventID))
+            result.append(TokenLedgerEntry(
+                profileID: profileID,
+                amount: 1,
+                reason: .streakBonus,
+                timestamp: now,
+                brushingEventID: brushingEventID
+            ))
         }
 
         return result

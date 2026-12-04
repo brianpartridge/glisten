@@ -151,7 +151,10 @@ struct ProfileCreationView: View {
                     .pickerStyle(.menu)
                 }
 
-                Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {
+                Section(
+                    header: Text("Reminders"),
+                    footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")
+                ) {
                     Toggle("Morning Reminder", isOn: $viewModel.state.brushingReminder.morningEnabled)
 
                     if viewModel.state.brushingReminder.morningEnabled {
@@ -315,7 +318,10 @@ struct ImagePicker: UIViewControllerRepresentable {
             self.parent = parent
         }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
             if let image = info[.editedImage] as? UIImage {
                 parent.onImageSelected(image)
             } else if let image = info[.originalImage] as? UIImage {

@@ -43,7 +43,14 @@ struct BackupDiffRestoreTests {
         manager.addEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
         manager.addEvent(BrushingEvent(id: event2ID, profileID: noahID, timestamp: Fixed.brush2))
         manager.addLedgerEntries([
-            TokenLedgerEntry(id: entry1ID, profileID: emmaID, amount: 5, reason: .brushSession, timestamp: Fixed.brush1, brushingEventID: event1ID),
+            TokenLedgerEntry(
+                id: entry1ID,
+                profileID: emmaID,
+                amount: 5,
+                reason: .brushSession,
+                timestamp: Fixed.brush1,
+                brushingEventID: event1ID
+            ),
             TokenLedgerEntry(id: entry2ID, profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
     }

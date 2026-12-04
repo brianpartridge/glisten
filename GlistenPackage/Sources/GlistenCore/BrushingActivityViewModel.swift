@@ -572,7 +572,11 @@ extension BrushingActivityViewModel {
     }
 
     private func checkMilestones(elapsed: TimeInterval) {
-        let new = BrushingCalculations.newMilestones(elapsed: elapsed, brushingDuration: brushingDuration, alreadyReached: milestonesReached)
+        let new = BrushingCalculations.newMilestones(
+            elapsed: elapsed,
+            brushingDuration: brushingDuration,
+            alreadyReached: milestonesReached
+        )
         for milestone in new.sorted() {
             milestonesReached.insert(milestone)
             switch milestone {

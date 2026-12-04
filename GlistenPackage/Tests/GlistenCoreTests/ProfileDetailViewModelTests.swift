@@ -311,7 +311,12 @@ struct ProfileDetailViewModelRewardsShopTests {
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession, timestamp: testNow)])
+        manager.addLedgerEntries([TokenLedgerEntry(
+            profileID: profile.id,
+            amount: RewardItem.streakKeeper.cost,
+            reason: .brushSession,
+            timestamp: testNow
+        )])
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.currentStreak == 0)
         #expect(vm.state.tokenBalance == RewardItem.streakKeeper.cost)
