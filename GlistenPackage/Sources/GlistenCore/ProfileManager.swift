@@ -44,6 +44,9 @@ public final class ProfileManager {
 
     /// Starts before the first load. GRDB sends no initial value, so a change that commits
     /// between a load and a later start would be missed.
+    ///
+    /// GRDB call: a fetch wrapper delivers its changes later, but navigation reads `profiles`
+    /// in the same run loop as a write. Issue #93 replaces this type.
     private func startObservation() {
         observation = DatabaseRegionObservation(tracking: GRDB.Table<Row>(Profile.tableName)).start(
             in: database,
