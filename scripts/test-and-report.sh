@@ -47,7 +47,7 @@ report="$report_dir/$sha"
 mkdir -p "$report_dir"
 
 run_tests() {
-    local log state summary total failed exit_code
+    local log state total failed exit_code
     log=$(mktemp -t glisten-test-log)
 
     local command=(swift test --package-path "$root/GlistenPackage")
@@ -72,11 +72,11 @@ run_tests() {
         exit 2
     fi
 
-    # Swift Testing prints one summary line, for example:
-    #   ✔ Test run with 712 tests in 76 suites passed after 19.1 seconds with 17 known issues.
-    #   ✘ Test run with 713 tests in 76 suites failed after 27.1 seconds with 18 issues (including 17 known issues).
-    summary=$(grep -E 'Test run with [0-9]+ tests? ' "$log" | tail -n 1 || true)
-    total=$(sed -nE 's/.*Test run with ([0-9]+) tests?.*/\1/p' <<<"$summary")
+    # Swift Testing prints one summary line for each test run, for example:
+    #   ✔ Test run with 277 tests in 24 suites passed after 19.1 seconds.
+    #   ✘ Test run with 437 tests in 52 suites failed after 27.1 seconds with 18 issues (including 17 known issues).
+    # On macOS, each test target is one run, so the total is the sum of the lines.
+    total=$(sed -nE 's/.*Test run with ([0-9]+) tests?.*/\1/p' "$log" | awk '{ sum += $1 } END { if (NR) print sum }')
     failed=$(grep -E '^✘ Test .* failed after ' "$log" | grep -vc 'Test run with' || true)
 
     if [[ $exit_code -eq 0 && -n "$total" ]]; then

@@ -1,0 +1,46 @@
+# Runs the GlistenLogic tests on Linux for each PR, drafts included, and each push to main.
+# See the "CI" section of AGENTS.md. The macOS "tests" job in tests.yml still runs the full suite.
+name: Linux tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+# A new push stops the run of the older commit.
+concurrency:
+  group: linux-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-tests:
+    name: linux tests
+    runs-on: ubuntu-latest
+    # The same Swift version as Xcode 27.2. Change the cache key with it.
+    container: swift:6.4.2-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # On Linux, Package.swift has only GlistenLogic, GlistenTestSupport, and GlistenLogicTests.
+      - name: Restore the build cache
+        uses: actions/cache@v6
+        with:
+          path: GlistenPackage/.build
+          key: spm-linux-v1-swift-6.4.2-${{ hashFiles('GlistenPackage/Package.resolved') }}
+          restore-keys: |
+            spm-linux-v1-swift-6.4.2-
+
+      # Three steps, so the job log shows the time of each phase.
+      - name: Resolve the packages
+        run: swift package resolve --package-path GlistenPackage
+
+      - name: Build the tests
+        run: swift build --build-tests --package-path GlistenPackage
+
+      - name: Run the logic tests
+        run: swift test --skip-build --package-path GlistenPackage

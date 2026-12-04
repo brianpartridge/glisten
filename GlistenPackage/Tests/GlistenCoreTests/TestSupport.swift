@@ -2,43 +2,16 @@
 //  TestSupport.swift
 //  GlistenTests
 //
-//  Shared fixed time values and fakes. No test reads the wall clock, the current calendar,
-//  or the local time zone. Use `testNow` and `testCalendar`, or `Calendar.fixed(_:)`.
+//  Test helpers for the database and view model tests. The fixed time values (`testNow`,
+//  `testCalendar`, `Calendar.fixed(_:)`) are in the GlistenTestSupport target, which this
+//  file re-exports.
 //
 
 import Clocks
 import ConcurrencyExtras
 import Foundation
 @testable import GlistenCore
-
-extension Calendar {
-    /// A Gregorian calendar in a fixed time zone, so a test does not depend on the Mac's settings.
-    static func fixed(_ timeZoneIdentifier: String = "UTC") -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier)!
-        calendar.locale = Locale(identifier: "en_US_POSIX")
-        return calendar
-    }
-}
-
-/// The fixed "now" for tests: 2026-11-10 10:40:00 UTC. It is a whole number of seconds, so date
-/// math is exact. It is late enough in the day that "now minus a few hours" is still today.
-let testNow = Date(timeIntervalSinceReferenceDate: 816_000_000)
-
-/// The fixed calendar for tests: Gregorian in UTC.
-let testCalendar = Calendar.fixed()
-
-/// A fixed birthday for tests that do not test birthdays: 2020-01-06 UTC.
-/// It is not on the day of `testNow`, so no birthday message shows.
-let testBirthday = Date(timeIntervalSinceReferenceDate: 600_000_000)
-
-extension Date {
-    /// `testNow` on the given day offset, at the given time of day in `testCalendar`.
-    static func testDay(_ dayOffset: Int, hour: Int = 12, minute: Int = 0) -> Date {
-        let day = testCalendar.date(byAdding: .day, value: dayOffset, to: testNow)!
-        return testCalendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
-    }
-}
+@_exported import GlistenTestSupport
 
 /// Drives the brush timer in tests. Moves the test clock and the date dependency together,
 /// in 0.1 s steps, which is the interval of the brush timer. Starts at `testNow`.

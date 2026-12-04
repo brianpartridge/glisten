@@ -38,6 +38,24 @@ swift test --package-path GlistenPackage
 
 All models, ViewModels, calculations, persistence, and business logic live in `GlistenPackage` and run on macOS without a simulator. The unit tests need no simulator and no booted device.
 
+On macOS, `swift test` runs two test targets, `GlistenLogicTests` and `GlistenCoreTests`. Swift Testing prints one "Test run with" line for each.
+
+### Linux tests
+
+`GlistenLogic` and its tests build and run on Linux. Use Swift 6.4.2, the Swift of Xcode 27.2. On a Linux host, run the same command as on macOS:
+
+```bash
+swift test --package-path GlistenPackage
+```
+
+On a Mac with Docker, use the official Swift image:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src swift:6.4.2-noble swift test --package-path GlistenPackage
+```
+
+On Linux, `Package.swift` removes `GlistenCore` and `GlistenCoreTests`, because they need Apple frameworks and SwiftPM links all test targets into one product. So `swift test` on Linux runs only `GlistenLogicTests`. A cloud agent on Linux can check a change to `GlistenLogic` this way. A change to `GlistenCore` still needs a Mac.
+
 No test reads the wall clock, so a test run gives the same result at any time of day. See the Conventions section for the rules that keep it so.
 
 ### Tools
@@ -72,12 +90,13 @@ mise exec -- swiftlint lint --strict --quiet
 
 ### CI
 
-Each PR gets two test results. Both run `swift test --package-path GlistenPackage`.
+Each PR gets three test results. All run `swift test --package-path GlistenPackage`.
 
 | Check | Where it runs | What it proves |
 |---|---|---|
 | `tests (agent)` | The session that pushed, with `scripts/test-and-report.sh` | The author ran the full suite on this exact commit. It is self-reported, so it is weaker evidence than CI |
 | `tests` | GitHub Actions, `.github/workflows/tests.yml`, on the `xcode-27` macOS runner with Xcode 27.2 | The full suite passes on a clean machine for this commit |
+| `linux tests` | GitHub Actions, `.github/workflows/linux-tests.yml`, on `ubuntu-latest` in the `swift:6.4.2-noble` container | `GlistenLogicTests` pass on Linux for this commit |
 
 Rule for agents: before each push to a PR branch, commit all changes and run `scripts/test-and-report.sh`. Push only when it passes. After the push, run `scripts/test-and-report.sh --post`. It posts the saved result as the `tests (agent)` status on the head commit, and prints a line for the PR body. A status belongs to one commit, so a push with no test run shows no status. The script takes `GLISTEN_SCRATCH_PATH` and `GLISTEN_BUILD_LOCK` to share one build folder and one build lock between worktrees.
 
@@ -91,6 +110,12 @@ The `tests` workflow:
 - Has three steps, resolve, build, and test, so the job log shows the time of each phase.
 
 Measured on 2026-12-03: a cold run takes 6 min 37 s and bills 7 macOS minutes. A warm run takes 2 min 17 s and bills 3. In a warm run, the restore takes 18 s, the resolve 17 s, the build 46 s, and the tests 44 s.
+
+The `linux tests` workflow:
+
+- Runs on each PR, drafts included, and on each push to `main`. It has no path filter, because a Linux minute counts as 1, not 10.
+- Stops the run of an older commit when a new commit arrives.
+- Caches `GlistenPackage/.build`, keyed by `GlistenPackage/Package.resolved` and the Swift version. To change the Swift version, change the container image and the cache key together. Keep it the same as the Swift of the Xcode in `tests.yml`.
 
 Minute budget: GitHub Free gives 2,000 Actions minutes each month for a private repository. A macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
 
@@ -220,8 +245,11 @@ The erase does not erase the CloudKit metadatabase (`.SQLiteData.metadata-iCloud
 ```
 Glisten.xcworkspace          ← Open this, not the .xcodeproj
 GlistenPackage/              ← Local SPM package; all logic and tests
-  Sources/GlistenCore/       ← Models, schema, ViewModels, calculations, services
-  Tests/GlistenCoreTests/    ← All unit tests (headless)
+  Sources/GlistenLogic/      ← Models and pure calculations. Builds on Linux
+  Sources/GlistenCore/       ← Schema, persistence, sync, ViewModels, services. Re-exports GlistenLogic
+  Sources/GlistenTestSupport/ ← Fixed dates and calendars for both test targets
+  Tests/GlistenLogicTests/   ← Tests of GlistenLogic (macOS and Linux)
+  Tests/GlistenCoreTests/    ← All other unit tests (macOS only)
 Glisten/                     ← Xcode app target (views + UIKit glue only)
   GlistenApp.swift           ← App entry point, AppDelegate, wires real services into VMs
   *View.swift                ← SwiftUI views (one per screen, plus shared components)
@@ -242,7 +270,25 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
 
 The Xcode project uses file-system-synchronized groups — adding `.swift` files to `Glisten/` auto-includes them in the app target.
 
-### GlistenCore (package) contains
+### Package targets
+
+| Target | Contents | Depends on | Linux |
+|---|---|---|---|
+| `GlistenLogic` | The `@Table` models, `ProfileColor` with no `Color`, and the pure calculations and layouts | Foundation, StructuredQueries | Yes |
+| `GlistenCore` | Everything else. `GlistenCore.swift` has `@_exported import GlistenLogic`, so the app and the code in `GlistenCore` see the logic types with only `import GlistenCore` | `GlistenLogic`, SQLiteData, Dependencies, Clocks | No |
+| `GlistenTestSupport` | `testNow`, `testCalendar`, `testBirthday`, `Calendar.fixed(_:)`, `Date.testDay(_:hour:minute:)` | Foundation | Yes |
+
+Where a new file goes:
+
+- Put a file in `GlistenLogic` when it needs only Foundation and StructuredQueries: a model, a calculation enum, a layout, or a pure value. Its tests go in `GlistenLogicTests`. Make each declaration that `GlistenCore` or the app uses `public`.
+- Put a file in `GlistenCore` when it needs SQLiteData, GRDB, Dependencies, SwiftUI, or another Apple-only framework.
+- Do not use an API that Linux Foundation does not have in `GlistenLogic`, for example `RelativeDateTimeFormatter`. For that reason `RelativeDayCalculations` stays in `GlistenCore`.
+- Do not import an Apple-only framework in `GlistenLogic`. For `CGSize` and `CGPoint`, guard `import CoreGraphics` with `#if canImport(CoreGraphics)`. On Linux, Foundation has these types. The `linux tests` check fails when the rule is broken.
+- A SwiftUI addition to a logic type goes in an extension in `GlistenCore`, for example `ProfileColor+SwiftUI.swift`.
+
+The lists below name each file by its role. The models and the pure logic are in `GlistenLogic`. The others are in `GlistenCore`.
+
+### GlistenCore and GlistenLogic contain
 
 Data:
 
@@ -255,7 +301,7 @@ Data:
 - `ExportFormat.swift` — The JSON export formats (legacy and version 2) and their import
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that writes the database. Screens read with the SQLiteData fetch wrappers. `profiles` is for navigation. See "Fetch strategy" below
 - `ProfileActivityRequest.swift` — The `FetchKeyRequest` for one profile, its events, and its token balance. The profile screen, the history, and the Rewards Shop use it
-- `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
+- `ProfileColor.swift` — `ProfileColor` enum (`GlistenLogic`). Its SwiftUI `Color` properties are in `ProfileColor+SwiftUI.swift` (`GlistenCore`)
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
 
 Navigation:
@@ -521,35 +567,35 @@ Do not use `Protocol` or `ing` suffixes for protocol names (`SoundManagerProtoco
 - Tests never touch real persistent state. Each test gets a fresh in-memory database and a fresh `FakeKeyValueStore`. To seed defaults, set `$0.keyValueStore` before `bootstrapDatabase()` in the `.dependencies` trait, because the legacy migration reads the store
 - No default argument reads the wall clock. Do not write `Date()`, `.current`, or `Calendar.current` as a default argument in `GlistenPackage`. Calculation enums and `ProfileManager` take `referenceDate` / `now` and `calendar` as required parameters, and the model initializers require `timestamp` (`BrushingEvent`, `TokenLedgerEntry`) and `birthday` (`Profile`). Do not call `Date()` inside new logic. Only a `Real` type or a dependency live value may read the wall clock
 - ViewModels read time from `@ObservationIgnored @Dependency(\.date.now)`, `@Dependency(\.calendar)`, and `@Dependency(\.continuousClock)`. Do not use `Date()`, `Calendar.current`, or `Timer` in a ViewModel. Keep elapsed-time math in a pure value that takes dates as parameters, such as `BrushingTimeline`
-- No test reads the wall clock, the current calendar, or the local time zone. Do not use `Date()`, `Calendar.current`, `TimeZone.current`, or a `Calendar(identifier:)` without a time zone in a test, and do not set `$0.date = DateGenerator { Date() }` or `$0.calendar = .current`. Use `testNow`, `testCalendar`, `testBirthday`, and `Calendar.fixed(_:)` from `TestSupport.swift`, and pass them through the `.dependencies` trait or the explicit `now` / `calendar` parameters. Do not use `DateFormatter.doesRelativeDateFormatting`, because it compares with the system clock. Use `RelativeDayCalculations.dayName(for:now:calendar:)` instead. Before an array index in a test, check the count with `try #require`
+- No test reads the wall clock, the current calendar, or the local time zone. Do not use `Date()`, `Calendar.current`, `TimeZone.current`, or a `Calendar(identifier:)` without a time zone in a test, and do not set `$0.date = DateGenerator { Date() }` or `$0.calendar = .current`. Use `testNow`, `testCalendar`, `testBirthday`, and `Calendar.fixed(_:)` from `GlistenTestSupport`, and pass them through the `.dependencies` trait or the explicit `now` / `calendar` parameters. Do not use `DateFormatter.doesRelativeDateFormatting`, because it compares with the system clock. Use `RelativeDayCalculations.dayName(for:now:calendar:)` instead. Before an array index in a test, check the count with `try #require`
 - Timer tests use `TestClock` and a controlled date that move together. See `BrushTime` in `TestSupport.swift`. Wrap each timer test in `withMainSerialExecutor` and mark the suite `.serialized`
 - A `@Dependency` value set in a suite `.dependencies` trait overrides the value that a ViewModel captured at init, also inside the ViewModel's own tasks. For a per-test clock or date, do not set `date` or `continuousClock` in the suite trait. Create the ViewModel inside `withDependencies` instead
 - `FakeSoundManager` records its calls (`calls`, `playedSounds`), so tests can check sound cues
 - Dates and calendars: package code does not call `Date()` or `Calendar.current` directly. ViewModels read `@ObservationIgnored @Dependency(\.date.now)` and `@ObservationIgnored @Dependency(\.calendar)` and pass them to calculation enums (see `ProfileCreationViewModel`). App-target code outside a view model passes `Date()` and `.current` explicitly, for example in previews. Tests set both with the `.dependencies` trait or `withDependencies`, and use a calendar with an explicit time zone
-- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass the `GlistenCore` `SeededRandomNumberGenerator`. The test target has no generator of its own. For `@Dependency(\.withRandomNumberGenerator)`, tests set `WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))`
+- Random values: a function that picks a random value takes `using generator: inout some RandomNumberGenerator`, plus a convenience that uses `SystemRandomNumberGenerator` (see `ParentalGateCalculations.generateChallenge` and `NotificationCalculations.randomMessage`). Tests pass the `GlistenLogic` `SeededRandomNumberGenerator`. The test targets have no generator of their own. For `@Dependency(\.withRandomNumberGenerator)`, tests set `WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))`
 - File reads: package code reads picked user files only through an injected seam with a real default (see the `readFile` and `copyPickedItem` parameters of `ProfileTransferViewModel`). JSON tests give the data in memory
 - Backup tests write files only in a per-test temporary folder (`TemporaryDirectory` in `TestSupport.swift`) and remove it in a `defer`. Pass that folder as the work folder and the safety backup folder. Never write to a real Documents folder in a test
 - `ProfileColor` raw values are capitalized (`"Blue"`) and `ImageRevealStyle` uses display strings (`"Slide Up"`). Both are stored in the database and in export files, so do not rename them
 - `LegacyProfile` decoding is backward-compatible — `birthday` and `brushingReminder` use `decodeIfPresent` with fallbacks
-- All public types in `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
+- All public types in `GlistenLogic` and `GlistenCore` conform to `Sendable` where required by Swift 6 strict concurrency
 
 ## Adding a Reveal Style
 
 A reveal is a pure function of the image, size, progress, duration, and seed in `RevealConfiguration`. It owns no clock, no timer, and no `withAnimation`. At progress 0 the image is hidden. At progress 1 it is fully visible. See issue #22 for the full design.
 
-1. Add a case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenCore/Models.swift`. Do not rename existing raw values.
-2. Put the math in a calculation enum in `GlistenCore`, for example `RevealEffectCalculations`. Pass the seed in for any randomness.
+1. Add a case to `ImageRevealStyle` in `GlistenPackage/Sources/GlistenLogic/Models.swift`. Do not rename existing raw values.
+2. Put the math in a calculation enum in `GlistenLogic`, for example `RevealEffectCalculations`. Pass the seed in for any randomness.
 3. Add `Glisten/Reveals/<Name>RevealEffect.swift` with a type that conforms to `RevealEffect`. Choose a cadence:
    - Keep the default `.tick` (10 Hz) when the look changes slowly and evenly with progress, for example a fade or a blur. This costs one update per brush tick.
    - Set `cadence` to `.everyFrame` only when the style has short motions that must be smooth, for example a tile flip of less than 1 s. A 10 Hz value gives only a few steps in such a motion. The host then evaluates the effect at the display rate for the full brush, so keep the body cheap.
    - Check an `.everyFrame` effect in the "Per-frame host" preview in `TimelineRevealView.swift`. It runs a real `BrushingTimeline` through the same host as the brush screen.
 4. Add one line to the `ImageRevealStyle.effect` registry in `Glisten/Reveals/RevealEffect.swift`. This is the only `switch` on the style.
 5. Add a `#Preview` that uses `RevealPreviewHarness(style:)` in `RevealPreviewHarness.swift`. Move the slider forward and backward to check it.
-6. Add tests in `GlistenPackage/Tests/GlistenCoreTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
+6. Add tests in `GlistenPackage/Tests/GlistenLogicTests/RevealEffectCalculationsTests.swift` and `ImageRevealStyleTests.swift`.
 
 For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `BubblesRevealEffect`) or Flip (`FlipRevealLayout` and `FlipRevealEffect`):
 
-- Put a layout value in `GlistenCore`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
+- Put a layout value in `GlistenLogic`. Build it from the size and the seed with `SeededRandomNumberGenerator`. Do not use `shuffled()`, `Double.random(in:using:)`, or other standard library random algorithms, because their output can change between Swift versions.
 - Give each part a pop or move start from 0 to 1. Add a pure phase function of (progress, duration). Express the motion length in seconds and divide it by the duration to get the window. Spread the starts over `0 ... (1 - window)`, so all motion is complete at progress 1. Apply the easing curve in the phase function.
 - In the effect, build the layout in `makeBody`. Keep the per-frame view work in proportion to the parts in motion, not to all parts. Skip parts that are done, and give each part view `Equatable` inputs. When many parts are idle, draw them in one `Canvas` inside an `Equatable` view, and make real views only for the parts in motion. Flip does this. Use `.everyFrame` when one motion is shorter than about 1 s.
 - When a layout is too slow to build on each frame (for example a search), keep the last layout in a `@MainActor` cache keyed by the grid and the seed. Sliding Tiles (`SlidingTileRevealEffect`) does this.
@@ -569,7 +615,7 @@ For an animated style with many parts, copy Bubbles (`BubbleRevealLayout` and `B
 - Prefer extracting logic from `BrushingActivityView` into calculation enums rather than adding inline code
 - iPhone-only, portrait-locked (except `FullscreenPhotoView`); orientation controlled via `AppDelegate.orientationLock`
 - Do not call `RealNotificationScheduler.shared` or `UNUserNotificationCenter` from package code outside `RealNotificationScheduler`. Inject `any NotificationScheduler` instead. `UNUserNotificationCenter.current()` crashes on macOS without an app context. For a new kind of notification, add a requirement to `NotificationScheduler` and record the call in `FakeNotificationScheduler`
-- New types added to `GlistenCore` must be `public` for the Xcode app target to use them
+- New types added to `GlistenLogic` or `GlistenCore` must be `public` for the Xcode app target to use them
 - `ProfileManager` reads and writes report errors with `withErrorReporting`. A failed read still returns an empty result, so a screen can look empty. Look for the reported issue in the console or the test output first. In a test, wrap an expected failure in `withKnownIssue`
 - Never read `@Dependency(\.defaultSyncEngine)` directly. It has no live value, so a read crashes when the engine did not start. Use `SyncController.engine` and `SyncController.syncNow()`. A stopped engine is not nil: check `SyncController.isRunning`. `syncNow()` throws `notRunning` for a stopped engine, because the engine then returns with no fetch
 - Never open a staged backup copy or a test database that other tests share with a `SyncEngine`. A test that makes an engine uses a file database in its own `TemporaryDirectory`, so the metadatabase is a file next to it, and the suite is `.serialized`. Stop each engine that a test starts, with `defer { engine.stop() }`.
