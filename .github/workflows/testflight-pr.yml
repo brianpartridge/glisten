@@ -55,7 +55,9 @@ jobs:
           BRANCH: ${{ github.event.pull_request.head.ref || inputs.branch }}
         run: |
           set -euo pipefail
-          # Xcode Cloud can need a short time to see a new branch, so try a few times.
+          # Xcode Cloud can need a short time to see a new branch, so try again only when it
+          # cannot find the branch. After any other error a build can already have started,
+          # and a retry would start a second one.
           for attempt in 1 2 3 4 5; do
             if asc xcode-cloud run --app "$ASC_APP_ID" --workflow "$XCODE_CLOUD_WORKFLOW" \
                 --branch "$BRANCH" --output json >run.json 2>run.err; then
@@ -63,7 +65,9 @@ jobs:
             fi
             echo "Attempt $attempt failed:"
             cat run.err
-            if [[ $attempt == 5 ]]; then exit 1; fi
+            if [[ $attempt == 5 ]] || ! grep -qiE 'branch|git ?reference' run.err; then
+              exit 1
+            fi
             sleep 30
           done
           # asc 7.12.0 prints {"buildRunId": ..., "buildNumber": ..., "workflowId": ...}.
