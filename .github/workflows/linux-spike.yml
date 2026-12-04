@@ -53,6 +53,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install SQLite headers
         run: apt-get update -q && apt-get install -yq libsqlite3-dev
+      - name: Guard the Apple-only imports
+        run: spike/guard-apple-imports.sh GlistenPackage/Sources GlistenPackage/Tests
       - name: Build
         shell: bash
         run: |
@@ -62,7 +64,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E '^/.*error:' /tmp/build.log | sed -E 's#.*/(Sources|Tests|checkouts)/##' | sort -u | head -300
+          grep -E 'error:' /tmp/build.log | grep -v 'failed with a nonzero' | sed -E 's#.*/(Sources|Tests|checkouts)/##' | sort -u | head -300
 
   logic:
     name: logic ${{ matrix.variant }}
@@ -75,7 +77,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Make the package
-        run: spike/make-logic-package.sh ${{ matrix.variant }} /tmp/logic
+        run: |
+          spike/make-logic-package.sh ${{ matrix.variant }} /tmp/logic
+          spike/guard-apple-imports.sh /tmp/logic/Sources
         shell: bash
       - name: Test
         shell: bash
