@@ -519,7 +519,7 @@ Rules:
 - A new use of a required reason API needs a manifest entry in the same PR. Apple lists the categories: file timestamp, system boot time, disk space, active keyboards, and user defaults. Use the reason code from Apple's list that matches the real use.
 - Examples of file timestamp APIs: `creationDate`, `modificationDate`, `.contentModificationDateKey`, `attributesOfItem(atPath:)`, and `stat`. The backup code reads only `.isSymbolicLinkKey` and `.isRegularFileKey`, and takes the backup time from the file name, so it needs no entry.
 - A new collected data type, a tracking domain, or a third-party SDK that sends data needs a manifest change and a change of the App Store privacy label. Ask Brian first.
-- Dependencies: GRDB and swift-sharing ship their own manifests in their resource bundles (`GRDB_GRDB.bundle` and `Sharing_Sharing.bundle` in the app). The other packages use no required reason API. After a dependency update, check the new version again.
+- Dependencies: GRDB and swift-sharing ship their own manifests in their resource bundles (`GRDB_GRDB.bundle` and `swift-sharing_Sharing.bundle` in the app). The other packages use no required reason API. After a dependency update, check the new version again.
 - To check: archive the app, then use "Generate Privacy Report" on the archive in the Xcode Organizer.
 
 ## Naming conventions
