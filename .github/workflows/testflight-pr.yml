@@ -41,6 +41,14 @@ jobs:
             mise.lock
           sparse-checkout-cone-mode: false
 
+      # With no tool files, mise would install the newest asc with no checksum. Stop instead.
+      - name: Check the tool files
+        run: |
+          if [[ ! -f mise.toml || ! -f mise.lock ]]; then
+            echo "::error::mise.toml or mise.lock is missing on the checked-out revision. Merge them to the base branch first."
+            exit 1
+          fi
+
       # mise installs asc at the version in mise.toml and checks the checksum in mise.lock.
       - name: Install asc
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
