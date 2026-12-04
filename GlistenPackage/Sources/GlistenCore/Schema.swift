@@ -48,15 +48,21 @@ extension DependencyValues {
     ///
     /// A failed attach does not throw. A damaged metadatabase must not block good app data.
     /// `GlistenSync.liveMetadatabaseAttachment` records the failure, and sync does not start.
+    ///
+    /// A DEBUG build traces the SQL of the live app and of previews. See `traceQueriesInDebug`.
     private func makeDatabase() throws -> any DatabaseWriter {
         switch context {
         case .live:
-            return try SQLiteData.defaultDatabase(
-                configuration: GlistenSync.databaseConfiguration(
-                    attachment: GlistenSync.liveMetadatabaseAttachment
-                )
+            var configuration = GlistenSync.databaseConfiguration(
+                attachment: GlistenSync.liveMetadatabaseAttachment
             )
-        case .preview, .test:
+            configuration.traceQueriesInDebug(context: .live)
+            return try SQLiteData.defaultDatabase(configuration: configuration)
+        case .preview:
+            var configuration = Configuration()
+            configuration.traceQueriesInDebug(context: .preview)
+            return try DatabaseQueue(configuration: configuration)
+        case .test:
             return try DatabaseQueue()
         }
     }
