@@ -212,4 +212,3 @@ struct AlbumRow: View {
         print("Selected: \(title) (\(identifier))")
     }
 }
-

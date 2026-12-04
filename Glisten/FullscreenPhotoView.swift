@@ -185,4 +185,3 @@ struct ZoomableImageView: View {
 #Preview {
     FullscreenPhotoView(photoIdentifier: "")
 }
-
