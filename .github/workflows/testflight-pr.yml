@@ -66,10 +66,12 @@ jobs:
             if [[ $attempt == 5 ]]; then exit 1; fi
             sleep 30
           done
-          run_id=$(jq -r '.data.id // .id // empty' run.json)
-          number=$(jq -r '.data.attributes.number // .attributes.number // empty' run.json)
+          # asc 7.12.0 prints {"buildRunId": ..., "buildNumber": ..., "workflowId": ...}.
+          run_id=$(jq -r '.buildRunId // empty' run.json)
+          number=$(jq -r '.buildNumber // empty' run.json)
           if [[ -z $run_id ]]; then
-            echo "::error::The response has no build run ID."
+            echo "::error::The asc output has no buildRunId. A build can still have started."
+            cat run.json
             exit 1
           fi
           echo "run_id=$run_id" >>"$GITHUB_OUTPUT"
