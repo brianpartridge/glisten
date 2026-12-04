@@ -13,8 +13,9 @@ import OSLog
 /// See "Errors: log or report" in AGENTS.md.
 ///
 /// The live value writes to `os.Logger` at the `.error` level, with the subsystem
-/// `net.brianpartridge.Glisten` and one category for each area. A test sets a sink that records
-/// the entries, and does not read the system log.
+/// `net.brianpartridge.Glisten` and one category for each area. The test value drops each
+/// entry. A test that checks a log sets a sink that records the entries, and does not read the
+/// system log.
 ///
 /// Do not put personal data in a message. A message is public in the log. The error
 /// description is private, because it can hold SQL text or a file path. Give an ID with
@@ -110,11 +111,17 @@ extension GlistenLog {
     }
 }
 
+extension GlistenLog {
+    /// Drops each entry. It is the test value.
+    public static let none = GlistenLog { _ in }
+}
+
 extension GlistenLog: DependencyKey {
     public static var liveValue: GlistenLog { .live }
-    /// Tests and previews also write to `os.Logger`. That output is not in the test output, and
-    /// it fails no test. A test that checks a log sets a recording sink.
-    public static var testValue: GlistenLog { .live }
+    /// Tests log nothing, so a test needs no override. A test that checks a log sets a
+    /// recording sink.
+    public static var testValue: GlistenLog { .none }
+    /// Previews write to `os.Logger`, so the Xcode console shows a preview error.
     public static var previewValue: GlistenLog { .live }
 }
 

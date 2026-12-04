@@ -186,19 +186,12 @@ struct SyncSchemaTests {
 struct SyncControllerTests {
     private let profileID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
 
-    private func makeController(
-        in synced: SyncedDatabase,
-        log: GlistenLog = .live
-    ) -> (SyncController, SyncEngine) {
-        let controller = withDependencies {
-            $0.glistenLog = log
-        } operation: {
-            SyncController(
-                accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
-                appVersion: "1.0",
-                appBuild: "1"
-            )
-        }
+    private func makeController(in synced: SyncedDatabase) -> (SyncController, SyncEngine) {
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
         let engine = controller.start(database: synced.database, startImmediately: false)!
         return (controller, engine)
     }
@@ -552,7 +545,11 @@ struct SyncControllerTests {
         defer { synced.remove() }
         try addProfile(to: synced)
         let recorder = LogRecorder()
-        let (controller, engine) = makeController(in: synced, log: recorder.log)
+        let (controller, engine) = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            makeController(in: synced)
+        }
         await switchAccounts(controller, engine)
         #expect(controller.accountChangePrompt?.canRemoveLocalData == true)
         // A file where the backup folder must be, so the new backup cannot be written.
@@ -754,19 +751,12 @@ private final class BackupProbe: Sendable {
 struct SyncPauseTests {
     private struct Failure: Error {}
 
-    private func makeController(
-        in synced: SyncedDatabase,
-        log: GlistenLog = .live
-    ) throws -> (SyncController, SyncEngine) {
-        let controller = withDependencies {
-            $0.glistenLog = log
-        } operation: {
-            SyncController(
-                accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
-                appVersion: "1.0",
-                appBuild: "1"
-            )
-        }
+    private func makeController(in synced: SyncedDatabase) throws -> (SyncController, SyncEngine) {
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
         let engine = try #require(controller.start(database: synced.database, startImmediately: false))
         return (controller, engine)
     }
@@ -959,7 +949,11 @@ struct SyncPauseTests {
             try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
         }
         let recorder = LogRecorder()
-        let (controller, engine) = try makeController(in: synced, log: recorder.log)
+        let (controller, engine) = try withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            try makeController(in: synced)
+        }
         try await engine.start()
         defer { engine.stop() }
         await controller.syncEngine(
@@ -1177,16 +1171,12 @@ struct MetadatabaseAttachTests {
         return database
     }
 
-    private func makeController(in directory: TemporaryDirectory, log: GlistenLog = .live) -> SyncController {
-        withDependencies {
-            $0.glistenLog = log
-        } operation: {
-            SyncController(
-                accountChangeBackupDirectory: directory.url.appending(path: "Account"),
-                appVersion: "1.0",
-                appBuild: "1"
-            )
-        }
+    private func makeController(in directory: TemporaryDirectory) -> SyncController {
+        SyncController(
+            accountChangeBackupDirectory: directory.url.appending(path: "Account"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
     }
 
     @Test
@@ -1245,7 +1235,11 @@ struct MetadatabaseAttachTests {
         }
 
         let recorder = LogRecorder()
-        let controller = makeController(in: directory, log: recorder.log)
+        let controller = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            makeController(in: directory)
+        }
         #expect(controller.start(database: database, metadatabaseAttachment: attachment, startImmediately: false) == nil)
         let entry = try #require(recorder.entries.only)
         #expect(entry.category == .sync)

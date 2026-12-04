@@ -512,7 +512,7 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 - Capture the log at init (`@ObservationIgnored @Dependency(\.glistenLog) private var log`). Before a closure that runs on a database queue, copy it to a local (`let log = log`). A `@Dependency` read on another queue can get the default value.
 - Call `reportIssue` only for a programmer error: an impossible state or a wrong argument. In a test, a reported issue fails the test unless `withKnownIssue` wraps it. Do not use `withErrorReporting` for a runtime error.
 - Log no personal data. The message is public in the log, so it is a fixed text with no name, no file path, and no ID. Give an ID in `privateDetail`. The error description is always private.
-- In a test, check the safe result. To check that an error was logged, create the object inside `withDependencies { $0.glistenLog = recorder.log }` with a `LogRecorder`. Do not read the system log.
+- In a test, check the safe result. The test value (`GlistenLog.none`) drops each entry, so a test that does not check a log sets nothing. To check that an error was logged, create the object inside `withDependencies { $0.glistenLog = recorder.log }` with a `LogRecorder`. Do not read the system log.
 
 ## Privacy manifest
 
