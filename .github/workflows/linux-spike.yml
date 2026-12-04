@@ -1,0 +1,88 @@
+# Throwaway spike for issue #101. Runs only on the spike/linux-101 branch. Not for merge.
+name: Linux spike
+
+on:
+  push:
+    branches: [spike/linux-101]
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    name: dep ${{ matrix.product }}
+    runs-on: ubuntu-latest
+    container: swift:6.4.2-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { product: StructuredQueries, package: swift-structured-queries, url: "https://github.com/pointfreeco/swift-structured-queries", from: "0.39.2" }
+          - { product: GRDB, package: GRDB.swift, url: "https://github.com/groue/GRDB.swift", from: "7.12.1" }
+          - { product: SQLiteData, package: sqlite-data, url: "https://github.com/pointfreeco/sqlite-data", from: "1.13.0" }
+          - { product: Dependencies, package: swift-dependencies, url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2" }
+    steps:
+      - name: Install SQLite headers
+        run: apt-get update -q && apt-get install -yq libsqlite3-dev
+      - name: Make the package
+        run: |
+          mkdir -p /tmp/dep/Sources/Probe
+          echo 'import ${{ matrix.product }}' > /tmp/dep/Sources/Probe/Probe.swift
+          cat > /tmp/dep/Package.swift <<EOF
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "Probe",
+              dependencies: [.package(url: "${{ matrix.url }}", exact: "${{ matrix.from }}")],
+              targets: [.target(name: "Probe", dependencies: [.product(name: "${{ matrix.product }}", package: "${{ matrix.package }}")])]
+          )
+          EOF
+      - name: Build
+        run: swift build --package-path /tmp/dep 2>&1 | tee /tmp/build.log; exit ${PIPESTATUS[0]}
+        shell: bash
+      - name: Errors
+        if: failure()
+        run: grep -E 'error:' /tmp/build.log | sort -u | head -100
+        shell: bash
+
+  full:
+    name: full GlistenPackage
+    runs-on: ubuntu-latest
+    container: swift:6.4.2-noble
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install SQLite headers
+        run: apt-get update -q && apt-get install -yq libsqlite3-dev
+      - name: Build
+        shell: bash
+        run: |
+          swift build --build-tests --package-path GlistenPackage \
+            -Xswiftc -continue-building-after-errors 2>&1 | tee /tmp/build.log; exit ${PIPESTATUS[0]}
+      - name: Errors by file
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^/.*error:' /tmp/build.log | sed -E 's#.*/(Sources|Tests|checkouts)/##' | sort -u | head -300
+
+  logic:
+    name: logic ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    container: swift:6.4.2-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [pure, models]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make the package
+        run: spike/make-logic-package.sh ${{ matrix.variant }} /tmp/logic
+        shell: bash
+      - name: Test
+        shell: bash
+        run: |
+          time swift build --build-tests --package-path /tmp/logic 2>&1 | tee /tmp/build.log; [[ ${PIPESTATUS[0]} == 0 ]] || exit 1
+          time swift test --skip-build --package-path /tmp/logic 2>&1 | tail -40
+      - name: Errors
+        if: failure()
+        shell: bash
+        run: grep -E 'error:' /tmp/build.log | sed -E 's#.*/(Sources|Tests)/##' | sort -u | head -200
