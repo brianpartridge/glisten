@@ -164,17 +164,14 @@ struct DebugMenuViewModelTests {
     }
 
     /// A profile from another writer, for example iCloud sync, shows with no call to `load()`.
-    @Test(.timeLimit(.minutes(1)))
-    func profilesObserveAnInsertFromAnotherWriter() async throws {
+    @Test func profilesObserveAnInsertFromAnotherWriter() async throws {
         let viewModel = makeViewModel(manager: ProfileManager())
         #expect(viewModel.profiles.isEmpty)
         let profile = Profile(name: "Ada", birthday: testBirthday)
 
         ProfileManager().addProfile(profile)
 
-        for await profiles in Observations({ viewModel.profiles }) where !profiles.isEmpty {
-            break
-        }
+        try await waitUntil { !viewModel.profiles.isEmpty }
         #expect(viewModel.profiles == [.init(id: profile.id, name: "Ada")])
     }
 

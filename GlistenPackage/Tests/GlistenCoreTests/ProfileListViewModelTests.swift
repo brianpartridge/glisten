@@ -139,8 +139,7 @@ struct ProfileListViewModelTests {
     }
 
     /// The rows update with no call to `load()`. This is the path that a view uses.
-    @Test(.timeLimit(.minutes(1)))
-    func rowsObserveBrushFromAnotherWriter() async throws {
+    @Test func rowsObserveBrushFromAnotherWriter() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
@@ -157,9 +156,7 @@ struct ProfileListViewModelTests {
             .execute(db)
         }
 
-        for await rows in Observations({ vm.rows }) where rows.first?.brushCount == 1 {
-            break
-        }
+        try await waitUntil { vm.rows.first?.brushCount == 1 }
         #expect(vm.rows.first?.brushCount == 1)
     }
 
@@ -231,8 +228,7 @@ struct ProfileListViewModelTests {
         #expect(scheduler.removedProfileIds == [profile.id])
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async {
+    @Test func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
@@ -246,7 +242,7 @@ struct ProfileListViewModelTests {
         editVM?.saveButtonTapped()
 
         // The save starts an unstructured task on the main actor. Wait for its reschedule.
-        await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
 
         #expect(scheduler.permissionRequestCount == 1)
         #expect(scheduler.rescheduleAllCallCount == 1)
@@ -318,8 +314,7 @@ struct ProfileListViewModelRowsCacheTests {
 
     /// The view path: after midnight, one signal moves the rows to the new day, with no
     /// database change and no `load()`.
-    @Test(.timeLimit(.minutes(1)))
-    func aSignalAfterMidnightUpdatesTheRows() async throws {
+    @Test func aSignalAfterMidnightUpdatesTheRows() async throws {
         let manager = ProfileManager()
         _ = makeProfile(manager, brushedOn: -1 ... 0)
         let date = MovableDate(.testDay(0, hour: 21))
@@ -330,9 +325,7 @@ struct ProfileListViewModelRowsCacheTests {
 
         date.set(.testDay(2, hour: 0) + 60)
         signal.send()
-        for await rows in Observations({ vm.rows }) where rows.first?.currentStreak == 0 {
-            break
-        }
+        try await waitUntil { vm.rows.first?.currentStreak == 0 }
         #expect(try #require(vm.rows.first).currentStreak == 0)
         #expect(try #require(vm.rows.first).brushCount == 4)
     }

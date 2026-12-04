@@ -1350,8 +1350,7 @@ struct DebugMenuSyncTests {
         #expect(menu.state.statusMessage?.hasPrefix("Sync failed:") == true)
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func runningSyncShowsTheAccountChange() async throws {
+    @Test func runningSyncShowsTheAccountChange() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         let controller = SyncController(
@@ -1367,7 +1366,7 @@ struct DebugMenuSyncTests {
 
         try await engine.start()
         defer { engine.stop() }
-        await waitUntil { menu.state.isSyncNowEnabled }
+        try await waitUntil { menu.state.isSyncNowEnabled }
         #expect(menu.state.isSyncNowEnabled)
         #expect(menu.state.syncRows.first { $0.label == "Engine" }?.value == "Running")
 

@@ -26,7 +26,7 @@ private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
 // MARK: - ProfileManager
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)), .dependencies {
+@Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -40,9 +40,7 @@ struct ProfileManagerObservationTests {
             try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
         }
 
-        for await ids in Observations({ manager.profiles.map(\.id) }) where ids == [emmaID] {
-            break
-        }
+        try await waitUntil { manager.profiles.map(\.id) == [emmaID] }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 
@@ -56,9 +54,7 @@ struct ProfileManagerObservationTests {
             try Profile.find(emmaID).delete().execute(db)
         }
 
-        for await isEmpty in Observations({ manager.profiles.isEmpty }) where isEmpty {
-            break
-        }
+        try await waitUntil { manager.profiles.isEmpty }
         #expect(manager.profiles.isEmpty)
     }
 
@@ -72,9 +68,7 @@ struct ProfileManagerObservationTests {
             }
         })
 
-        for await count in Observations({ manager.observedChangeCount }) where count >= 1 {
-            break
-        }
+        try await waitUntil { manager.observedChangeCount >= 1 }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 }
@@ -82,7 +76,7 @@ struct ProfileManagerObservationTests {
 // MARK: - Profile detail
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)), .dependencies {
+@Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -108,7 +102,7 @@ struct ProfileDetailRemoteChangeTests {
             }
         }
 
-        await waitUntil { model.state.brushingEventCount == 14 }
+        try await waitUntil { model.state.brushingEventCount == 14 }
         #expect(model.state.brushingEventCount == 14)
         #expect(model.state.currentStreak == 7)
         #expect(model.state.todayBrushCount == 2)
@@ -129,7 +123,7 @@ struct ProfileDetailRemoteChangeTests {
             try Profile.find(emmaID).update { $0.name = "Emma B" }.execute(db)
         }
 
-        await waitUntil { model.state.profileName == "Emma B" }
+        try await waitUntil { model.state.profileName == "Emma B" }
         #expect(model.state.profileName == "Emma B")
     }
 
@@ -148,9 +142,9 @@ struct ProfileDetailRemoteChangeTests {
             .execute(db)
         }
 
-        await waitUntil { history.state.totalCount == 1 }
+        try await waitUntil { history.state.totalCount == 1 }
         #expect(history.state.totalCount == 1)
-        await waitUntil { shop.state.tokenBalance == 4 }
+        try await waitUntil { shop.state.tokenBalance == 4 }
         #expect(shop.state.tokenBalance == 4)
     }
 }
@@ -158,7 +152,7 @@ struct ProfileDetailRemoteChangeTests {
 // MARK: - Reminders
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)), .dependencies {
+@Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -187,7 +181,7 @@ struct ReminderSyncTests {
             .execute(db)
         }
 
-        await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
         #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }
@@ -200,7 +194,7 @@ struct ReminderSyncTests {
             try Profile.find(noahID).delete().execute(db)
         }
 
-        await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
         #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }
@@ -223,7 +217,7 @@ struct ReminderSyncTests {
             .execute(db)
         }
 
-        await waitUntil { scheduler.rescheduleAllCallCount == 2 }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 2 }
         #expect(scheduler.rescheduleAllCallCount == 2)
         #expect(scheduler.permissionRequestCount == 1)
         withExtendedLifetime(sync) {}
@@ -242,7 +236,7 @@ struct ReminderSyncTests {
             }
             .execute(db)
         }
-        await waitUntil { scheduler.rescheduleAllCallCount == 2 }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 2 }
         #expect(scheduler.rescheduleAllCallCount == 2)
         #expect(scheduler.permissionRequestCount == 0)
 
@@ -268,7 +262,7 @@ struct ReminderSyncTests {
 
         // The fetch observes only the profiles table, so the event commit wakes nothing. The
         // reschedule that the insert causes is the first and only one.
-        await waitUntil { scheduler.rescheduleAllCallCount >= 1 }
+        try await waitUntil { scheduler.rescheduleAllCallCount >= 1 }
         #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }

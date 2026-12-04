@@ -293,8 +293,7 @@ struct RewardsShopViewModelTests {
     }
 
     /// The balance updates with no call to `load()`. This is the path that a view uses.
-    @Test(.timeLimit(.minutes(1)))
-    func balanceObservesALedgerEntryFromAnotherWriter() async throws {
+    @Test func balanceObservesALedgerEntryFromAnotherWriter() async throws {
         let (manager, profile) = makeManager()
         let vm = makeVM(manager, profile)
 
@@ -306,9 +305,7 @@ struct RewardsShopViewModelTests {
             .execute(db)
         }
 
-        for await balance in Observations({ vm.state.tokenBalance }) where balance == 4 {
-            break
-        }
+        try await waitUntil { vm.state.tokenBalance == 4 }
         #expect(vm.state.tokenBalance == 4)
     }
 }

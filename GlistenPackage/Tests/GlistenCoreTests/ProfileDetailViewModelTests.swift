@@ -250,8 +250,7 @@ struct ProfileDetailViewModelTests {
     }
 
     /// The view model calls `onProfileDeleted` in a new task, so the test waits for the call.
-    @Test(.timeLimit(.minutes(1)))
-    func onProfileDeletedCallbackInvoked() async {
+    @Test func onProfileDeletedCallbackInvoked() async throws {
         let (manager, profile) = makeManagerWithProfile()
         let (deletions, deletion) = AsyncStream.makeStream(of: Void.self)
         let vm = ProfileDetailViewModel(
@@ -264,8 +263,7 @@ struct ProfileDetailViewModelTests {
         vm.editProfileViewModel?.deleteConfirmed()
         #expect(vm.state.profileWasDeleted == true)
 
-        var iterator = deletions.makeAsyncIterator()
-        #expect(await iterator.next() != nil)
+        try await nextValue(of: deletions)
     }
 }
 
@@ -444,8 +442,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         )
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func restoreReadsTheEventsAgain() async throws {
+    @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
@@ -457,7 +454,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.state.brushingEventCount == 0)
 
         try restore(manager, package, in: directory)
-        await waitUntil { vm.state.brushingEventCount == 2 }
+        try await waitUntil { vm.state.brushingEventCount == 2 }
 
         #expect(vm.state.brushingEventCount == 2)
     }

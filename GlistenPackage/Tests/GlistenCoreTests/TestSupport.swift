@@ -11,6 +11,7 @@ import ConcurrencyExtras
 import Foundation
 import Observation
 import Synchronization
+import Testing
 @testable import GlistenCore
 
 extension Calendar {
@@ -144,15 +145,84 @@ final class ControlledRefreshSignal: Sendable {
     }
 }
 
-/// Waits until `condition` is true. It waits on `Observations`, so it wakes only when a value
-/// that `condition` reads changes. It never sleeps and never polls.
-///
-/// `condition` must read only observable state, for example the `state` of a view model or a
-/// fake that is `@Observable`. A plain value never wakes the wait, so give each test that waits a
-/// `.timeLimit`. That limit is the only guard.
-@MainActor
-func waitUntil(_ condition: @escaping @MainActor @Sendable () -> Bool) async {
-    for await isTrue in Observations(condition) where isTrue {
-        return
+/// The longest time a test waits for a signal. A change through the database reaches the main
+/// actor in a few milliseconds, so 2 seconds is a wide margin. Pass a longer `timeout` to a wait
+/// only when a test has a real reason.
+let defaultWaitTimeout: Duration = .seconds(2)
+
+/// The error that a wait throws when its signal does not come in time.
+struct WaitTimeoutError: Error, CustomStringConvertible {
+    let description: String
+
+    init(_ what: String, timeout: Duration, sourceLocation: SourceLocation) {
+        description = "Timed out after \(timeout) waiting for \(what) at "
+            + "\(sourceLocation.fileName):\(sourceLocation.line)"
     }
+}
+
+/// Runs `operation` and stops it at `timeout`. Returns `nil` at the timeout.
+///
+/// The deadline uses a real `ContinuousClock`, not the clock dependency, because a test clock
+/// moves only when a test advances it. The deadline task ends as soon as `operation` returns, so
+/// a wait takes only as long as its signal.
+@MainActor
+private func withTimeout<Value: Sendable>(
+    _ timeout: Duration,
+    _ operation: @escaping @MainActor @Sendable () async -> Value?
+) async -> Value? {
+    await withTaskGroup(of: Value?.self) { group in
+        group.addTask(operation: operation)
+        group.addTask {
+            try? await ContinuousClock().sleep(for: timeout)
+            return nil
+        }
+        let first: Value?? = await group.next()
+        group.cancelAll()
+        return first.flatMap { $0 }
+    }
+}
+
+/// Waits until `condition` is true, for at most `timeout`. Throws `WaitTimeoutError` after that.
+///
+/// It waits on `Observations`, so it wakes only when a value that `condition` reads changes. It
+/// never polls. `condition` must read only observable state, for example the `state` of a view
+/// model or a fake that is `@Observable`. A plain value never wakes the wait, so the wait times out.
+@MainActor
+func waitUntil(
+    timeout: Duration = defaultWaitTimeout,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @MainActor @Sendable () -> Bool
+) async throws {
+    let isMet = await withTimeout(timeout) { () -> Bool? in
+        for await isTrue in Observations(condition) where isTrue {
+            return true
+        }
+        return nil
+    }
+    guard isMet == true else {
+        throw WaitTimeoutError("a condition", timeout: timeout, sourceLocation: sourceLocation)
+    }
+}
+
+/// Waits for the next value of `stream`, for at most `timeout`. Throws `WaitTimeoutError` after
+/// that, and also when the stream finishes with no value.
+///
+/// A timeout cancels the wait, and the cancel finishes the stream. Use it for a stream that a
+/// test reads once, for example a signal from a fake.
+@MainActor
+func nextValue<Element: Sendable>(
+    of stream: AsyncStream<Element>,
+    timeout: Duration = defaultWaitTimeout,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async throws -> Element {
+    let value = await withTimeout(timeout) { () -> Element? in
+        for await value in stream {
+            return value
+        }
+        return nil
+    }
+    guard let value else {
+        throw WaitTimeoutError("a stream value", timeout: timeout, sourceLocation: sourceLocation)
+    }
+    return value
 }

@@ -47,7 +47,7 @@ private func day(_ offset: Int, hour: Int) -> Date {
 // MARK: - Tests
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)), .dependencies {
+@Suite(.dependencies {
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
@@ -82,7 +82,7 @@ struct ProfileDetailDayChangeTests {
         }
     }
 
-    @Test func signalAfterMidnightRefreshesDayBasedState() async {
+    @Test func signalAfterMidnightRefreshesDayBasedState() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         addBrushes(-2 ... 0, to: profile, in: manager)
@@ -98,7 +98,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(1, hour: 0) + 60)
         signal.send()
-        await waitUntil { viewModel.state.todayBrushCount == 0 }
+        try await waitUntil { viewModel.state.todayBrushCount == 0 }
 
         #expect(viewModel.state.todayBrushCount == 0)
         #expect(viewModel.state.currentStreak == 3)
@@ -129,7 +129,7 @@ struct ProfileDetailDayChangeTests {
         #expect(viewModel.previousBrushingEvents.first?.timestamp == day(0, hour: 9))
     }
 
-    @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async {
+    @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         addBrushes(-2 ... 0, to: profile, in: manager)
@@ -141,7 +141,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(2, hour: 7))
         signal.send()
-        await waitUntil { viewModel.state.currentStreak == 0 }
+        try await waitUntil { viewModel.state.currentStreak == 0 }
 
         #expect(viewModel.state.currentStreak == 0)
         #expect(viewModel.state.streakKeeperPrompt?.title == "Your 3-day streak broke")
@@ -162,7 +162,7 @@ struct ProfileDetailDayChangeTests {
         #expect(signal.listenerCount == 1)
     }
 
-    @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async {
+    @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         let clock = DayClock(day(0, hour: 10))
@@ -173,11 +173,11 @@ struct ProfileDetailDayChangeTests {
 
         viewModel = nil
         #expect(weakViewModel == nil)
-        for await _ in signal.terminations { break }
+        try await nextValue(of: signal.terminations)
         #expect(signal.terminationCount == 1)
     }
 
-    @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async {
+    @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async throws {
         let manager = ProfileManager()
         let birthday = utcCalendar.date(byAdding: .year, value: -7, to: day(1, hour: 0))!
         let profile = makeProfile(manager, birthday: birthday)
@@ -190,7 +190,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(1, hour: 0) + 60)
         signal.send()
-        await waitUntil { viewModel.state.isBirthday }
+        try await waitUntil { viewModel.state.isBirthday }
 
         #expect(viewModel.state.isBirthday)
         #expect(viewModel.state.statusMessages.first?.text == "Happy Birthday, Emma!")
