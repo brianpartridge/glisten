@@ -58,7 +58,8 @@ struct BackupPackageTests {
     @Dependency(\.defaultDatabase) private var database
 
     private let emmaID = UUID(-1)
-    private let noahID = UUID(-2)
+    // The id must hold a letter, so idsThatDifferOnlyInCaseAreRejected can change its case.
+    private let noahID = UUID(-0xB)
 
     /// Two profiles with each kind of data: an avatar, a milestone record, a Streak Keeper
     /// event, and ledger entries that link to events.
