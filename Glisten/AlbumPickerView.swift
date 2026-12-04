@@ -12,12 +12,12 @@ import GlistenCore
 struct AlbumPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var photoService = RealPhotoService()
-    
+
     @State private var albums: [PHAssetCollection] = []
     @State private var isAuthorized = false
-    
+
     let onAlbumSelected: (String, String) -> Void
-    
+
     var body: some View {
         NavigationStack {
             Group {
@@ -43,23 +43,23 @@ struct AlbumPickerView: View {
             }
         }
     }
-    
+
     private var unauthorizedView: some View {
         VStack(spacing: 20) {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
-            
+
             Text("Photo Access Required")
                 .font(.title2)
                 .fontWeight(.semibold)
-            
+
             Text("Please grant access to your photos to select an album for brushing photos.")
                 .font(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            
+
             Button(action: {
                 Task {
                     await requestAccessAndLoad()
@@ -75,7 +75,7 @@ struct AlbumPickerView: View {
             }
         }
     }
-    
+
     private var emptyView: some View {
         VStack(spacing: 20) {
             Image(systemName: "photo.stack")
@@ -116,7 +116,7 @@ struct AlbumPickerView: View {
             }
         }
     }
-    
+
     private var albumList: some View {
         List {
             ForEach(albums, id: \.localIdentifier) { album in
@@ -128,16 +128,16 @@ struct AlbumPickerView: View {
             }
         }
     }
-    
+
     private func requestAccessAndLoad() async {
         let authorized = await photoService.requestAuthorization()
         isAuthorized = authorized
-        
+
         if authorized {
             albums = photoService.fetchUserAlbums()
         }
     }
-    
+
     private func selectAlbum(_ album: PHAssetCollection) {
         let identifier = album.localIdentifier
         let title = album.localizedTitle ?? "Unknown"
@@ -149,7 +149,7 @@ struct AlbumPickerView: View {
 struct AlbumRow: View {
     let album: PHAssetCollection
     @State private var thumbnailImage: UIImage?
-    
+
     var body: some View {
         HStack(spacing: 12) {
             // Thumbnail
@@ -165,17 +165,17 @@ struct AlbumRow: View {
             }
             .frame(width: 60, height: 60)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            
+
             // Album info
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.localizedTitle ?? "Unknown")
                     .font(.headline)
-                
+
                 Text("\(getAssetCount()) photos")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
-            
+
             Spacer()
         }
         .padding(.vertical, 4)
@@ -183,14 +183,14 @@ struct AlbumRow: View {
             await loadThumbnail()
         }
     }
-    
+
     private func getAssetCount() -> Int {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
         let assets = PHAsset.fetchAssets(in: album, options: fetchOptions)
         return assets.count
     }
-    
+
     private func loadThumbnail() async {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)

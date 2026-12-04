@@ -12,7 +12,7 @@ import GlistenCore
 struct FullscreenPhotoView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var photoService = RealPhotoService()
-    
+
     let photoIdentifier: String
     @State private var image: UIImage?
     @State private var isLoading = true
@@ -20,12 +20,12 @@ struct FullscreenPhotoView: View {
     @State private var lastScale: CGFloat = 1.0
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
-    
+
     var body: some View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
-            
+
             if let image = image {
                 ZoomableImageView(
                     image: image,
@@ -50,11 +50,11 @@ struct FullscreenPhotoView: View {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.system(size: 60))
                         .foregroundColor(.white.opacity(0.6))
-                    
+
                     Text("Photo not available")
                         .font(.headline)
                         .foregroundColor(.white.opacity(0.8))
-                    
+
                     Button("Dismiss") {
                         dismiss()
                     }
@@ -88,7 +88,7 @@ struct FullscreenPhotoView: View {
             await loadFullImage()
         }
     }
-    
+
     private func loadFullImage() async {
         print("📸 Loading fullscreen photo with identifier: \(photoIdentifier)")
 
@@ -120,7 +120,7 @@ struct ZoomableImageView: View {
     @Binding var offset: CGSize
     @Binding var lastOffset: CGSize
     let onDismiss: () -> Void
-    
+
     var body: some View {
         GeometryReader { geometry in
             Image(uiImage: image)
