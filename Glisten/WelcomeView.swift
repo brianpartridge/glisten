@@ -93,9 +93,9 @@ struct WelcomeView: View {
             Spacer()
 
             if isLast {
-                Button(action: {
+                Button {
                     onComplete()
-                }) {
+                } label: {
                     Text("Get Started")
                         .font(.headline)
                         .foregroundColor(.white)

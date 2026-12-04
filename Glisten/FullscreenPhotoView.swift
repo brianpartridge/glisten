@@ -64,9 +64,9 @@ struct FullscreenPhotoView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            Button(action: {
+            Button {
                 dismiss()
-            }) {
+            } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.largeTitle)
                     .foregroundColor(.white)

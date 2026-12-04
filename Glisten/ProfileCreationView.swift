@@ -97,9 +97,9 @@ struct ProfileCreationView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
-                        Button(action: {
+                        Button {
                             viewModel.state.activeSheet = .albumPicker
-                        }) {
+                        } label: {
                             HStack {
                                 if let albumTitle = viewModel.state.selectedAlbumTitle {
                                     Image(systemName: "checkmark.circle.fill")
@@ -180,9 +180,9 @@ struct ProfileCreationView: View {
 
                 if viewModel.state.isEditMode {
                     Section {
-                        Button(role: .destructive, action: {
+                        Button(role: .destructive) {
                             viewModel.deleteButtonTapped()
-                        }) {
+                        } label: {
                             HStack {
                                 Spacer()
                                 Text("Delete Profile")

@@ -115,10 +115,9 @@ struct GlistenApp: App {
             }
             .sheet(
                 isPresented: $syncController.isAccountChangeParentalGatePresented,
-                onDismiss: { Task { await syncController.accountChangeParentalGateDismissed() } }
-            ) {
-                ParentalGateView { syncController.accountChangeParentalGatePassed() }
-            }
+                onDismiss: { Task { await syncController.accountChangeParentalGateDismissed() } },
+                content: { ParentalGateView { syncController.accountChangeParentalGatePassed() } }
+            )
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active, let profileManager {

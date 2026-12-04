@@ -398,9 +398,9 @@ struct ProfileDetailView: View {
                 TipView(setUpRemindersTip)
             }
 
-            Button(action: {
+            Button {
                 viewModel.startBrushingButtonTapped()
-            }) {
+            } label: {
                 Text(viewModel.state.todayPrompt?.buttonTitle ?? "Start Brushing")
                     .font(.headline)
                     .foregroundColor(.white)

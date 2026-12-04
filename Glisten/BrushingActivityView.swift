@@ -249,9 +249,9 @@ struct BrushingActivityView: View {
 
                 Spacer()
 
-                Button(action: {
+                Button {
                     viewModel.pauseButtonTapped()
-                }) {
+                } label: {
                     Image(systemName: viewModel.state.isPaused ? "play.circle.fill" : "pause.circle.fill")
                         .font(.system(size: 44))
                         .foregroundColor(tintColor)

@@ -60,11 +60,11 @@ struct AlbumPickerView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
-            Button(action: {
+            Button {
                 Task {
                     await requestAccessAndLoad()
                 }
-            }) {
+            } label: {
                 Text("Grant Access")
                     .font(.headline)
                     .foregroundColor(.white)
@@ -101,11 +101,11 @@ struct AlbumPickerView: View {
             }
             .padding(.horizontal, 32)
 
-            Button(action: {
+            Button {
                 if let url = URL(string: "photos-redirect://") {
                     UIApplication.shared.open(url)
                 }
-            }) {
+            } label: {
                 Label("Open Photos", systemImage: "arrow.up.forward.app")
                     .font(.headline)
                     .foregroundColor(.white)
