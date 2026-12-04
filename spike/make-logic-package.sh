@@ -9,7 +9,7 @@ out=$2
 src=GlistenPackage/Sources/GlistenCore
 tests=GlistenPackage/Tests/GlistenCoreTests
 
-pure_sources=(AppRouter BirthdayCheck BrushingCalculations BrushingControlStyle BrushingState
+pure_sources=(BirthdayCheck BrushingCalculations BrushingControlStyle BrushingState
   BrushingTimeline BubbleRevealLayout DeepLink FlipRevealLayout FloatingControlCalculations
   GridCalculations KeyValueStore MuteWarningViewModel NavigationStore ParentalGateCalculations
   PhotoService PuzzlePieceRevealLayout RelativeDayCalculations RevealEffectCalculations
