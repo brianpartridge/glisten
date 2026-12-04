@@ -224,6 +224,7 @@ GlistenPackage/              ← Local SPM package; all logic and tests
   Tests/GlistenCoreTests/    ← All unit tests (headless)
 Glisten/                     ← Xcode app target (views + UIKit glue only)
   GlistenApp.swift           ← App entry point, AppDelegate, wires real services into VMs
+  PrivacyInfo.xcprivacy      ← Privacy manifest for the app and GlistenCore. See "Privacy manifest"
   *View.swift                ← SwiftUI views (one per screen, plus shared components)
   PhotoService.swift         ← RealPhotoService (Photos framework)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
@@ -502,6 +503,24 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 - `#if DEBUG`: long-press an event row to delete it
 - `#if targetEnvironment(simulator)`: 5-second brushing when the debug menu sets no duration
 - The floating brushing control, only when the debug menu selects it
+
+## Privacy manifest
+
+`Glisten/PrivacyInfo.xcprivacy` is the privacy manifest of the app. `GlistenCore` is a static library in the app, so this manifest also covers the package code.
+
+Contents:
+
+- `NSPrivacyTracking` is false, and `NSPrivacyTrackingDomains` is empty. The app has no network code of its own, no analytics, no ads, and no tracking.
+- `NSPrivacyCollectedDataTypes` is empty. The data stays on the device and in the user's private CloudKit database, which the developer cannot read. The App Store privacy label is "Data Not Collected". The label and the manifest must agree.
+- `NSPrivacyAccessedAPITypes` has one entry: `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`. The app reads and writes its own defaults: `@AppStorage("hasCompletedOnboarding")` and `RealKeyValueStore`.
+
+Rules:
+
+- A new use of a required reason API needs a manifest entry in the same PR. Apple lists the categories: file timestamp, system boot time, disk space, active keyboards, and user defaults. Use the reason code from Apple's list that matches the real use.
+- Examples of file timestamp APIs: `creationDate`, `modificationDate`, `.contentModificationDateKey`, `attributesOfItem(atPath:)`, and `stat`. The backup code reads only `.isSymbolicLinkKey` and `.isRegularFileKey`, and takes the backup time from the file name, so it needs no entry.
+- A new collected data type, a tracking domain, or a third-party SDK that sends data needs a manifest change and a change of the App Store privacy label. Ask Brian first.
+- Dependencies: GRDB and swift-sharing ship their own manifests in their resource bundles (`GRDB_GRDB.bundle` and `Sharing_Sharing.bundle` in the app). The other packages use no required reason API. After a dependency update, check the new version again.
+- To check: archive the app, then use "Generate Privacy Report" on the archive in the Xcode Organizer.
 
 ## Naming conventions
 
