@@ -215,8 +215,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     /// The history updates with no call to `load()`. This is the path that a view uses.
-    @Test(.timeLimit(.minutes(1)))
-    func historyObservesABrushFromAnotherWriter() async throws {
+    @Test func historyObservesABrushFromAnotherWriter() async throws {
         let (manager, profile) = makeManager()
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
 
@@ -230,9 +229,7 @@ struct BrushingHistoryViewModelTests {
             .execute(db)
         }
 
-        for await count in Observations({ vm.state.totalCount }) where count == 1 {
-            break
-        }
+        try await waitUntil { vm.state.totalCount == 1 }
         #expect(vm.groupedEvents.count == 1)
     }
 
@@ -268,13 +265,6 @@ struct BrushingHistoryViewModelTests {
         )
     }
 
-    /// Lets the listener task run until `condition` is true, or gives up.
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() {
-            await Task.yield()
-        }
-    }
-
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -284,7 +274,7 @@ struct BrushingHistoryViewModelTests {
         #expect(vm.state.totalCount == 0)
 
         try restore(manager, package, in: directory)
-        await waitUntil { vm.state.totalCount == 2 }
+        try await waitUntil { vm.state.totalCount == 2 }
 
         #expect(vm.state.totalCount == 2)
     }

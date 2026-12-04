@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SQLiteData
 
@@ -25,7 +26,8 @@ struct ProfileActivityRequest: FetchKeyRequest {
     let profileID: UUID
 
     func fetch(_ db: Database) throws -> Value {
-        try Value(
+        @Dependency(\.glistenLog) var log
+        return try Value(
             profile: Profile.find(profileID).fetchOne(db),
             events: BrushingEvent
                 .where { $0.profileID.eq(profileID) }
@@ -37,7 +39,8 @@ struct ProfileActivityRequest: FetchKeyRequest {
                 of: TokenLedgerEntry
                     .where { $0.profileID.eq(profileID) }
                     .order { $0.timestamp.desc() }
-                    .fetchAll(db)
+                    .fetchAll(db),
+                log: log
             )
         )
     }

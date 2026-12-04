@@ -249,20 +249,21 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.todayPrompt?.title == "Brush to continue your 2-day streak")
     }
 
-    @Test func onProfileDeletedCallbackInvoked() async {
+    /// The view model calls `onProfileDeleted` in a new task, so the test waits for the call.
+    @Test func onProfileDeletedCallbackInvoked() async throws {
         let (manager, profile) = makeManagerWithProfile()
-        var deleteCalled = false
+        let (deletions, deletion) = AsyncStream.makeStream(of: Void.self)
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
-            onProfileDeleted: { deleteCalled = true }
+            onProfileDeleted: { deletion.yield() }
         )
         vm.editButtonTapped()
         vm.editProfileViewModel?.deleteConfirmed()
-        await Task.yield()
-        #expect(deleteCalled == true)
         #expect(vm.state.profileWasDeleted == true)
+
+        try await nextValue(of: deletions)
     }
 }
 
@@ -441,13 +442,6 @@ struct ProfileDetailViewModelRewardsShopTests {
         )
     }
 
-    /// Lets the listener task run until `condition` is true, or gives up.
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() {
-            await Task.yield()
-        }
-    }
-
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -460,7 +454,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.state.brushingEventCount == 0)
 
         try restore(manager, package, in: directory)
-        await waitUntil { vm.state.brushingEventCount == 2 }
+        try await waitUntil { vm.state.brushingEventCount == 2 }
 
         #expect(vm.state.brushingEventCount == 2)
     }

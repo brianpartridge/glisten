@@ -15,6 +15,21 @@ import Testing
 struct TokenLedgerOverflowTests {
     private let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000D0")!
     private let fixedDate = Date(timeIntervalSince1970: 1_763_100_000)
+    private let recorder = LogRecorder()
+
+    /// A manager that logs to `recorder`.
+    private func makeLoggingManager() -> ProfileManager {
+        withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            ProfileManager()
+        }
+    }
+
+    /// The overflow entries that the recorder holds. The profile ID is private.
+    private var overflowEntries: [GlistenLog.Entry] {
+        recorder.entries.filter { $0.message == "Token ledger sum overflow. Using a balance of 0." }
+    }
 
     private func ledgerRows() throws -> [TokenLedgerEntry] {
         @Dependency(\.defaultDatabase) var database
@@ -127,42 +142,38 @@ struct TokenLedgerOverflowTests {
     // MARK: - Balance readers with a ledger that is already bad
 
     @Test
-    func tokenBalanceOfAnOverflowingLedgerReportsAnIssueAndIsZero() {
-        let manager = ProfileManager()
+    func tokenBalanceOfAnOverflowingLedgerLogsAnErrorAndIsZero() {
+        let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
 
-        var balance: Int?
-        withKnownIssue {
-            balance = manager.tokenBalance(for: profileID)
-        } matching: { issue in
-            issue.description.contains("overflow")
-        }
-        #expect(balance == 0)
+        #expect(manager.tokenBalance(for: profileID) == 0)
+        #expect(overflowEntries == [GlistenLog.Entry(
+            category: .database,
+            message: "Token ledger sum overflow. Using a balance of 0.",
+            privateDetail: "profile \(profileID)"
+        )])
     }
 
     @Test
-    func tokenBalanceOfAnUnderflowingLedgerReportsAnIssueAndIsZero() {
-        let manager = ProfileManager()
+    func tokenBalanceOfAnUnderflowingLedgerLogsAnErrorAndIsZero() {
+        let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.min, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate)
         ])
 
-        var balance: Int?
-        withKnownIssue {
-            balance = manager.tokenBalance(for: profileID)
-        }
-        #expect(balance == 0)
+        #expect(manager.tokenBalance(for: profileID) == 0)
+        #expect(overflowEntries.count == 1)
     }
 
     @Test
     func redeemWithAnOverflowingLedgerThrowsInsufficientTokens() {
-        let manager = ProfileManager()
+        let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
@@ -182,16 +193,13 @@ struct TokenLedgerOverflowTests {
             }
         }
 
-        withKnownIssue {
-            #expect(throws: RewardError.insufficientTokens) {
-                try manager.redeemStreakKeeper(
-                    for: profileID,
-                    now: calendar.date(byAdding: .hour, value: 21, to: today)!,
-                    calendar: calendar
-                )
-            }
-        } matching: { issue in
-            issue.description.contains("overflow")
+        #expect(throws: RewardError.insufficientTokens) {
+            try manager.redeemStreakKeeper(
+                for: profileID,
+                now: calendar.date(byAdding: .hour, value: 21, to: today)!,
+                calendar: calendar
+            )
         }
+        #expect(overflowEntries.count == 1)
     }
 }
