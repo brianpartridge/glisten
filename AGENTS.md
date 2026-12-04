@@ -40,15 +40,24 @@ All models, ViewModels, calculations, persistence, and business logic live in `G
 
 No test reads the wall clock, so a test run gives the same result at any time of day. See the Conventions section for the rules that keep it so.
 
+### Tools
+
+`mise.toml` pins the versions of SwiftLint and `asc`. `mise.lock` holds the checksum of each download for macOS and Linux. Xcode, Swift, `gh`, and `jq` are not in mise.
+
+- Install mise with `brew install mise`. Then run `mise install` in the checkout.
+- Run a tool through mise, for example `mise exec -- swiftlint lint --strict --quiet`, or activate mise in your shell. A tool from Homebrew can have a different version.
+- To change a version, edit `mise.toml`, run `mise lock --platform macos-arm64,linux-x64`, and commit both files.
+- The TestFlight PR job installs `asc` with `jdx/mise-action`, pinned to a commit. It reads `mise.toml` and `mise.lock` from the base branch, so a PR cannot change the tools of a job that holds the App Store Connect key. A version change takes effect in that job only after it merges.
+
 ### Lint
 
 Run SwiftLint from the repository root before each commit. It must give no violations.
 
 ```bash
-swiftlint lint --strict --quiet
+mise exec -- swiftlint lint --strict --quiet
 ```
 
-- Install it with `brew install swiftlint`.
+- mise installs the pinned version. See "Tools" above.
 - `.swiftlint.yml` holds the rules. `GlistenPackage/Tests/.swiftlint.yml` turns off `identifier_name`, `type_body_length`, `file_length`, `function_body_length`, and `force_unwrapping` for the tests.
 - Use `swiftlint lint --fix` only for format rules, for example `trailing_comma` or `trailing_whitespace`. Fix other rules by hand.
 - In the sources, `force_try` and `force_unwrapping` are on. For an invariant, use `guard let` with `preconditionFailure("<reason>")`. A preview may use `try!` with `// swiftlint:disable:next force_try` and a reason on the line above.
@@ -96,7 +105,7 @@ Xcode Cloud builds, signs, and uploads every TestFlight build. GitHub only start
 
 - To build a PR branch, add the `testflight` label to the PR. `.github/workflows/testflight-pr.yml` starts the PR workflow for the head branch, comments on the PR with the build number, and removes the label. Add the label again for a new build. The Actions tab can also start a build of any branch ("TestFlight PR build", "Run workflow").
 - A PR from a fork gets no secrets, so the label starts nothing. Another label starts nothing.
-- The GitHub job runs on Linux for a few seconds, with `pull-requests: write` only. It uses `asc` at a pinned version and checks its checksum.
+- The GitHub job runs on Linux for a few seconds, with `contents: read` and `pull-requests: write`. It installs `asc` with mise. See "Tools".
 - Secrets in GitHub Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the contents of the `.p8` file of a team API key with the App Manager role). Never print them in a log.
 - `ci_scripts/ci_post_xcodebuild.sh` writes `TestFlight/WhatToTest.en-US.txt` for an App Store signed archive: the branch, the PR number when Xcode Cloud has one, the commit, the workflow, and the build number. TestFlight shows it as "What to Test".
 - Each build uses Xcode Cloud compute hours. The Apple Developer Program gives 25 hours each month. A build takes 5 to 13 minutes.

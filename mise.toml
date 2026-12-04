@@ -1,0 +1,10 @@
+# Tool versions for local work and for CI. Run `mise install` once in the checkout.
+# mise.lock holds the checksum of each download. See "Tools" in AGENTS.md.
+
+[tools]
+swiftlint = "0.65.1"
+# asc is not in the mise registry, so mise gets it from the GitHub release.
+"github:rorkai/App-Store-Connect-CLI" = { version = "7.12.0", bin = "asc" }
+
+[settings]
+lockfile = true
