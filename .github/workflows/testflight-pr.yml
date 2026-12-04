@@ -1,0 +1,124 @@
+# Starts a TestFlight build of a PR branch in Xcode Cloud when the PR gets the "testflight"
+# label. Xcode Cloud does the build, the signing, and the upload. This job only starts it,
+# on a Linux runner, in a few seconds. See "CI and TestFlight" in AGENTS.md.
+name: TestFlight PR build
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to build
+        required: true
+
+# pull_request, not pull_request_target: a PR from a fork gets no secrets.
+permissions: {}
+
+env:
+  ASC_APP_ID: "6762302646"
+  XCODE_CLOUD_WORKFLOW: TestFlight - PR - Manual
+  ASC_VERSION: "7.12.0"
+
+jobs:
+  start-build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'testflight' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Install asc
+        run: |
+          set -euo pipefail
+          base="https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION"
+          file="asc_${ASC_VERSION}_linux_amd64"
+          curl -fsSL -o "$file" "$base/$file"
+          curl -fsSL -o checksums.txt "$base/asc_${ASC_VERSION}_checksums.txt"
+          grep " $file\$" checksums.txt | sha256sum --check --strict
+          install -m 0755 "$file" /usr/local/bin/asc
+          asc --version
+
+      - name: Start the Xcode Cloud build
+        id: start
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_BYPASS_KEYCHAIN: "1"
+          ASC_TELEMETRY_DISABLED: "1"
+          # The branch goes through the environment, never into the shell line,
+          # because a branch name can hold shell characters.
+          BRANCH: ${{ github.event.pull_request.head.ref || inputs.branch }}
+        run: |
+          set -euo pipefail
+          # Xcode Cloud can need a short time to see a new branch, so try again only when it
+          # cannot find the branch. After any other error a build can already have started,
+          # and a retry would start a second one.
+          for attempt in 1 2 3 4 5; do
+            if asc xcode-cloud run --app "$ASC_APP_ID" --workflow "$XCODE_CLOUD_WORKFLOW" \
+                --branch "$BRANCH" --output json >run.json 2>run.err; then
+              break
+            fi
+            echo "Attempt $attempt failed:"
+            cat run.err
+            if [[ $attempt == 5 ]] || ! grep -qiE 'branch|git ?reference' run.err; then
+              exit 1
+            fi
+            sleep 30
+          done
+          # asc 7.12.0 prints {"buildRunId": ..., "buildNumber": ..., "workflowId": ...}.
+          run_id=$(jq -r '.buildRunId // empty' run.json)
+          number=$(jq -r '.buildNumber // empty' run.json)
+          # asc starts a build of the branch, not of one commit, so a newer push can be the one
+          # that builds. Report the commit only when Xcode Cloud names it.
+          commit=$(jq -r '.sourceCommit.commitSha // empty' run.json)
+          if [[ -z $run_id ]]; then
+            echo "::error::The asc output has no buildRunId. A build can still have started."
+            cat run.json
+            exit 1
+          fi
+          echo "run_id=$run_id" >>"$GITHUB_OUTPUT"
+          echo "number=$number" >>"$GITHUB_OUTPUT"
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+          echo "Started Xcode Cloud build $number ($run_id) of $BRANCH."
+
+      - name: Comment on the PR and remove the label
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          COMMIT: ${{ steps.start.outputs.commit }}
+          RUN_ID: ${{ steps.start.outputs.run_id }}
+          NUMBER: ${{ steps.start.outputs.number }}
+        run: |
+          set -euo pipefail
+          {
+            if [[ -n $COMMIT ]]; then
+              at="at ${COMMIT:0:7}"
+            else
+              at="at the newest commit of the branch when the build starts"
+            fi
+            echo "Started Xcode Cloud build $NUMBER of \`$BRANCH\` $at, workflow \"$XCODE_CLOUD_WORKFLOW\", with the debug menu."
+            echo
+            echo "Build run ID: \`$RUN_ID\`. See App Store Connect > Glisten > Xcode Cloud > Builds. The build goes to internal TestFlight testers."
+            echo
+            echo "This build installs over the real app and uses its data. A new migration in this branch changes that database."
+            # Read the list first. A grep -q on a pipe can stop gh early, and pipefail then
+            # hides a match.
+            schema_warning="TestFlight uses the CloudKit Production environment. Deploy a new schema to Production before testers sync, or sync fails for the new fields."
+            if ! files=$(gh pr diff "$PR" --name-only); then
+              echo
+              echo "**Could not read the changed files of this PR.** If it changes \`Schema.swift\` or \`SyncController.swift\`: $schema_warning"
+            elif grep -qE '(^|/)(Schema|SyncController)\.swift$' <<<"$files"; then
+              echo
+              echo "**This PR changes \`Schema.swift\` or \`SyncController.swift\`.** $schema_warning"
+            fi
+          } >comment.md
+          gh pr comment "$PR" --body-file comment.md
+          gh pr edit "$PR" --remove-label testflight

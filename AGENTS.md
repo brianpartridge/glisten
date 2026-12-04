@@ -64,6 +64,29 @@ Measured on 2026-12-03: a cold run takes 6 min 37 s and bills 7 macOS minutes. A
 
 Minute budget: GitHub Free gives 2,000 Actions minutes each month for a private repository. A macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
 
+### CI and TestFlight
+
+Xcode Cloud builds, signs, and uploads every TestFlight build. GitHub only starts the PR builds. The Xcode Cloud workflows live in App Store Connect, not in this repository. Read them with `asc xcode-cloud workflows --app 6762302646`.
+
+| Xcode Cloud workflow | Start | `GLISTEN_DEBUG_MENU` | Result |
+|---|---|---|---|
+| `TestFlight - main` | Each change to `main`, and by hand on `main`. A newer change cancels a running build | `YES` | Internal TestFlight build with the debug menu |
+| `TestFlight - PR - Manual` | By hand only, any branch | `YES` | Internal TestFlight build with the debug menu |
+
+- To build a PR branch, add the `testflight` label to the PR. `.github/workflows/testflight-pr.yml` starts the PR workflow for the head branch, comments on the PR with the build number, and removes the label. Add the label again for a new build. The Actions tab can also start a build of any branch ("TestFlight PR build", "Run workflow").
+- A PR from a fork gets no secrets, so the label starts nothing. Another label starts nothing.
+- The GitHub job runs on Linux for a few seconds, with `pull-requests: write` only. It uses `asc` at a pinned version and checks its checksum.
+- Secrets in GitHub Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the contents of the `.p8` file of a team API key with the App Manager role). Never print them in a log.
+- `ci_scripts/ci_post_xcodebuild.sh` writes `TestFlight/WhatToTest.en-US.txt` for an App Store signed archive: the branch, the PR number when Xcode Cloud has one, the commit, the workflow, and the build number. TestFlight shows it as "What to Test".
+- Each build uses Xcode Cloud compute hours. The Apple Developer Program gives 25 hours each month. A build takes 5 to 13 minutes.
+- To start a build from a shell: `asc xcode-cloud run --app 6762302646 --workflow "TestFlight - main" --branch main`.
+
+Warnings:
+
+- **A PR build installs over the real app.** It has the same bundle ID, so it uses the real data on the tester's phone. A branch with a new migration changes that database, and an older build that is installed later sees a newer schema.
+- **A TestFlight build uses the CloudKit Production environment.** Deploy the schema of a branch that adds a table or a column to Production before testers sync it, or sync fails for the new fields. The PR comment warns when the PR changes `Schema.swift` or `SyncController.swift`.
+- Each change to an Xcode Cloud workflow through the API replaces all its start conditions. Send every start condition in each update.
+
 ### Troubleshooting: `Invalid manifest`
 
 The package needs the full Xcode toolchain (macros from `sqlite-data`). If `swift test` fails with `Invalid manifest` and an undefined `PackageDescription` symbol, `xcode-select -p` points to the Command Line Tools, not to Xcode. Point at Xcode for that command:
@@ -144,7 +167,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - The app target: its Debug configuration sets `DEBUG_MENU` in `SWIFT_ACTIVE_COMPILATION_CONDITIONS`. Its Release line is `"$(inherited)"`.
 - The package: `Package.swift` defines `DEBUG_MENU` for Debug builds. `let debugMenuInRelease = false` controls Release builds.
 
-A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
+A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. Both TestFlight workflows set it, by Brian's choice. A future App Store workflow must not. See "CI and TestFlight". `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
 
 `DebugMenuViewModel.swift` (with `BrushingDurationOverride` and `BrushingControlStyleOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
 
