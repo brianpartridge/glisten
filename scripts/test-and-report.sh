@@ -64,6 +64,14 @@ run_tests() {
     exit_code=${PIPESTATUS[0]}
     set -e
 
+    # The checkout can change during the lock wait or the run. Then the result does not
+    # belong to $sha, so save nothing.
+    if [[ $(git rev-parse HEAD) != "$sha" || -n "$(git status --porcelain)" ]]; then
+        rm -f "$log"
+        echo "HEAD or the working tree changed during the test run. No result saved. Run the script again." >&2
+        exit 2
+    fi
+
     # Swift Testing prints one summary line, for example:
     #   ✔ Test run with 712 tests in 76 suites passed after 19.1 seconds with 17 known issues.
     #   ✘ Test run with 713 tests in 76 suites failed after 27.1 seconds with 18 issues (including 17 known issues).
