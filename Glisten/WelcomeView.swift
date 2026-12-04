@@ -38,7 +38,7 @@ struct WelcomeView: View {
             accentSymbols: ["person.crop.circle.fill", "star.fill", "checkmark.circle.fill"],
             headline: "Add a Brusher",
             body: "Privacy matters. Your data belongs to you and remains on this device."
-        ),
+        )
     ]
 
     var body: some View {
@@ -317,7 +317,7 @@ private struct WelcomeParticle: Identifiable {
         WelcomeParticle(baseX: 0.28, baseY: 0.64, driftX: 0.016, driftY: 0.022, size: 14, opacity: 0.09, blur: 0.6, speed: 0.56, phase: 4.0, rotationRange: 10),
         WelcomeParticle(baseX: 0.92, baseY: 0.68, driftX: 0.018, driftY: 0.020, size: 11, opacity: 0.12, blur: 0, speed: 0.48, phase: 5.1, rotationRange: 14),
         WelcomeParticle(baseX: 0.16, baseY: 0.78, driftX: 0.020, driftY: 0.016, size: 15, opacity: 0.08, blur: 1.4, speed: 0.52, phase: 1.2, rotationRange: 12),
-        WelcomeParticle(baseX: 0.70, baseY: 0.84, driftX: 0.016, driftY: 0.014, size: 13, opacity: 0.10, blur: 0, speed: 0.62, phase: 2.9, rotationRange: 16),
+        WelcomeParticle(baseX: 0.70, baseY: 0.84, driftX: 0.016, driftY: 0.014, size: 13, opacity: 0.10, blur: 0, speed: 0.62, phase: 2.9, rotationRange: 16)
     ]
 }
 

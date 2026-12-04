@@ -41,7 +41,7 @@ public enum NotificationCalculations {
         NotificationMessage(title: "Good morning!", body: "{name}, your toothbrush is waiting!"),
         NotificationMessage(title: "Start the day sparkling!", body: "{name}, time to brush!"),
         NotificationMessage(title: "Morning, superstar!", body: "{name}, let's brush!"),
-        NotificationMessage(title: "Wake up those teeth!", body: "{name}, time to brush!"),
+        NotificationMessage(title: "Wake up those teeth!", body: "{name}, time to brush!")
     ]
 
     public static let eveningMessages: [NotificationMessage] = [
@@ -49,7 +49,7 @@ public enum NotificationCalculations {
         NotificationMessage(title: "Brushing time!", body: "{name}, time to brush before bed! A new photo is waiting."),
         NotificationMessage(title: "Brush, brush, brush!", body: "{name}, then off to dreamland."),
         NotificationMessage(title: "Bedtime brushing time!", body: "{name}, what photo will you reveal?"),
-        NotificationMessage(title: "Last thing before bed!", body: "{name}, time to brush!"),
+        NotificationMessage(title: "Last thing before bed!", body: "{name}, time to brush!")
     ]
 
     /// Picks a message for `period` with `generator`, and puts `profileName` in the body.

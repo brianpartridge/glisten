@@ -27,7 +27,7 @@ struct TokenLedgerTests {
         manager.addProfile(profile)
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow),
-            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .dailyGoalBonus, timestamp: testNow),
+            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .dailyGoalBonus, timestamp: testNow)
         ])
         #expect(manager.tokenBalance(for: profile.id) == 2)
     }
@@ -37,7 +37,7 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         manager.addLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: -50, reason: .streakKeeperRedemption, timestamp: testNow),
+            TokenLedgerEntry(profileID: profile.id, amount: -50, reason: .streakKeeperRedemption, timestamp: testNow)
         ])
         #expect(manager.tokenBalance(for: profile.id) == 0)
     }
@@ -60,7 +60,7 @@ struct TokenLedgerTests {
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
         manager.addLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id),
+            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id)
         ])
         let entries = manager.ledgerEntries(for: profile.id)
         #expect(entries.count == 1)
@@ -74,7 +74,7 @@ struct TokenLedgerTests {
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
         manager.addEvent(event)
         manager.addLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id),
+            TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id)
         ])
         manager.deleteEvent(event)
         let entries = manager.ledgerEntries(for: profile.id)

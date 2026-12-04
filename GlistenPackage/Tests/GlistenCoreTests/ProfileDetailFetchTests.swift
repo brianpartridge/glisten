@@ -147,7 +147,7 @@ struct ProfileDetailFetchTests {
         let events = [
             BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)),
             BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: 20)),
-            BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: 8)),
+            BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: 8))
         ]
         let summary = ProfileDetailViewModel.summary(
             profile: profile,

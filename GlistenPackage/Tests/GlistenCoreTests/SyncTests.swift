@@ -56,16 +56,16 @@ struct SyncSchemaTests {
         "profiles": [
             "id", "name", "birthday", "avatarImageData", "selectedAlbumIdentifier", "imageRevealStyle",
             "tintColor", "morningEnabled", "morningHour", "morningMinute", "eveningEnabled",
-            "eveningHour", "eveningMinute", "lastCelebratedMilestone", "celebratedStreakStart",
+            "eveningHour", "eveningMinute", "lastCelebratedMilestone", "celebratedStreakStart"
         ],
         "brushingEvents": ["id", "profileID", "timestamp", "photoLocalIdentifier", "isStreakKeeper"],
-        "tokenLedgerEntries": ["id", "profileID", "amount", "reason", "timestamp", "brushingEventID"],
+        "tokenLedgerEntries": ["id", "profileID", "amount", "reason", "timestamp", "brushingEventID"]
     ]
 
     /// CloudKit system field names, and the prefix that SQLiteData uses for its own objects.
     private static let reservedNames: Set<String> = [
         "recordname", "recordid", "recordtype", "creationdate", "modificationdate",
-        "creatoruserrecordid", "lastmodifieduserrecordid", "recordchangetag", "share", "parent",
+        "creatoruserrecordid", "lastmodifieduserrecordid", "recordchangetag", "share", "parent"
     ]
 
     private struct Column {
@@ -845,7 +845,7 @@ struct SyncPauseTests {
                     reason: .brushSession,
                     timestamp: testNow,
                     brushingEventID: eventID
-                ),
+                )
             ])
             data = try sourceManager.exportData()
             package = try sourceManager.writeBackup(

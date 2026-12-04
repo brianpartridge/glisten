@@ -262,6 +262,6 @@ private struct AmbientParticle: Identifiable {
         AmbientParticle(baseX: 0.20, baseY: 0.42, driftX: 0.014, driftY: 0.016, size: 12, opacity: 0.08, blur: 0.8, speed: 0.46, phase: 2.6, rotationRange: 14),
         AmbientParticle(baseX: 0.84, baseY: 0.54, driftX: 0.015, driftY: 0.017, size: 18, opacity: 0.07, blur: 1.2, speed: 0.40, phase: 3.4, rotationRange: 8),
         AmbientParticle(baseX: 0.18, baseY: 0.78, driftX: 0.017, driftY: 0.014, size: 13, opacity: 0.09, blur: 0, speed: 0.42, phase: 4.2, rotationRange: 12),
-        AmbientParticle(baseX: 0.70, baseY: 0.86, driftX: 0.014, driftY: 0.012, size: 11, opacity: 0.08, blur: 0, speed: 0.48, phase: 5.0, rotationRange: 10),
+        AmbientParticle(baseX: 0.70, baseY: 0.86, driftX: 0.014, driftY: 0.012, size: 11, opacity: 0.08, blur: 0, speed: 0.48, phase: 5.0, rotationRange: 10)
     ]
 }

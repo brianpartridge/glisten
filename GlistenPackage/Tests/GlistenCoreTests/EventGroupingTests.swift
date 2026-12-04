@@ -22,7 +22,7 @@ struct EventGroupingTests {
         let old = now.addingTimeInterval(-86400)
         let events = [
             BrushingEvent(timestamp: old),
-            BrushingEvent(timestamp: now),
+            BrushingEvent(timestamp: now)
         ]
         let sorted = EventGrouping.sortedDescending(events)
         try #require(sorted.count == 2)
@@ -35,7 +35,7 @@ struct EventGroupingTests {
         let day2 = cal.date(from: DateComponents(year: 2025, month: 3, day: 15))!
         let events = [
             BrushingEvent(timestamp: day1),
-            BrushingEvent(timestamp: day2),
+            BrushingEvent(timestamp: day2)
         ]
         let grouped = EventGrouping.groupedByMonth(events, calendar: testCalendar)
         try #require(grouped.count == 1)
@@ -49,7 +49,7 @@ struct EventGroupingTests {
         let mar = cal.date(from: DateComponents(year: 2025, month: 3, day: 10))!
         let events = [
             BrushingEvent(timestamp: jan),
-            BrushingEvent(timestamp: mar),
+            BrushingEvent(timestamp: mar)
         ]
         let grouped = EventGrouping.groupedByMonth(events, calendar: testCalendar)
         try #require(grouped.count == 2)

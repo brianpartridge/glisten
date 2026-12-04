@@ -33,7 +33,7 @@ struct StreakCalculationsTests {
         let events = [
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8)),
+            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
         ]
         #expect(StreakCalculations.brushCountForDay(day, events: events, calendar: calendar) == 2)
     }
@@ -142,7 +142,7 @@ struct StreakCalculationsTests {
         let events = [
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 15)),
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17)),
+            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17))
         ]
         #expect(StreakCalculations.longestStreak(from: events, calendar: calendar) == 0)
     }
@@ -159,7 +159,7 @@ struct StreakCalculationsTests {
         let events = [
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
             BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8)),
+            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
         ]
         #expect(StreakCalculations.todayBrushCount(from: events, referenceDate: today, calendar: calendar) == 2)
     }
