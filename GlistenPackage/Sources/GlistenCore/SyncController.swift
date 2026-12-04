@@ -281,24 +281,22 @@ public final class SyncController {
 
     /// Runs `work` with the sync engine stopped, then starts the engine again.
     ///
-    /// Use it only for work that writes no rows of the synced tables while the engine is
-    /// stopped. The account change removal is the one use: its backup only reads, and
-    /// `deleteLocalData()` handles the engine itself. A restore must not use it. A restore
-    /// writes its safety backup and its rows in one write transaction, with the engine running.
+    /// The account change removal is the one use: its backup only reads, and
+    /// `deleteLocalData()` handles the engine itself. A restore does not use it. A restore
+    /// writes its safety backup and its rows in one write transaction, with the engine running,
+    /// so its changes go to iCloud through the live path.
     ///
-    /// Why: while the engine is stopped, the triggers of SQLiteData 1.6.6 queue each local
-    /// change in an unstructured task that writes a `PendingRecordZoneChange`. Nothing can wait
-    /// for those tasks. A task that runs after `start()` has read and cleared the pending
-    /// changes is not sent until the next start.
+    /// A local write while the engine is stopped is not lost. In SQLiteData 1.13.0 the sync
+    /// triggers write a `PendingRecordZoneChange` in the same transaction as the row, and
+    /// `start()` sends it.
     ///
     /// While the engine is stopped, no change from iCloud comes down. Changes from other
     /// devices wait in iCloud and come down after the engine starts. The engine starts again
     /// after `work`, also after an error, but only when it was running before. A start error is
     /// reported. When there is no engine, or the engine is stopped, `work` runs with no pause.
     ///
-    /// Known limits: `stop()` does not wait for an event that the engine already handles, so a
-    /// fetch that started before the stop can still write its rows. A write from another
-    /// caller while `work` waits (for example a brush) has the late task problem above.
+    /// Known limit: `stop()` does not wait for an event that the engine already handles, so a
+    /// fetch that started before the stop can still write its rows.
     public func withSyncPaused<T, E: Error>(_ work: () async throws(E) -> T) async throws(E) -> T {
         guard let engine, engine.isRunning else { return try await work() }
         engine.stop()
@@ -308,8 +306,6 @@ public final class SyncController {
         } catch {
             result = .failure(error)
         }
-        // No write waits here for queued tasks: `work` writes no synced rows, and a write
-        // cannot wait for an unstructured task that has not yet asked for the writer.
         await withErrorReporting("iCloud sync did not start again after the work.") {
             try await engine.start()
         }
@@ -379,10 +375,10 @@ public final class SyncController {
     /// Each change first closes an open prompt and its parental gate, also a sign in. So a pass
     /// of the gate never removes data under the words of an older change.
     ///
-    /// Known limit (SQLiteData 1.6.6) when the parent keeps the data: the kept rows keep the
+    /// Known limit (SQLiteData 1.13.0) when the parent keeps the data: the kept rows keep the
     /// sync metadata of the previous account. A row that synced to that account and does not
     /// change later is not sent to the new account. A row that changes later is sent. Version
-    /// 1.6.6 has no public API that resets only the metadata. A no-op update of each row would
+    /// 1.13.0 has no public API that resets only the metadata. A no-op update of each row would
     /// send all rows, but it marks each field as changed now, so it can overwrite newer edits
     /// that other devices made in the new account. So a kept row changes no metadata.
     /// `deleteLocalData()` clears the metadata with the rows. A restore of the backup after it
@@ -450,9 +446,9 @@ public final class SyncController {
     /// engine stopped (`withSyncPaused`), so no sync change commits between them.
     /// `deleteLocalData()` stops the engine itself if it runs, and always starts it at the end.
     ///
-    /// This path can use `withSyncPaused`, and a restore cannot: this work writes no app rows
-    /// while the engine is stopped. The backup only reads, and `deleteLocalData()` drops the
-    /// triggers before it deletes the rows, so no change queues a late task.
+    /// The backup only reads, and `deleteLocalData()` drops the triggers before it deletes
+    /// the rows. Known limit: a brush or an edit that commits after the removal backup and
+    /// before the delete is not in the backup, and the delete removes it.
     public func accountChangeParentalGateDismissed() async {
         isAccountChangeParentalGatePresented = false
         guard accountChangePrompt != nil else { return }
