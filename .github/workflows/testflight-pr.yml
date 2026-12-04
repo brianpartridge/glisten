@@ -69,6 +69,9 @@ jobs:
           # asc 7.12.0 prints {"buildRunId": ..., "buildNumber": ..., "workflowId": ...}.
           run_id=$(jq -r '.buildRunId // empty' run.json)
           number=$(jq -r '.buildNumber // empty' run.json)
+          # asc starts a build of the branch, not of one commit, so a newer push can be the one
+          # that builds. Report the commit only when Xcode Cloud names it.
+          commit=$(jq -r '.sourceCommit.commitSha // empty' run.json)
           if [[ -z $run_id ]]; then
             echo "::error::The asc output has no buildRunId. A build can still have started."
             cat run.json
@@ -76,6 +79,7 @@ jobs:
           fi
           echo "run_id=$run_id" >>"$GITHUB_OUTPUT"
           echo "number=$number" >>"$GITHUB_OUTPUT"
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
           echo "Started Xcode Cloud build $number ($run_id) of $BRANCH."
 
       - name: Comment on the PR and remove the label
@@ -85,13 +89,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          COMMIT: ${{ steps.start.outputs.commit }}
           RUN_ID: ${{ steps.start.outputs.run_id }}
           NUMBER: ${{ steps.start.outputs.number }}
         run: |
           set -euo pipefail
           {
-            echo "Started Xcode Cloud build $NUMBER of \`$BRANCH\` at ${SHA:0:7}, workflow \"$XCODE_CLOUD_WORKFLOW\", with the debug menu."
+            if [[ -n $COMMIT ]]; then
+              at="at ${COMMIT:0:7}"
+            else
+              at="at the newest commit of the branch when the build starts"
+            fi
+            echo "Started Xcode Cloud build $NUMBER of \`$BRANCH\` $at, workflow \"$XCODE_CLOUD_WORKFLOW\", with the debug menu."
             echo
             echo "Build run ID: \`$RUN_ID\`. See App Store Connect > Glisten > Xcode Cloud > Builds. The build goes to internal TestFlight testers."
             echo
