@@ -70,7 +70,7 @@ Xcode Cloud builds, signs, and uploads every TestFlight build. GitHub only start
 
 | Xcode Cloud workflow | Start | `GLISTEN_DEBUG_MENU` | Result |
 |---|---|---|---|
-| `TestFlight - main` | Each change to `main`, and by hand on `main`. A newer change cancels a running build | Not set | Internal TestFlight build, no debug menu |
+| `TestFlight - main` | Each change to `main`, and by hand on `main`. A newer change cancels a running build | `YES` | Internal TestFlight build with the debug menu |
 | `TestFlight - PR - Manual` | By hand only, any branch | `YES` | Internal TestFlight build with the debug menu |
 
 - To build a PR branch, add the `testflight` label to the PR. `.github/workflows/testflight-pr.yml` starts the PR workflow for the head branch, comments on the PR with the build number, and removes the label. Add the label again for a new build. The Actions tab can also start a build of any branch ("TestFlight PR build", "Run workflow").
@@ -167,7 +167,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - The app target: its Debug configuration sets `DEBUG_MENU` in `SWIFT_ACTIVE_COMPILATION_CONDITIONS`. Its Release line is `"$(inherited)"`.
 - The package: `Package.swift` defines `DEBUG_MENU` for Debug builds. `let debugMenuInRelease = false` controls Release builds.
 
-A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. The "TestFlight - PR - Manual" workflow sets it. The "TestFlight - main" workflow does not. See "CI and TestFlight". `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
+A Release build gets the menu only when the Xcode Cloud workflow sets `GLISTEN_DEBUG_MENU=YES`. Both TestFlight workflows set it, by Brian's choice. A future App Store workflow must not. See "CI and TestFlight". `ci_scripts/ci_pre_xcodebuild.sh` then turns on both Release values for that build. Any value other than `YES`, `NO`, or unset fails the build. The script also fails the build when a committed Release value is on, so a store build never ships the menu. Never commit `debugMenuInRelease = true` or a Release line with `DEBUG_MENU`. To get the same result locally, run `GLISTEN_DEBUG_MENU=YES ci_scripts/ci_pre_xcodebuild.sh` before the build, then discard the changes to both files.
 
 `DebugMenuViewModel.swift` (with `BrushingDurationOverride` and `BrushingControlStyleOverride`) and its tests are inside `#if DEBUG_MENU`. `swift test` builds Debug, so the tests run.
 
