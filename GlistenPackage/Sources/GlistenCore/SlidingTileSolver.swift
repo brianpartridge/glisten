@@ -24,7 +24,10 @@ struct SlidingTileSolver {
         self.columns = columns
         self.rows = rows
         locked = [Bool](repeating: false, count: board.count)
-        blankCell = board.firstIndex(of: columns * rows - 1) ?? preconditionFailure("The board has no blank tile.")
+        guard let blankCell = board.firstIndex(of: columns * rows - 1) else {
+            preconditionFailure("The board has no blank tile.")
+        }
+        self.blankCell = blankCell
     }
 
     mutating func solve() {
@@ -76,7 +79,10 @@ struct SlidingTileSolver {
         }
 
         let startPositions = tiles.map { tile in
-            board.firstIndex(of: tile) ?? preconditionFailure("The board has no tile \(tile).")
+            guard let position = board.firstIndex(of: tile) else {
+                preconditionFailure("The board has no tile \(tile).")
+            }
+            return position
         }
         if isGoal(blankCell, startPositions) { return [] }
 

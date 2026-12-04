@@ -51,7 +51,7 @@ swiftlint lint --strict --quiet
 - Install it with `brew install swiftlint`.
 - `.swiftlint.yml` holds the rules. `GlistenPackage/Tests/.swiftlint.yml` turns off `identifier_name`, `type_body_length`, `file_length`, `function_body_length`, and `force_unwrapping` for the tests.
 - Use `swiftlint lint --fix` only for format rules, for example `trailing_comma` or `trailing_whitespace`. Fix other rules by hand.
-- In the sources, `force_try` and `force_unwrapping` are on. For an invariant, write `?? preconditionFailure("<reason>")`. A preview may use `try!` with `// swiftlint:disable:next force_try` and a reason on the line above.
+- In the sources, `force_try` and `force_unwrapping` are on. For an invariant, use `guard let` with `preconditionFailure("<reason>")`. A preview may use `try!` with `// swiftlint:disable:next force_try` and a reason on the line above.
 - Do not add a disable comment to make new code pass. Split the type or the function. Each disable needs a reason.
 - These are too long and have a disable comment. A later PR splits them. Do not make them longer:
   - `BackupPackage` (`type_body_length`, `file_length`) and `BackupPackage.stage` (`function_body_length`)

@@ -354,8 +354,12 @@ struct LegacyProfile: Codable {
         }
     }
 
-    static let birthdayFallbackKey = CodingUserInfoKey(rawValue: "glisten.legacyBirthdayFallback")
-        ?? preconditionFailure("A non-empty raw value always makes a key.")
+    static let birthdayFallbackKey: CodingUserInfoKey = {
+        guard let key = CodingUserInfoKey(rawValue: "glisten.legacyBirthdayFallback") else {
+            preconditionFailure("A non-empty raw value always makes a key.")
+        }
+        return key
+    }()
 
     private enum CodingKeys: String, CodingKey {
         case id, name, birthday, avatarImageData, selectedAlbumIdentifier
