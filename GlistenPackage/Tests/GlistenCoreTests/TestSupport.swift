@@ -9,6 +9,7 @@
 import Clocks
 import ConcurrencyExtras
 import Foundation
+import Observation
 @testable import GlistenCore
 
 extension Calendar {
@@ -97,5 +98,18 @@ extension ProfileManager {
             appVersion: "1.0",
             appBuild: "1"
         )
+    }
+}
+
+/// Waits until `condition` is true. It waits on `Observations`, so it wakes only when a value
+/// that `condition` reads changes. It never sleeps and never polls.
+///
+/// `condition` must read only observable state, for example the `state` of a view model or a
+/// fake that is `@Observable`. A plain value never wakes the wait, so give each test that waits a
+/// `.timeLimit`. That limit is the only guard.
+@MainActor
+func waitUntil(_ condition: @escaping @MainActor @Sendable () -> Bool) async {
+    for await isTrue in Observations(condition) where isTrue {
+        return
     }
 }

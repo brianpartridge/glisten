@@ -249,20 +249,23 @@ struct ProfileDetailViewModelTests {
         #expect(vm.state.todayPrompt?.title == "Brush to continue your 2-day streak")
     }
 
-    @Test func onProfileDeletedCallbackInvoked() async {
+    /// The view model calls `onProfileDeleted` in a new task, so the test waits for the call.
+    @Test(.timeLimit(.minutes(1)))
+    func onProfileDeletedCallbackInvoked() async {
         let (manager, profile) = makeManagerWithProfile()
-        var deleteCalled = false
+        let (deletions, deletion) = AsyncStream.makeStream(of: Void.self)
         let vm = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
-            onProfileDeleted: { deleteCalled = true }
+            onProfileDeleted: { deletion.yield() }
         )
         vm.editButtonTapped()
         vm.editProfileViewModel?.deleteConfirmed()
-        await Task.yield()
-        #expect(deleteCalled == true)
         #expect(vm.state.profileWasDeleted == true)
+
+        var iterator = deletions.makeAsyncIterator()
+        #expect(await iterator.next() != nil)
     }
 }
 
@@ -441,14 +444,8 @@ struct ProfileDetailViewModelRewardsShopTests {
         )
     }
 
-    /// Lets the listener task run until `condition` is true, or gives up.
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() {
-            await Task.yield()
-        }
-    }
-
-    @Test func restoreReadsTheEventsAgain() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()

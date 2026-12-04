@@ -37,6 +37,12 @@ private final class ControlledRefreshSignal: Sendable {
     }
 
     private let state = Mutex(State())
+    private let ended = AsyncStream.makeStream(of: Void.self)
+
+    /// Gives one value each time a listener ends, so a test can wait for the end.
+    var terminations: AsyncStream<Void> {
+        ended.stream
+    }
 
     var listenerCount: Int {
         state.withLock { $0.continuations.count }
@@ -51,6 +57,7 @@ private final class ControlledRefreshSignal: Sendable {
             let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
             continuation.onTermination = { [self] _ in
                 state.withLock { $0.terminations += 1 }
+                ended.continuation.yield()
             }
             state.withLock { $0.continuations.append(continuation) }
             return stream
@@ -79,18 +86,10 @@ private func day(_ offset: Int, hour: Int) -> Date {
     return utcCalendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
 }
 
-/// Lets the listener task run until `condition` is true, or gives up after many yields.
-@MainActor
-private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<1_000 where !condition() {
-        await Task.yield()
-    }
-}
-
 // MARK: - Tests
 
 @MainActor
-@Suite(.dependencies {
+@Suite(.timeLimit(.minutes(1)), .dependencies {
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
@@ -212,12 +211,11 @@ struct ProfileDetailDayChangeTests {
         let signal = ControlledRefreshSignal()
         var viewModel: ProfileDetailViewModel? = makeViewModel(manager, profile, clock: clock, signal: signal)
         viewModel?.viewAppeared()
-        await Task.yield()
         weak let weakViewModel = viewModel
 
         viewModel = nil
         #expect(weakViewModel == nil)
-        await waitUntil { signal.terminationCount == 1 }
+        for await _ in signal.terminations { break }
         #expect(signal.terminationCount == 1)
     }
 

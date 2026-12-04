@@ -268,14 +268,8 @@ struct BrushingHistoryViewModelTests {
         )
     }
 
-    /// Lets the listener task run until `condition` is true, or gives up.
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 where !condition() {
-            await Task.yield()
-        }
-    }
-
-    @Test func restoreReadsTheEventsAgain() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let (manager, profile) = makeManager()

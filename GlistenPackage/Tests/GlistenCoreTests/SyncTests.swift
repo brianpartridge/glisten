@@ -594,7 +594,8 @@ struct SyncControllerTests {
         }
         #expect(engine != nil)
 
-        #expect(await eventually { weakController == nil })
+        // The status task holds the controller weakly, so the controller ends with the scope.
+        #expect(weakController == nil)
         #expect(delegate?.controller == nil)
         // With no controller, an account change does nothing and removes no row.
         await delegate?.syncEngine(try #require(engine), accountChanged: .signOut(previousUser: CKRecord.ID(recordName: "old")))
@@ -1349,7 +1350,7 @@ struct DebugMenuSyncTests {
         #expect(menu.state.statusMessage?.hasPrefix("Sync failed:") == true)
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func runningSyncShowsTheAccountChange() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
@@ -1366,7 +1367,8 @@ struct DebugMenuSyncTests {
 
         try await engine.start()
         defer { engine.stop() }
-        #expect(await eventually { menu.state.isSyncNowEnabled })
+        await waitUntil { menu.state.isSyncNowEnabled }
+        #expect(menu.state.isSyncNowEnabled)
         #expect(menu.state.syncRows.first { $0.label == "Engine" }?.value == "Running")
 
         await controller.syncEngine(engine, accountChanged: .signIn(currentUser: CKRecord.ID(recordName: "new")))

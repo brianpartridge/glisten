@@ -231,7 +231,8 @@ struct ProfileListViewModelTests {
         #expect(scheduler.removedProfileIds == [profile.id])
     }
 
-    @Test func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async {
+    @Test(.timeLimit(.minutes(1)))
+    func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
@@ -244,10 +245,8 @@ struct ProfileListViewModelTests {
         editVM?.state.brushingReminder.morningEnabled = true
         editVM?.saveButtonTapped()
 
-        // The save starts an unstructured task on the main actor. Let it run.
-        for _ in 0..<1_000 where scheduler.rescheduleAllCallCount == 0 {
-            await Task.yield()
-        }
+        // The save starts an unstructured task on the main actor. Wait for its reschedule.
+        await waitUntil { scheduler.rescheduleAllCallCount == 1 }
 
         #expect(scheduler.permissionRequestCount == 1)
         #expect(scheduler.rescheduleAllCallCount == 1)
