@@ -9,6 +9,8 @@ import Foundation
 
 @MainActor
 struct ProfileTests {
+    // These events are never stored, so they need no real profile.
+    private let profileID = UUID()
 
     @Test func roundtrip() throws {
         let profile = Profile(name: "Alice", birthday: Date(timeIntervalSince1970: 1_000_000_000))
@@ -28,7 +30,7 @@ struct ProfileTests {
     }
 
     @Test func brushingEventRoundtrip() throws {
-        let event = BrushingEvent(timestamp: Date(timeIntervalSince1970: 500_000), photoLocalIdentifier: "ABC123")
+        let event = BrushingEvent(profileID: profileID, timestamp: Date(timeIntervalSince1970: 500_000), photoLocalIdentifier: "ABC123")
         let data = try JSONEncoder().encode(event)
         let decoded = try JSONDecoder().decode(BrushingEvent.self, from: data)
         #expect(decoded.id == event.id)
@@ -37,7 +39,7 @@ struct ProfileTests {
     }
 
     @Test func brushingEventNilPhoto() throws {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let data = try JSONEncoder().encode(event)
         let decoded = try JSONDecoder().decode(BrushingEvent.self, from: data)
         #expect(decoded.photoLocalIdentifier == nil)

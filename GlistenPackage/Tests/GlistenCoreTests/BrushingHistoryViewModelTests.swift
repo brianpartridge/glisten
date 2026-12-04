@@ -16,22 +16,20 @@ import SQLiteData
 })
 @MainActor
 struct BrushingHistoryViewModelTests {
+    private let profileID = UUID()
 
     private func makeManager(events: [BrushingEvent] = []) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
-        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
+        let profile = Profile(id: profileID, name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
-        for var event in events {
-            event.profileID = profile.id
-            manager.addEvent(event)
-        }
+        events.forEach { manager.addEvent($0) }
         return (manager, profile)
     }
 
     @Test func initialStateReflectsProfile() {
         let events = [
-            BrushingEvent(timestamp: testNow),
-            BrushingEvent(timestamp: testNow.addingTimeInterval(-3600))
+            BrushingEvent(profileID: profileID, timestamp: testNow),
+            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
         let (manager, profile) = makeManager(events: events)
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
@@ -69,8 +67,8 @@ struct BrushingHistoryViewModelTests {
         var events: [BrushingEvent] = []
         for dayOffset in 0..<3 {
             let day = cal.date(byAdding: .day, value: -dayOffset, to: testNow)!
-            events.append(BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            events.append(BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            events.append(BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            events.append(BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
         let (manager, profile) = makeManager(events: events)
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
@@ -78,7 +76,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func longestStreakZeroWithNoCompleteDays() {
-        let (manager, profile) = makeManager(events: [BrushingEvent(timestamp: testNow)])
+        let (manager, profile) = makeManager(events: [BrushingEvent(profileID: profileID, timestamp: testNow)])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.longestStreak == 0)
     }
@@ -114,7 +112,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func deleteEventRemovesFromProfile() async throws {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 1)
@@ -136,7 +134,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func saveEventReplacesExistingEvent() {
-        let originalEvent = BrushingEvent(timestamp: testNow.addingTimeInterval(-3600))
+        let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         let (manager, profile) = makeManager(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = manager.events(for: profile.id).first!
@@ -148,7 +146,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func saveEventPreservesStreakKeeperFlagOnEdit() {
-        let originalEvent = BrushingEvent(timestamp: testNow.addingTimeInterval(-3600), isStreakKeeper: true)
+        let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600), isStreakKeeper: true)
         let (manager, profile) = makeManager(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = manager.events(for: profile.id).first!
@@ -158,7 +156,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func deleteEventCallsOnEventsChanged() {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         var callbackCalled = false
         let vm = BrushingHistoryViewModel(
@@ -197,7 +195,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func deleteFromAnotherWriterUpdatesTheHistory() async throws {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
         let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         let saved = try #require(manager.events(for: profile.id).first)
