@@ -99,3 +99,18 @@ extension ProfileManager {
         )
     }
 }
+
+/// Records the runtime errors that a test logs, so a test does not read the system log.
+/// Create the object under test inside `withDependencies { $0.glistenLog = recorder.log }`,
+/// because a view model or a manager captures the log at init.
+final class LogRecorder: Sendable {
+    private let recorded = LockIsolated<[GlistenLog.Entry]>([])
+
+    var entries: [GlistenLog.Entry] { recorded.value }
+
+    var log: GlistenLog {
+        GlistenLog { [recorded] entry in
+            recorded.withValue { $0.append(entry) }
+        }
+    }
+}
