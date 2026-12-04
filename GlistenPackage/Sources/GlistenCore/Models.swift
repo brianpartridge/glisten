@@ -82,7 +82,7 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
 
     public init(
         id: UUID = UUID(),
-        profileID: UUID = UUID(),
+        profileID: UUID,
         timestamp: Date,
         photoLocalIdentifier: String? = nil,
         isStreakKeeper: Bool = false

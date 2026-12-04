@@ -8,6 +8,8 @@ import Testing
 @testable import GlistenCore
 
 struct StreakMilestoneCalculationsTests {
+    // These events are never stored, so they need no real profile.
+    private let profileID = UUID()
 
     @Test func noMilestoneWhenStreakBelowThreshold() {
         let result = StreakMilestoneCalculations.milestoneToShow(currentStreak: 2, lastCelebratedMilestone: 0)
@@ -132,7 +134,7 @@ struct StreakMilestoneCalculationsTests {
 
     @Test func streakStartAndLatestRunStart() {
         func at(_ offset: Int, _ hour: Int) -> BrushingEvent {
-            BrushingEvent(timestamp: Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(offset))!)
+            BrushingEvent(profileID: profileID, timestamp: Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(offset))!)
         }
         var events = (-10 ... -3).flatMap { [at($0, 8), at($0, 20)] }
         #expect(StreakMilestoneCalculations.streakStart(
