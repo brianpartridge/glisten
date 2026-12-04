@@ -16,6 +16,7 @@ import DependenciesTestSupport
 })
 @MainActor
 struct ProfileDetailViewModelTests {
+    private let profileID = UUID()
 
     private func makeManagerWithProfile(
         name: String = "Emma",
@@ -24,12 +25,9 @@ struct ProfileDetailViewModelTests {
         events: [BrushingEvent] = []
     ) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
-        let profile = Profile(name: name, birthday: birthday, tintColor: tintColor)
+        let profile = Profile(id: profileID, name: name, birthday: birthday, tintColor: tintColor)
         manager.addProfile(profile)
-        for var event in events {
-            event.profileID = profile.id
-            manager.addEvent(event)
-        }
+        events.forEach { manager.addEvent($0) }
         return (manager, profile)
     }
 
@@ -84,7 +82,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func tokenBalanceShownAfterBrushing() {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
         manager.addLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
@@ -115,7 +113,7 @@ struct ProfileDetailViewModelTests {
     @Test func previousEventsLimitedToThree() {
         let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = (0..<5).map { i in
-            BrushingEvent(timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
+            BrushingEvent(profileID: profileID, timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
         }
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -127,7 +125,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func showsViewAllActivityWhenOnlyTodayEvents() {
-        let event = BrushingEvent(timestamp: testNow)
+        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -151,9 +149,9 @@ struct ProfileDetailViewModelTests {
     @Test func todayEventsAreSeparateFromPrevious() {
         let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = [
-            BrushingEvent(timestamp: testNow.addingTimeInterval(-60)),
-            BrushingEvent(timestamp: testNow.addingTimeInterval(-120)),
-            BrushingEvent(timestamp: yesterday)
+            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-60)),
+            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-120)),
+            BrushingEvent(profileID: profileID, timestamp: yesterday)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -183,10 +181,10 @@ struct ProfileDetailViewModelTests {
         let today = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let events = [
-            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
-            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
+            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -214,7 +212,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func todayPromptEncouragesSecondBrushWhenNoStreakAndOneBrushToday() {
-        let events = [BrushingEvent(timestamp: testNow.addingTimeInterval(-300))]
+        let events = [BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-300))]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -232,11 +230,11 @@ struct ProfileDetailViewModelTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let dayBeforeYesterday = cal.date(byAdding: .day, value: -2, to: today)!
         let events = [
-            BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
+            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
+            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(

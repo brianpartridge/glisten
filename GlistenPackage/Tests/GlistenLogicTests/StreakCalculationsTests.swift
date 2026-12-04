@@ -8,6 +8,8 @@ import Foundation
 @testable import GlistenLogic
 
 struct StreakCalculationsTests {
+    // These events are never stored, so they need no real profile.
+    private let profileID = UUID()
 
     private let calendar = testCalendar
 
@@ -17,7 +19,7 @@ struct StreakCalculationsTests {
 
     private func eventsOnDay(year: Int, month: Int, day: Int, count: Int = 2) -> [BrushingEvent] {
         (0..<count).map { i in
-            BrushingEvent(timestamp: date(year: year, month: month, day: day, hour: 8 + i * 12))
+            BrushingEvent(profileID: profileID, timestamp: date(year: year, month: month, day: day, hour: 8 + i * 12))
         }
     }
 
@@ -31,9 +33,9 @@ struct StreakCalculationsTests {
     @Test func brushCountForDayCountsOnlyMatchingDay() {
         let day = date(year: 2026, month: 3, day: 17)
         let events = [
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
         ]
         #expect(StreakCalculations.brushCountForDay(day, events: events, calendar: calendar) == 2)
     }
@@ -42,7 +44,7 @@ struct StreakCalculationsTests {
 
     @Test func isDayCompleteRequiresTwoBrushings() {
         let day = date(year: 2026, month: 3, day: 17)
-        let oneEvent = [BrushingEvent(timestamp: day)]
+        let oneEvent = [BrushingEvent(profileID: profileID, timestamp: day)]
         #expect(StreakCalculations.isDayComplete(day, events: oneEvent, calendar: calendar) == false)
 
         let twoEvents = eventsOnDay(year: 2026, month: 3, day: 17)
@@ -58,7 +60,7 @@ struct StreakCalculationsTests {
 
     @Test func currentStreakSingleBrushTodayIsNotComplete() {
         let today = date(year: 2026, month: 3, day: 17)
-        let events = [BrushingEvent(timestamp: today)]
+        let events = [BrushingEvent(profileID: profileID, timestamp: today)]
         let streak = StreakCalculations.currentStreak(from: events, referenceDate: today, calendar: calendar)
         #expect(streak == 0)
     }
@@ -140,9 +142,9 @@ struct StreakCalculationsTests {
     @Test func longestStreakSingleBrushPerDayDoesNotCount() {
         // Three consecutive days but only 1 brush each — not complete
         let events = [
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 15)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17))
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 15)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 16)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 17))
         ]
         #expect(StreakCalculations.longestStreak(from: events, calendar: calendar) == 0)
     }
@@ -157,9 +159,9 @@ struct StreakCalculationsTests {
     @Test func todayBrushCountMatchesDay() {
         let today = date(year: 2026, month: 3, day: 17)
         let events = [
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
-            BrushingEvent(timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 17, hour: 8)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 17, hour: 20)),
+            BrushingEvent(profileID: profileID, timestamp: date(year: 2026, month: 3, day: 16, hour: 8))
         ]
         #expect(StreakCalculations.todayBrushCount(from: events, referenceDate: today, calendar: calendar) == 2)
     }

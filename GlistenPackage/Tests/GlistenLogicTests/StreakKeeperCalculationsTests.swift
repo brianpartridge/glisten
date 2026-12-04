@@ -8,6 +8,9 @@ import Foundation
 @testable import GlistenLogic
 
 struct StreakKeeperCalculationsTests {
+    // These events are never stored, so they need no real profile.
+    private let profileID = UUID()
+
     private let calendar = testCalendar
     // Fixed reference: 2026-10-11 at 15:00 UTC
     private var now: Date {
@@ -19,7 +22,7 @@ struct StreakKeeperCalculationsTests {
     }
 
     private func event(dayOffset: Int, hour: Int) -> BrushingEvent {
-        BrushingEvent(timestamp: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(dayOffset))!)
+        BrushingEvent(profileID: profileID, timestamp: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(dayOffset))!)
     }
 
     private func completeDay(_ offset: Int) -> [BrushingEvent] {

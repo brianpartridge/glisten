@@ -8,6 +8,8 @@ import Foundation
 @testable import GlistenLogic
 
 struct EventGroupingTests {
+    // These events are never stored, so they need no real profile.
+    private let profileID = UUID()
 
     @Test func emptyEvents() {
         let sorted = EventGrouping.sortedDescending([])
@@ -21,8 +23,8 @@ struct EventGroupingTests {
         let now = testNow
         let old = now.addingTimeInterval(-86400)
         let events = [
-            BrushingEvent(timestamp: old),
-            BrushingEvent(timestamp: now)
+            BrushingEvent(profileID: profileID, timestamp: old),
+            BrushingEvent(profileID: profileID, timestamp: now)
         ]
         let sorted = EventGrouping.sortedDescending(events)
         try #require(sorted.count == 2)
@@ -34,8 +36,8 @@ struct EventGroupingTests {
         let day1 = cal.date(from: DateComponents(year: 2025, month: 3, day: 1))!
         let day2 = cal.date(from: DateComponents(year: 2025, month: 3, day: 15))!
         let events = [
-            BrushingEvent(timestamp: day1),
-            BrushingEvent(timestamp: day2)
+            BrushingEvent(profileID: profileID, timestamp: day1),
+            BrushingEvent(profileID: profileID, timestamp: day2)
         ]
         let grouped = EventGrouping.groupedByMonth(events, calendar: testCalendar)
         try #require(grouped.count == 1)
@@ -48,8 +50,8 @@ struct EventGroupingTests {
         let jan = cal.date(from: DateComponents(year: 2025, month: 1, day: 10))!
         let mar = cal.date(from: DateComponents(year: 2025, month: 3, day: 10))!
         let events = [
-            BrushingEvent(timestamp: jan),
-            BrushingEvent(timestamp: mar)
+            BrushingEvent(profileID: profileID, timestamp: jan),
+            BrushingEvent(profileID: profileID, timestamp: mar)
         ]
         let grouped = EventGrouping.groupedByMonth(events, calendar: testCalendar)
         try #require(grouped.count == 2)
@@ -67,10 +69,10 @@ struct EventGroupingTests {
         }
         // Reiwa started on 1 May 2019. May 1989 and May 2019 are both "year 1" in the Japanese
         // calendar (Heisei 1 and Reiwa 1).
-        let may1989 = BrushingEvent(timestamp: day(1989, 5, 10))
-        let april2019 = BrushingEvent(timestamp: day(2019, 4, 20))
-        let may2019 = BrushingEvent(timestamp: day(2019, 5, 10))
-        let june2019 = BrushingEvent(timestamp: day(2019, 6, 10))
+        let may1989 = BrushingEvent(profileID: profileID, timestamp: day(1989, 5, 10))
+        let april2019 = BrushingEvent(profileID: profileID, timestamp: day(2019, 4, 20))
+        let may2019 = BrushingEvent(profileID: profileID, timestamp: day(2019, 5, 10))
+        let june2019 = BrushingEvent(profileID: profileID, timestamp: day(2019, 6, 10))
 
         let grouped = EventGrouping.groupedByMonth([may1989, april2019, may2019, june2019], calendar: japanese)
 
@@ -89,7 +91,7 @@ struct EventGroupingTests {
         }
         // Heisei started on 8 January 1989, inside a Gregorian month.
         let events = [day(1988, 12, 20), day(1989, 1, 5), day(1989, 1, 20), day(1989, 2, 10)]
-            .map { BrushingEvent(timestamp: $0) }
+            .map { BrushingEvent(profileID: profileID, timestamp: $0) }
 
         let grouped = EventGrouping.groupedByMonth(events, calendar: japanese)
 
@@ -103,7 +105,7 @@ struct EventGroupingTests {
         let lastMinuteOfMarch = calendar.date(
             from: DateComponents(year: 2025, month: 3, day: 31, hour: 23, minute: 59)
         )!
-        let grouped = EventGrouping.groupedByMonth([BrushingEvent(timestamp: lastMinuteOfMarch)], calendar: calendar)
+        let grouped = EventGrouping.groupedByMonth([BrushingEvent(profileID: profileID, timestamp: lastMinuteOfMarch)], calendar: calendar)
         try #require(grouped.count == 1)
         #expect(grouped[0].0 == "March 2025")
     }
