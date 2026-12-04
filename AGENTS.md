@@ -40,6 +40,27 @@ All models, ViewModels, calculations, persistence, and business logic live in `G
 
 No test reads the wall clock, so a test run gives the same result at any time of day. See the Conventions section for the rules that keep it so.
 
+### Lint
+
+Run SwiftLint from the repository root before each commit. It must give no violations.
+
+```bash
+swiftlint lint --strict --quiet
+```
+
+- Install it with `brew install swiftlint`.
+- `.swiftlint.yml` holds the rules. `GlistenPackage/Tests/.swiftlint.yml` turns off `identifier_name`, `type_body_length`, `file_length`, `function_body_length`, and `force_unwrapping` for the tests.
+- Use `swiftlint lint --fix` only for format rules, for example `trailing_comma` or `trailing_whitespace`. Fix other rules by hand.
+- In the sources, `force_try` and `force_unwrapping` are on. For an invariant, write `?? preconditionFailure("<reason>")`. A preview may use `try!` with `// swiftlint:disable:next force_try` and a reason on the line above.
+- Do not add a disable comment to make new code pass. Split the type or the function. Each disable needs a reason.
+- These are too long and have a disable comment. A later PR splits them. Do not make them longer:
+  - `BackupPackage` (`type_body_length`, `file_length`) and `BackupPackage.stage` (`function_body_length`)
+  - `ProfileDetailViewModel` (`type_body_length`, `file_length`) and `ProfileTransferViewModel.importConfirmed` (`function_body_length`)
+  - `ExportFormat.swift` (`file_length`) and `ExportFile.replaceAll(in:)` (`cyclomatic_complexity`, `function_body_length`)
+  - `ProfileDetailView` (`type_body_length`, `file_length`) and `AmbientPalette.make` (`function_body_length`)
+- `GlistenSchema.makeMigrator` has a `function_body_length` disable that stays: it lists all migrations, and a shipped migration never changes.
+- CI and Xcode Cloud do not run the lint. A lint failure must not block a TestFlight build.
+
 ### CI
 
 Each PR gets two test results. Both run `swift test --package-path GlistenPackage`.
