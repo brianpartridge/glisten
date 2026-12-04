@@ -149,7 +149,7 @@ Use one rule for the `-destination` of each simulator command. Do not use a devi
 
 The Xcode project has no test target. All tests live in the package. Do not use `xcodebuild test`.
 
-Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
+Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 27.0. The package also declares macOS 27.0, the version that pairs with iOS 27, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
 
 App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only, URL scheme `glisten`.
 
