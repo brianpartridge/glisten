@@ -144,6 +144,9 @@ public final class BrushingActivityViewModel {
         public var completionStreakMessage: String?
         public var tokensEarnedThisSession: Int = 0
         public var completionSummaryItems: [CompletionSummaryItem] = []
+        /// True when the brush did not save. The completion card then says so, and shows no
+        /// token, day, or streak line and no confetti.
+        public var saveFailed: Bool = false
         /// The elapsed-time model of the brush. A view can compute progress for each frame
         /// with `timeline.progress(at:)`.
         public var timeline = BrushingTimeline(duration: 0)
@@ -365,7 +368,9 @@ public final class BrushingActivityViewModel {
 
     /// Fires the confetti from `center`. The floating control calls this with its own center
     /// when the brush is complete.
+    /// When the save failed, there is no confetti.
     public func confettiOriginChanged(to center: CGPoint) {
+        guard !state.saveFailed else { return }
         state.emojiCenter = center
         state.showConfetti = true
     }
@@ -385,6 +390,9 @@ public final class BrushingActivityViewModel {
 
     // MARK: - Private
 
+    /// Saves the event and its tokens in one transaction. The completion card shows the
+    /// tokens, the day, and the streak only from the rows that the save wrote. When the save
+    /// fails, the card says that the brush was not saved, and the milestone check does not run.
     private func saveBrushingEvent() {
         let date = now
         let newEvent = BrushingEvent(
@@ -392,18 +400,21 @@ public final class BrushingActivityViewModel {
             timestamp: date,
             photoLocalIdentifier: selectedPhotoLocalIdentifier
         )
-        profileManager.addEvent(newEvent)
+        let save: BrushSave
+        do {
+            save = try profileManager.saveBrush(newEvent, now: date, calendar: calendar)
+        } catch {
+            logSaveFailure(error)
+            state.saveFailed = true
+            state.tokensEarnedThisSession = 0
+            state.isDayComplete = false
+            state.completionStreakMessage = nil
+            state.completionSummaryItems = []
+            return
+        }
 
-        let allEvents = profileManager.events(for: profile.id)
-        let tokenEntries = TokenCalculations.entries(
-            profileID: profile.id,
-            brushingEventID: newEvent.id,
-            allEventsAfterSave: allEvents,
-            now: date,
-            calendar: calendar
-        )
-        profileManager.addLedgerEntries(tokenEntries)
-        state.tokensEarnedThisSession = tokenEntries.reduce(0) { $0 + $1.amount }
+        let allEvents = save.allEvents
+        state.tokensEarnedThisSession = save.ledgerEntries.reduce(0) { $0 + $1.amount }
         let streak = StreakCalculations.currentStreak(from: allEvents, referenceDate: date, calendar: calendar)
         let todayCount = StreakCalculations.todayBrushCount(from: allEvents, referenceDate: date, calendar: calendar)
         if todayCount >= StreakCalculations.dailyGoal {
@@ -412,7 +423,7 @@ public final class BrushingActivityViewModel {
                 state.completionStreakMessage = "\(streak)-day streak!"
             }
         }
-        state.completionSummaryItems = makeCompletionSummaryItems(
+        state.completionSummaryItems = ViewState.CompletionSummaryItem.items(
             tokensEarned: state.tokensEarnedThisSession,
             isDayComplete: state.isDayComplete,
             streakMessage: state.completionStreakMessage
@@ -422,37 +433,8 @@ public final class BrushingActivityViewModel {
         onBrushingCompleted?()
     }
 
-    private func makeCompletionSummaryItems(
-        tokensEarned: Int,
-        isDayComplete: Bool,
-        streakMessage: String?
-    ) -> [ViewState.CompletionSummaryItem] {
-        var items: [ViewState.CompletionSummaryItem] = []
-        if tokensEarned > 0 {
-            items.append(.init(
-                id: "tokens",
-                text: "+\(tokensEarned) token\(tokensEarned == 1 ? "" : "s")",
-                systemImage: "circle.hexagongrid.fill",
-                tone: .token
-            ))
-        }
-        if isDayComplete {
-            items.append(.init(
-                id: "dayComplete",
-                text: "Day complete!",
-                systemImage: "checkmark.circle.fill",
-                tone: .dayComplete
-            ))
-        }
-        if let streakMessage {
-            items.append(.init(
-                id: "streak",
-                text: streakMessage,
-                systemImage: "flame.fill",
-                tone: .streak
-            ))
-        }
-        return items
+    private func logSaveFailure(_ error: any Error) {
+        // TODO(#85): log with the runtime error log.
     }
 }
 
