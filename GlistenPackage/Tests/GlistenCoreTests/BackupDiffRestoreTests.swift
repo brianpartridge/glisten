@@ -28,14 +28,14 @@ private enum Fixed {
 struct BackupDiffRestoreTests {
     @Dependency(\.defaultDatabase) private var database
 
-    private let emmaID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
-    private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
-    private let liamID = UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!
-    private let event1ID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E1")!
-    private let event2ID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E2")!
-    private let event3ID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E3")!
-    private let entry1ID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F1")!
-    private let entry2ID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F2")!
+    private let emmaID = UUID(-1)
+    private let noahID = UUID(-2)
+    private let liamID = UUID(-3)
+    private let event1ID = UUID(-11)
+    private let event2ID = UUID(-12)
+    private let event3ID = UUID(-13)
+    private let entry1ID = UUID(-21)
+    private let entry2ID = UUID(-22)
 
     private func seed(_ manager: ProfileManager) {
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday, selectedAlbumIdentifier: "album-1"))

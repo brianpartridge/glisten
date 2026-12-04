@@ -190,7 +190,7 @@ struct DebugMenuViewModelTests {
         let (manager, _) = makeManagerWithProfile()
         let viewModel = makeViewModel(manager: manager)
 
-        viewModel.duplicateProfileButtonTapped(id: UUID())
+        viewModel.duplicateProfileButtonTapped(id: UUID(-1))
 
         #expect(manager.profiles.count == 1)
         #expect(viewModel.state.statusMessage == nil)
@@ -227,7 +227,7 @@ struct DebugMenuViewModelTests {
     @Test func swipingTheTransferSheetDownRunsTheCleanup() {
         let manager = ProfileManager()
         let navigationStore = NavigationStore()
-        navigationStore.navigateToProfile(id: UUID())
+        navigationStore.navigateToProfile(id: UUID(-1))
         let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
         viewModel.exportImportButtonTapped()
 
@@ -243,7 +243,7 @@ struct DebugMenuViewModelTests {
         let scheduler = FakeNotificationScheduler()
         let viewModel = makeViewModel(manager: manager, scheduler: scheduler)
 
-        await viewModel.testNotificationButtonTapped(id: UUID())
+        await viewModel.testNotificationButtonTapped(id: UUID(-1))
 
         #expect(scheduler.testNotifications.isEmpty)
     }
@@ -274,7 +274,7 @@ struct DebugMenuViewModelTests {
     @Test func closingTheTransferSheetLeavesAProfileThatIsGone() throws {
         let manager = ProfileManager()
         let navigationStore = NavigationStore()
-        navigationStore.navigateToProfile(id: UUID())
+        navigationStore.navigateToProfile(id: UUID(-1))
         let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
         viewModel.exportImportButtonTapped()
 

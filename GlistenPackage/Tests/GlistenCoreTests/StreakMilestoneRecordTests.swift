@@ -67,7 +67,7 @@ private func addCompleteDays(_ offsets: ClosedRange<Int>, to profileID: UUID, in
 struct LastCelebratedMilestoneColumnTests {
     @Test func columnDefaultsToZero() throws {
         @Dependency(\.defaultDatabase) var database
-        let id = UUID()
+        let id = UUID(-1)
         try database.write { db in
             // Name only the old columns, so the database default fills the new one.
             try Profile.insert { ($0.id, $0.name) } values: { (id, "Emma") }.execute(db)
@@ -111,17 +111,17 @@ struct LastCelebratedMilestoneColumnTests {
     }
 
     @Test func unknownProfileReadsZero() {
-        #expect(ProfileManager().lastCelebratedMilestone(for: UUID()) == 0)
+        #expect(ProfileManager().lastCelebratedMilestone(for: UUID(-1)) == 0)
     }
 }
 
 // MARK: - Carry-over from the key-value store
 
-private let carriedProfileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
-private let otherProfileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!
+private let carriedProfileID = UUID(-11)
+private let otherProfileID = UUID(-12)
 
 private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
-    func legacyProfile(id: UUID, name: String, extraEvents: [LegacyBrushingEvent] = []) -> LegacyProfile {
+    func legacyProfile(id: UUID, eventID: UUID, name: String, extraEvents: [LegacyBrushingEvent] = []) -> LegacyProfile {
         LegacyProfile(
             id: id,
             name: name,
@@ -132,7 +132,7 @@ private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
             tintColor: ProfileColor.green.rawValue,
             brushingEvents: [
                 LegacyBrushingEvent(
-                    id: UUID(),
+                    id: eventID,
                     timestamp: Date(timeIntervalSince1970: 1_700_000_000),
                     photoLocalIdentifier: "photo-1"
                 )
@@ -144,17 +144,17 @@ private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
         )
     }
     let data = try JSONEncoder().encode([
-        legacyProfile(id: carriedProfileID, name: "Carried", extraEvents: [
-            LegacyBrushingEvent(id: UUID(), timestamp: day(-1, hour: 8), photoLocalIdentifier: nil),
-            LegacyBrushingEvent(id: UUID(), timestamp: day(-1, hour: 20), photoLocalIdentifier: nil)
+        legacyProfile(id: carriedProfileID, eventID: UUID(-21), name: "Carried", extraEvents: [
+            LegacyBrushingEvent(id: UUID(-22), timestamp: day(-1, hour: 8), photoLocalIdentifier: nil),
+            LegacyBrushingEvent(id: UUID(-23), timestamp: day(-1, hour: 20), photoLocalIdentifier: nil)
         ]),
-        legacyProfile(id: otherProfileID, name: "Other")
+        legacyProfile(id: otherProfileID, eventID: UUID(-24), name: "Other")
     ])
     return FakeKeyValueStore(
         data: ["brushing.profiles": data],
         integers: [
             "streakMilestone.\(carriedProfileID.uuidString)": 14,
-            "streakMilestone.\(UUID().uuidString)": 30
+            "streakMilestone.\(UUID(-13).uuidString)": 30
         ]
     )
 }

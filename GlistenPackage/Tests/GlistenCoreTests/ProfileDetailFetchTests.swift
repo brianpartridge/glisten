@@ -15,9 +15,8 @@ import Testing
 
 /// Writes a brush with no `ProfileManager`, as the sync engine does.
 @MainActor
-private func insertEventOutside(profileID: UUID, timestamp: Date) throws -> UUID {
+private func insertEventOutside(id: UUID, profileID: UUID, timestamp: Date) throws -> UUID {
     @Dependency(\.defaultDatabase) var database
-    let id = UUID()
     try database.write { db in
         try BrushingEvent.insert {
             ($0.id, $0.profileID, $0.timestamp)
@@ -62,7 +61,7 @@ struct ProfileDetailFetchTests {
         let profilesBefore = manager.profiles
         #expect(viewModel.state.brushingEventCount == 0)
 
-        _ = try insertEventOutside(profileID: profile.id, timestamp: .testDay(0, hour: 8))
+        _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))
         try await viewModel.$activity.load()
 
         #expect(manager.profiles == profilesBefore)
@@ -75,7 +74,7 @@ struct ProfileDetailFetchTests {
 
     @Test func deleteUpdatesTheState() async throws {
         let (_, profile, viewModel) = makeViewModel()
-        let id = try insertEventOutside(profileID: profile.id, timestamp: .testDay(-1, hour: 8))
+        let id = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(-1, hour: 8))
         try await viewModel.$activity.load()
         #expect(viewModel.previousBrushingEvents.count == 1)
 
@@ -91,7 +90,7 @@ struct ProfileDetailFetchTests {
     @Test func stateObservesABrushFromAnotherWriter() async throws {
         let (_, profile, viewModel) = makeViewModel()
 
-        _ = try insertEventOutside(profileID: profile.id, timestamp: .testDay(0, hour: 8))
+        _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))
 
         try await waitUntil { viewModel.state.brushingEventCount == 1 }
         #expect(viewModel.state.todayBrushCount == 1)
@@ -104,7 +103,12 @@ struct ProfileDetailFetchTests {
 
         for offset in -3 ... -1 {
             for hour in [8, 20] {
-                _ = try insertEventOutside(profileID: profile.id, timestamp: .testDay(offset, hour: hour))
+                // One id for each day and hour, for example UUID(-308) for day -3 at 8.
+                _ = try insertEventOutside(
+                    id: UUID(-(100 * -offset + hour)),
+                    profileID: profile.id,
+                    timestamp: .testDay(offset, hour: hour)
+                )
             }
         }
         try await viewModel.$activity.load()

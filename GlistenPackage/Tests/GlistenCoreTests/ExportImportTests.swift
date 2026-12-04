@@ -41,8 +41,8 @@ private enum Fixed {
 @MainActor
 @Suite(.dependencies { try $0.bootstrapDatabase() })
 struct ExportImportTests {
-    private let emmaID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
-    private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    private let emmaID = UUID(-1)
+    private let noahID = UUID(-2)
 
     /// Two profiles with each kind of data that a profile owns.
     @discardableResult
@@ -182,8 +182,8 @@ struct ExportImportTests {
     func legacyFileImportsProfilesAndEventsWithAnEmptyLedger() throws {
         let manager = ProfileManager()
         seed(manager)
-        let legacyID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C0")!
-        let eventID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+        let legacyID = UUID(-3)
+        let eventID = UUID(-4)
         let legacy = [
             LegacyProfile(
                 id: legacyID, name: "Legacy", birthday: Fixed.birthday, avatarImageData: nil,
@@ -253,7 +253,7 @@ struct ExportImportTests {
 
         // The file decodes, but its ledger entry links to an event that does not exist.
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
-        let missing = UUID()
+        let missing = UUID(-5)
         file.profiles[0].tokenLedgerEntries[0].brushingEventID = missing
         let data = try ExportV2.encoder().encode(file)
 

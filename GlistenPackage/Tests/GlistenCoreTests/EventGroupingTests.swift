@@ -9,7 +9,7 @@ import Foundation
 
 struct EventGroupingTests {
     // These events are never stored, so they need no real profile.
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     @Test func emptyEvents() {
         let sorted = EventGrouping.sortedDescending([])

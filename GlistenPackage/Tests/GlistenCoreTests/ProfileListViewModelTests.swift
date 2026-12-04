@@ -151,7 +151,7 @@ struct ProfileListViewModelTests {
             try BrushingEvent.insert {
                 ($0.id, $0.profileID, $0.timestamp)
             } values: {
-                (UUID(), profile.id, Date.testDay(-1))
+                (UUID(-1), profile.id, Date.testDay(-1))
             }
             .execute(db)
         }
@@ -198,7 +198,7 @@ struct ProfileListViewModelTests {
         let vm = makeVM(manager: manager)
         vm.profileSelected(a)
 
-        vm.pageSelected(id: UUID())
+        vm.pageSelected(id: UUID(-1))
 
         #expect(vm.navigationStore.selectedProfileId == a.id)
     }

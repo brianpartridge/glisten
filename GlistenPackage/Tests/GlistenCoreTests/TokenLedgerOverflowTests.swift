@@ -13,7 +13,7 @@ import Testing
 @MainActor
 @Suite(.dependencies { try $0.bootstrapDatabase() })
 struct TokenLedgerOverflowTests {
-    private let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000D0")!
+    private let profileID = UUID(-1)
     private let fixedDate = Date(timeIntervalSince1970: 1_763_100_000)
     private let recorder = LogRecorder()
 
@@ -53,7 +53,7 @@ struct TokenLedgerOverflowTests {
                     brushingEvents: [],
                     tokenLedgerEntries: amounts.enumerated().map { index, amount in
                         ExportV2.LedgerEntryRecord(
-                            id: UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", index + 1))!,
+                            id: UUID(-(100 + index)),
                             amount: amount,
                             reason: "brushSession",
                             timestamp: fixedDate,

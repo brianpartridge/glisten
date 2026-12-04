@@ -20,7 +20,7 @@ private func birthday(month: Int, day: Int) -> Date {
 }
 
 private let storedProfile = Profile(
-    id: UUID(uuidString: "00000000-0000-0000-0000-0000000034A1")!,
+    id: UUID(-1),
     name: "Emma",
     birthday: birthday(month: 4, day: 9),
     avatarImageData: Data("old avatar".utf8),

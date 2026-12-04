@@ -22,7 +22,7 @@ struct NotificationCalculationsTests {
     // MARK: - notificationIdentifier
 
     @Test func identifierFormat() {
-        let id = UUID()
+        let id = UUID(-1)
         let identifier = NotificationCalculations.notificationIdentifier(profileId: id, period: "morning")
         #expect(identifier == "glisten.\(id.uuidString).morning")
     }

@@ -267,7 +267,7 @@ struct RewardsShopViewModelTests {
                 try BrushingEvent.insert {
                     ($0.id, $0.profileID, $0.timestamp)
                 } values: {
-                    (UUID(), profile.id, calendar.date(bySettingHour: hour, minute: 0, second: 0, of: yesterday)!)
+                    (UUID(-hour), profile.id, calendar.date(bySettingHour: hour, minute: 0, second: 0, of: yesterday)!)
                 }
                 .execute(db)
             }
