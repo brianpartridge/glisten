@@ -165,11 +165,21 @@ struct ProfileDetailDayChangeTests {
     @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
+        addBrushes(0 ... 0, to: profile, in: manager)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         var viewModel: ProfileDetailViewModel? = makeViewModel(manager, profile, clock: clock, signal: signal)
         viewModel?.viewAppeared()
         weak let weakViewModel = viewModel
+
+        // Prove that the listener runs before the release: it handles one signal after midnight.
+        // A listener that held the view model strongly would then keep it alive.
+        do {
+            let model = try #require(viewModel)
+            clock.set(day(1, hour: 0) + 60)
+            signal.send()
+            try await waitUntil { model.state.todayBrushCount == 0 }
+        }
 
         viewModel = nil
         #expect(weakViewModel == nil)
