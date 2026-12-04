@@ -29,48 +29,6 @@ private final class DayClock: Sendable {
     }
 }
 
-/// A refresh signal that the test controls. It counts the listeners and their ends.
-private final class ControlledRefreshSignal: Sendable {
-    private struct State {
-        var continuations: [AsyncStream<Void>.Continuation] = []
-        var terminations = 0
-    }
-
-    private let state = Mutex(State())
-    private let ended = AsyncStream.makeStream(of: Void.self)
-
-    /// Gives one value each time a listener ends, so a test can wait for the end.
-    var terminations: AsyncStream<Void> {
-        ended.stream
-    }
-
-    var listenerCount: Int {
-        state.withLock { $0.continuations.count }
-    }
-
-    var terminationCount: Int {
-        state.withLock { $0.terminations }
-    }
-
-    var dependency: RefreshSignal {
-        RefreshSignal { [self] in
-            let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
-            continuation.onTermination = { [self] _ in
-                state.withLock { $0.terminations += 1 }
-                ended.continuation.yield()
-            }
-            state.withLock { $0.continuations.append(continuation) }
-            return stream
-        }
-    }
-
-    func send() {
-        for continuation in state.withLock({ $0.continuations }) {
-            continuation.yield()
-        }
-    }
-}
-
 private let utcCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!

@@ -70,6 +70,13 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Fetch(RowsRequest()) var rowsData = RowsRequest.Value()
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.refreshSignal) private var refreshSignal
+    /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
+    @ObservationIgnored nonisolated(unsafe) private var refreshTask: Task<Void, Never>?
+    /// The "now" of the rows. The init, `viewAppeared()`, and each refresh signal set it. A
+    /// database change does not set it. It is observed, so a new day makes the view read the
+    /// rows again.
+    private var refreshedAt = Date.distantPast
 
     /// The rows from the last computation, with the fetch value and the day they came from.
     @ObservationIgnored private var rowsCache: (key: RowsKey, rows: [Row])?
@@ -77,9 +84,10 @@ public final class ProfileListViewModel {
     /// The rows of the brusher picker, from the observed fetch.
     ///
     /// The view reads this more than one time for each render, so the rows are cached. They
-    /// are computed again only when the fetch value or the day changes. A streak depends on
-    /// the day, not on the time of day.
+    /// are computed again only when the fetch value or the day of `refreshedAt` changes. A
+    /// streak depends on the day, not on the time of day.
     public var rows: [Row] {
+        let now = refreshedAt
         let key = RowsKey(data: rowsData, day: calendar.startOfDay(for: now), calendar: calendar)
         if let rowsCache, rowsCache.key == key {
             return rowsCache.rows
@@ -122,10 +130,22 @@ public final class ProfileListViewModel {
         self.muteWarningViewModel = MuteWarningViewModel(deviceMuteMonitor: deviceMuteMonitor)
         self.notificationScheduler = notificationScheduler
         self.brushingActivityServices = brushingActivityServices
+        refreshedAt = now
         autoSelectSingleProfile()
     }
 
+    deinit {
+        refreshTask?.cancel()
+    }
+
     // MARK: - Actions
+
+    /// Sets the "now" of the rows and starts one listener for day and app state changes. A
+    /// signal after midnight moves the streaks and counts to the new day.
+    public func viewAppeared() {
+        refreshedAt = now
+        startRefreshListener()
+    }
 
     public func addProfileButtonTapped() {
         state.activeSheet = .createProfile
@@ -213,6 +233,17 @@ public final class ProfileListViewModel {
     }
 
     // MARK: - Private
+
+    private func startRefreshListener() {
+        guard refreshTask == nil else { return }
+        let signals = refreshSignal.signals()
+        refreshTask = Task { [weak self] in
+            for await _ in signals {
+                guard let self else { return }
+                self.refreshedAt = self.now
+            }
+        }
+    }
 
     private func dismissCreationSheet() {
         state.activeSheet = nil

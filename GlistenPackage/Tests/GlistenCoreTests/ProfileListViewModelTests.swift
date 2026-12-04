@@ -253,7 +253,7 @@ struct ProfileListViewModelTests {
     }
 }
 
-/// The picker rows are cached. The cache must not keep a streak from an earlier day.
+/// The picker rows are cached. A refresh on a new day must compute them again.
 @Suite(.dependencies {
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -267,16 +267,14 @@ struct ProfileListViewModelRowsCacheTests {
         func set(_ date: Date) { value.withLock { $0 = date } }
     }
 
-    @Test func aNewDayComputesTheRowsAgain() throws {
-        let manager = ProfileManager()
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
-        for hour in [8, 20] {
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: hour)))
-        }
-        let date = MovableDate(.testDay(0, hour: 7))
-        let vm = withDependencies {
+    private func makeViewModel(
+        _ manager: ProfileManager,
+        date: MovableDate,
+        signal: ControlledRefreshSignal
+    ) -> ProfileListViewModel {
+        withDependencies {
             $0.date = DateGenerator { date.now }
+            $0.refreshSignal = signal.dependency
         } operation: {
             ProfileListViewModel(
                 profileManager: manager,
@@ -284,13 +282,68 @@ struct ProfileListViewModelRowsCacheTests {
                 makePhotoService: { FakePhotoService() }
             )
         }
+    }
+
+    /// Adds a profile with two brushes on each day of the range.
+    private func makeProfile(_ manager: ProfileManager, brushedOn days: ClosedRange<Int>) -> Profile {
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        for day in days {
+            for hour in [8, 20] {
+                manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: hour)))
+            }
+        }
+        return profile
+    }
+
+    @Test func aSignalOnANewDayComputesTheRowsAgain() throws {
+        let manager = ProfileManager()
+        _ = makeProfile(manager, brushedOn: -1 ... -1)
+        let date = MovableDate(.testDay(0, hour: 7))
+        let signal = ControlledRefreshSignal()
+        let vm = makeViewModel(manager, date: date, signal: signal)
         #expect(try #require(vm.rows.first).currentStreak == 1)
 
+        // A later time on the same day keeps the streak.
         date.set(.testDay(0, hour: 19))
+        vm.viewAppeared()
         #expect(try #require(vm.rows.first).currentStreak == 1)
 
+        // Two days later the streak is broken, but only after a refresh.
         date.set(.testDay(2, hour: 7))
+        #expect(try #require(vm.rows.first).currentStreak == 1)
+        vm.viewAppeared()
         #expect(try #require(vm.rows.first).currentStreak == 0)
+    }
+
+    /// The view path: after midnight, one signal moves the rows to the new day, with no
+    /// database change and no `load()`.
+    @Test(.timeLimit(.minutes(1)))
+    func aSignalAfterMidnightUpdatesTheRows() async throws {
+        let manager = ProfileManager()
+        _ = makeProfile(manager, brushedOn: -1 ... 0)
+        let date = MovableDate(.testDay(0, hour: 21))
+        let signal = ControlledRefreshSignal()
+        let vm = makeViewModel(manager, date: date, signal: signal)
+        vm.viewAppeared()
+        #expect(try #require(vm.rows.first).currentStreak == 2)
+
+        date.set(.testDay(2, hour: 0) + 60)
+        signal.send()
+        for await rows in Observations({ vm.rows }) where rows.first?.currentStreak == 0 {
+            break
+        }
+        #expect(try #require(vm.rows.first).currentStreak == 0)
+        #expect(try #require(vm.rows.first).brushCount == 4)
+    }
+
+    @Test func viewAppearedStartsOneListener() {
+        let manager = ProfileManager()
+        let signal = ControlledRefreshSignal()
+        let vm = makeViewModel(manager, date: MovableDate(.testDay(0, hour: 7)), signal: signal)
+        vm.viewAppeared()
+        vm.viewAppeared()
+        #expect(signal.listenerCount == 1)
     }
 }
 
