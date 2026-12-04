@@ -23,8 +23,8 @@ A parental gate protects profile settings. The product rules for tokens and rewa
 ## Requirements
 
 - A Mac with Xcode. The app is developed with Xcode 27.2.
-- iOS 26.0 or later. This is the deployment target of the app and of the package.
-- The unit tests run on macOS 26.0 or later.
+- iOS 27.0 or later. This is the deployment target of the app and of the package.
+- The unit tests run on macOS 27.0 or later.
 - iPhone only, in portrait.
 
 The package downloads two Swift packages on the first build: `sqlite-data` and `swift-dependencies` from Point-Free.
