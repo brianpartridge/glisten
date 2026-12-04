@@ -10,7 +10,7 @@ import Foundation
 @MainActor
 struct ProfileTests {
     // These events are never stored, so they need no real profile.
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     @Test func roundtrip() throws {
         let profile = Profile(name: "Alice", birthday: Date(timeIntervalSince1970: 1_000_000_000))

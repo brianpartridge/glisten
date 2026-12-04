@@ -113,7 +113,7 @@ struct BrushSaveTests {
 
         #expect(throws: DatabaseError.self) {
             try manager.saveBrush(
-                BrushingEvent(profileID: UUID(), timestamp: testNow),
+                BrushingEvent(profileID: UUID(-1), timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
             )

@@ -10,8 +10,8 @@ import Foundation
 @Suite
 @MainActor
 struct TokenCalculationsTests {
-    private let profileID = UUID()
-    private let brushingEventID = UUID()
+    private let profileID = UUID(-1)
+    private let brushingEventID = UUID(-2)
 
     @Test func singleBrushEarnsOneToken() throws {
         let now = testNow

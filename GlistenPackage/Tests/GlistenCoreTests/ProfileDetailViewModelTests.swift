@@ -16,7 +16,7 @@ import DependenciesTestSupport
 })
 @MainActor
 struct ProfileDetailViewModelTests {
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     private func makeManagerWithProfile(
         name: String = "Emma",

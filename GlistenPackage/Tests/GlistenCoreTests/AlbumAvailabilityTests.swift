@@ -19,7 +19,7 @@ import Testing
     try $0.bootstrapDatabase()
 })
 struct AlbumAvailabilityTests {
-    private let emmaID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    private let emmaID = UUID(-1)
     private let albumID = "album-from-other-iphone"
 
     private func makeDetail(_ availability: AlbumAvailability) -> (ProfileManager, ProfileDetailViewModel) {

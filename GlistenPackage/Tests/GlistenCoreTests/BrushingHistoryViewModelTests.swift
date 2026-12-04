@@ -16,7 +16,7 @@ import SQLiteData
 })
 @MainActor
 struct BrushingHistoryViewModelTests {
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     private func makeManager(events: [BrushingEvent] = []) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
@@ -182,7 +182,7 @@ struct BrushingHistoryViewModelTests {
             try BrushingEvent.insert {
                 ($0.id, $0.profileID, $0.timestamp)
             } values: {
-                (UUID(), profile.id, testNow)
+                (UUID(-2), profile.id, testNow)
             }
             .execute(db)
         }
@@ -222,7 +222,7 @@ struct BrushingHistoryViewModelTests {
             try BrushingEvent.insert {
                 ($0.id, $0.profileID, $0.timestamp)
             } values: {
-                (UUID(), profile.id, testNow)
+                (UUID(-2), profile.id, testNow)
             }
             .execute(db)
         }

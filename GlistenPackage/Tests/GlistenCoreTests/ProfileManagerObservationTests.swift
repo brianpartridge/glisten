@@ -20,8 +20,8 @@ private func writeOutside(_ change: (Database) throws -> Void) throws {
     try database.write(change)
 }
 
-private let emmaID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
-private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+private let emmaID = UUID(-1)
+private let noahID = UUID(-2)
 
 // MARK: - ProfileManager
 

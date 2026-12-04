@@ -125,7 +125,7 @@ struct ProfileManagerReadFailureTests {
     @Test
     func eventsLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
-        #expect(manager.events(for: UUID()) == [])
+        #expect(manager.events(for: UUID(-1)) == [])
         let entry = try #require(entriesAfterLoad().only)
         #expect(entry.message == "The event read failed. Returns no events.")
         #expect(entry.privateDetail?.contains("no such table: brushingEvents") == true)
@@ -143,7 +143,7 @@ struct ProfileManagerReadFailureTests {
     @Test
     func ledgerEntriesLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
-        #expect(manager.ledgerEntries(for: UUID()) == [])
+        #expect(manager.ledgerEntries(for: UUID(-1)) == [])
         let entry = try #require(entriesAfterLoad().only)
         #expect(entry.message == "The ledger read failed. Returns no entries.")
         #expect(entry.privateDetail?.contains("no such table: tokenLedgerEntries") == true)
@@ -152,7 +152,7 @@ struct ProfileManagerReadFailureTests {
     @Test
     func tokenBalanceLogsAnErrorAndReturnsZero() throws {
         let manager = makeManager()
-        #expect(manager.tokenBalance(for: UUID()) == 0)
+        #expect(manager.tokenBalance(for: UUID(-1)) == 0)
         let entry = try #require(entriesAfterLoad().only)
         #expect(entry.message == "The ledger read failed. Returns no entries.")
     }

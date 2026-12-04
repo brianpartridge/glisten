@@ -51,10 +51,10 @@ struct BootstrapDatabaseIsolationTests {
 
 // MARK: - Legacy UserDefaults migration
 
-private let legacyProfileID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+private let legacyProfileID = UUID(-1)
 private let legacyEventIDs = [
-    UUID(uuidString: "00000000-0000-0000-0000-0000000000E1")!,
-    UUID(uuidString: "00000000-0000-0000-0000-0000000000E2")!
+    UUID(-2),
+    UUID(-3)
 ]
 
 private func legacyStore() throws -> FakeKeyValueStore {

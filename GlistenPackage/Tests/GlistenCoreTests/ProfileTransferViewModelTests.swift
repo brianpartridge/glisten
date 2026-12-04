@@ -64,9 +64,9 @@ struct ProfileTransferViewModelTests {
 
     /// Encodes profiles in the LegacyProfile JSON format used by import/export.
     private func legacyJSON(names: [String]) throws -> Data {
-        let objects = names.map { name -> [String: Any] in
+        let objects = names.enumerated().map { index, name -> [String: Any] in
             [
-                "id": UUID().uuidString,
+                "id": UUID(-(100 + index)).uuidString,
                 "name": name,
                 "birthday": 0.0,
                 "imageRevealStyle": "Bubbles",

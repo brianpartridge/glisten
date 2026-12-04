@@ -184,7 +184,7 @@ struct SyncSchemaTests {
     $0.calendar = testCalendar
 })
 struct SyncControllerTests {
-    private let profileID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    private let profileID = UUID(-1)
 
     private func makeController(in synced: SyncedDatabase) -> (SyncController, SyncEngine) {
         let controller = SyncController(
@@ -832,7 +832,7 @@ struct SyncPauseTests {
         try await engine.start()
         defer { engine.stop() }
         engine.stop()
-        let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+        let profileID = UUID(-11)
 
         try await synced.database.write { db in
             try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
@@ -854,9 +854,9 @@ struct SyncPauseTests {
         defer { synced.remove() }
         let source = try SyncedDatabase()
         defer { source.remove() }
-        let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
-        let eventID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!
-        let entryID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B3")!
+        let profileID = UUID(-21)
+        let eventID = UUID(-22)
+        let entryID = UUID(-23)
         let data: Data
         let package: URL
         do {
@@ -1005,9 +1005,9 @@ struct SyncPauseTests {
     $0.calendar = testCalendar
 })
 struct RestoreSafetyBackupTests {
-    private let liveID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
-    private let syncedID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!
-    private let restoredID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C3")!
+    private let liveID = UUID(-31)
+    private let syncedID = UUID(-32)
+    private let restoredID = UUID(-33)
 
     private func makeManager(_ synced: SyncedDatabase) -> ProfileManager {
         withDependencies {
@@ -1304,7 +1304,7 @@ struct BackupWithSyncTests {
             appVersion: "1.0",
             appBuild: "1"
         )
-        let profileID = UUID()
+        let profileID = UUID(-41)
         try synced.database.write { db in
             try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
         }

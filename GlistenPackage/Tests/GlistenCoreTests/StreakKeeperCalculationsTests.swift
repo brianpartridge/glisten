@@ -9,7 +9,7 @@ import Foundation
 
 struct StreakKeeperCalculationsTests {
     // These events are never stored, so they need no real profile.
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     private let calendar = testCalendar
     // Fixed reference: 2026-10-11 at 15:00 UTC
@@ -138,7 +138,7 @@ struct StreakKeeperCalculationsTests {
     @Test func syntheticEventsFillEmptyDayWithMorningAndEvening() throws {
         let events = completeDays(-4 ... -2)
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
-        let profileID = UUID()
+        let profileID = UUID(-2)
         let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: profileID, for: opp, existingEvents: events, calendar: calendar)
         #expect(synthetic.count == 2)
         #expect(synthetic.allSatisfy { $0.isStreakKeeper && $0.profileID == profileID })
@@ -150,7 +150,7 @@ struct StreakKeeperCalculationsTests {
     @Test func syntheticEventAvoidsSlotNearExistingMorningBrush() throws {
         let events = completeDays(-4 ... -2) + [event(dayOffset: -1, hour: 7)]
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
-        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(), for: opp, existingEvents: events, calendar: calendar)
+        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(-2), for: opp, existingEvents: events, calendar: calendar)
         try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.eveningHour)
     }
@@ -158,7 +158,7 @@ struct StreakKeeperCalculationsTests {
     @Test func syntheticEventAvoidsSlotNearExistingEveningBrush() throws {
         let events = completeDays(-4 ... -2) + [event(dayOffset: -1, hour: 21)]
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
-        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(), for: opp, existingEvents: events, calendar: calendar)
+        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(-2), for: opp, existingEvents: events, calendar: calendar)
         try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.morningHour)
     }
@@ -166,7 +166,7 @@ struct StreakKeeperCalculationsTests {
     @Test func completingGapRestoresFullStreak() throws {
         let events = completeDays(-7 ... -4) + completeDays(-2 ... -1)
         let opp = try #require(StreakKeeperCalculations.opportunity(events: events, referenceDate: now, calendar: calendar))
-        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(), for: opp, existingEvents: events, calendar: calendar)
+        let synthetic = StreakKeeperCalculations.syntheticEvents(profileID: UUID(-2), for: opp, existingEvents: events, calendar: calendar)
         let restored = StreakCalculations.currentStreak(from: events + synthetic, referenceDate: now, calendar: calendar)
         #expect(restored == opp.resultingStreakLength)
     }

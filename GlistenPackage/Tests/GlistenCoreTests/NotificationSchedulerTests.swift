@@ -10,7 +10,7 @@ import Foundation
 @MainActor
 struct NotificationSchedulerTests {
     @Test func notificationUserInfoIncludesCanonicalURL() {
-        let profileId = UUID(uuidString: "00000000-0000-0000-0000-000000000123")!
+        let profileId = UUID(-1)
 
         let userInfo = RealNotificationScheduler.notificationUserInfo(profileId: profileId, period: "morning")
 
@@ -19,7 +19,7 @@ struct NotificationSchedulerTests {
     }
 
     @Test func notificationUserInfoUsesURLForTestPayloadsToo() {
-        let profileId = UUID(uuidString: "00000000-0000-0000-0000-000000000456")!
+        let profileId = UUID(-2)
 
         let userInfo = RealNotificationScheduler.notificationUserInfo(profileId: profileId, period: "test")
 

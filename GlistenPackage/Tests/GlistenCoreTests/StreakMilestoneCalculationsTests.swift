@@ -9,7 +9,7 @@ import Testing
 
 struct StreakMilestoneCalculationsTests {
     // These events are never stored, so they need no real profile.
-    private let profileID = UUID()
+    private let profileID = UUID(-1)
 
     @Test func noMilestoneWhenStreakBelowThreshold() {
         let result = StreakMilestoneCalculations.milestoneToShow(currentStreak: 2, lastCelebratedMilestone: 0)

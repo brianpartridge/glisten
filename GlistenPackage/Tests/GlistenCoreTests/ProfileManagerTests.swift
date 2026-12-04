@@ -38,7 +38,7 @@ struct ProfileManagerTests {
 
     @Test func getUnknownIDReturnsNil() {
         let manager = ProfileManager()
-        #expect(manager.getProfile(by: UUID()) == nil)
+        #expect(manager.getProfile(by: UUID(-1)) == nil)
     }
 
     @Test func resolveProfileDetailByUUID() {

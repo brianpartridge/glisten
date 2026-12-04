@@ -57,8 +57,9 @@ private enum Fixed {
 struct BackupPackageTests {
     @Dependency(\.defaultDatabase) private var database
 
-    private let emmaID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
-    private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    private let emmaID = UUID(-1)
+    // The id must hold a letter, so idsThatDifferOnlyInCaseAreRejected can change its case.
+    private let noahID = UUID(-0xB)
 
     /// Two profiles with each kind of data: an avatar, a milestone record, a Streak Keeper
     /// event, and ledger entries that link to events.
@@ -459,7 +460,7 @@ struct BackupPackageTests {
             dependencies: DependencyValues._current,
             eraseOnSchemaChange: false
         ).migrate(older, upTo: identifiers[identifiers.count - 2])
-        let oldID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C0")!
+        let oldID = UUID(-3)
         try older.write { db in
             try db.execute(sql: """
                 INSERT INTO profiles (id, name, birthday, imageRevealStyle, tintColor)
@@ -467,7 +468,7 @@ struct BackupPackageTests {
                 """)
             try db.execute(sql: """
                 INSERT INTO brushingEvents (id, profileID, timestamp)
-                VALUES ('\(UUID().uuidString)', '\(oldID.uuidString)', '2026-11-09 08:00:00.000')
+                VALUES ('\(UUID(-4).uuidString)', '\(oldID.uuidString)', '2026-11-09 08:00:00.000')
                 """)
         }
         let package = try BackupPackage.write(
@@ -504,7 +505,7 @@ struct BackupPackageTests {
             foreignKeys: false,
             sql: """
                 INSERT INTO brushingEvents (id, profileID, timestamp)
-                VALUES ('\(UUID().uuidString)', '\(UUID().uuidString)', '2026-11-09 08:00:00.000')
+                VALUES ('\(UUID(-5).uuidString)', '\(UUID(-6).uuidString)', '2026-11-09 08:00:00.000')
                 """,
             manifest: { $0.brushingEventCount += 1 }
         )
@@ -749,9 +750,9 @@ struct BackupPackageTests {
     // MARK: - T11 JSON import
 
     private func legacyJSON(names: [String]) throws -> Data {
-        let objects = names.map { name -> [String: Any] in
+        let objects = names.enumerated().map { index, name -> [String: Any] in
             [
-                "id": UUID().uuidString,
+                "id": UUID(-(100 + index)).uuidString,
                 "name": name,
                 "birthday": 0.0,
                 "imageRevealStyle": "Bubbles",
