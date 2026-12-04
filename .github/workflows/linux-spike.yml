@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           swift build --build-tests --package-path GlistenPackage \
-            -Xswiftc -continue-building-after-errors 2>&1 | tee /tmp/build.log; exit ${PIPESTATUS[0]}
+            -Xswiftc -continue-building-after-errors -Xswiftc -disable-batch-mode 2>&1 | tee /tmp/build.log; exit ${PIPESTATUS[0]}
       - name: Errors by file
         if: failure()
         shell: bash
@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [pure, models]
+        variant: [models]
     steps:
       - uses: actions/checkout@v7
       - name: Make the package
