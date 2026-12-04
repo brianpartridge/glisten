@@ -68,7 +68,7 @@ private struct AmbientPalette {
     let symbolNames: [String]
     let symbolTint: Color
 
-    static func make(timeOfDay: TimeOfDay, accentColor: Color?) -> AmbientPalette {
+    static func make(timeOfDay: TimeOfDay, accentColor: Color?) -> AmbientPalette { // swiftlint:disable:this function_body_length
         let accent = accentColor ?? Color.blue
 
         switch timeOfDay {

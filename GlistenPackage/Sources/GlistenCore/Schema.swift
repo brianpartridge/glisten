@@ -84,7 +84,7 @@ enum GlistenSchema {
     ///     only when a data migration runs.
     ///   - eraseOnSchemaChange: Erases the database when the applied migrations differ from
     ///     these. Only the live simulator database sets it.
-    static func makeMigrator(
+    static func makeMigrator( // swiftlint:disable:this function_body_length
         keyValueStore: any KeyValueStore,
         dependencies: DependencyValues,
         eraseOnSchemaChange: Bool

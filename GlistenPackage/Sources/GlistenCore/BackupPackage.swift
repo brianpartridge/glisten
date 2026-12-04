@@ -9,6 +9,9 @@ import Foundation
 import SQLiteData
 import UniformTypeIdentifiers
 
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
 // MARK: - File type
 
 extension UTType {
@@ -105,7 +108,7 @@ public enum BackupPackageError: Error, LocalizedError, Equatable {
 /// `manifest.json`. A backup of a database writer uses `VACUUM INTO`. A safety backup inside
 /// a restore transaction uses the SQLite online backup API. The manifest is written last, so
 /// a package with no manifest is not complete.
-public enum BackupPackage {
+public enum BackupPackage { // swiftlint:disable:this type_body_length
     public static let formatVersion = 1
     public static let pathExtension = "glistenbackup"
     public static let databaseFilename = "Glisten.sqlite"
@@ -291,7 +294,7 @@ public enum BackupPackage {
     /// The database is copied into a new folder in `workDir`, checked, migrated to the current
     /// schema, and read. The copy is removed before this function returns. Never open the copy
     /// with a `SyncEngine`.
-    static func stage(_ packageURL: URL, in workDir: URL) throws -> StagedBackup {
+    static func stage(_ packageURL: URL, in workDir: URL) throws -> StagedBackup { // swiftlint:disable:this function_body_length
         let manifest = try readManifest(in: packageURL)
 
         let fileManager = FileManager.default

@@ -220,6 +220,8 @@ struct BrushingEventEditorView: View {
 }
 
 #Preview {
+    // A preview uses an in-memory database. A failure must stop the preview.
+    // swiftlint:disable:next force_try
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     _ = {

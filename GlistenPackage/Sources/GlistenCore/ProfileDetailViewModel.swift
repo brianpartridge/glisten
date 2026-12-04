@@ -8,8 +8,11 @@ import Foundation
 import SQLiteData
 import SwiftUI
 
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
 @MainActor @Observable
-public final class ProfileDetailViewModel {
+public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_length
     public struct Constants {
         public static let recentBrushingEventsLimit: Int = 3
     }

@@ -10,7 +10,10 @@ import TipKit
 import UIKit
 import GlistenCore
 
-struct ProfileDetailView: View {
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
+struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
     @State var viewModel: ProfileDetailViewModel
     /// True when hosted in `ProfilePagerView`, which then owns the ambient background and toolbar.
     var isEmbeddedInPager: Bool = false
@@ -772,6 +775,8 @@ extension BrushingActivityServices {
 }
 
 #Preview {
+    // A preview uses an in-memory database. A failure must stop the preview.
+    // swiftlint:disable:next force_try
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     _ = {
