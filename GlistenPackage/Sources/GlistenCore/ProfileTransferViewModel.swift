@@ -253,7 +253,7 @@ public final class ProfileTransferViewModel {
     /// Runs the confirmed restore. The restore owns the folder of the picked copy: it takes
     /// the folder from `pickedDirectory`, so no other action can remove it while the sync
     /// before the restore runs, and the cleanup removes only that folder.
-    public func importConfirmed() async {
+    public func importConfirmed() async { // swiftlint:disable:this function_body_length
         guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil
         let restoreDirectory = pickedDirectory

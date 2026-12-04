@@ -57,7 +57,11 @@ public struct FakePhotoService: PhotoService {
     public func albumAvailability(for identifier: String) -> AlbumAvailability {
         albumAvailabilities[identifier] ?? .available
     }
-    public func getRandomPhotoIdentifier(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> String? { photoIdentifier }
+    public func getRandomPhotoIdentifier(
+        from albumIdentifier: String,
+        viewedIdentifiers: [String],
+        recentlyUsedIdentifiers: [String]
+    ) -> String? { photoIdentifier }
     public func loadImageData(for localIdentifier: String, targetWidth: Double, targetHeight: Double) async -> Data? { imageData }
     public func loadThumbnailData(for localIdentifier: String) async -> Data? { nil }
 }

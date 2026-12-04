@@ -87,7 +87,7 @@ struct ProfileDetailViewModelTests {
         let event = BrushingEvent(timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
         manager.addLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow),
+            TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
         ])
         let vm = ProfileDetailViewModel(
             profileManager: manager,
@@ -153,7 +153,7 @@ struct ProfileDetailViewModelTests {
         let events = [
             BrushingEvent(timestamp: testNow.addingTimeInterval(-60)),
             BrushingEvent(timestamp: testNow.addingTimeInterval(-120)),
-            BrushingEvent(timestamp: yesterday),
+            BrushingEvent(timestamp: yesterday)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -186,7 +186,7 @@ struct ProfileDetailViewModelTests {
             BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
             BrushingEvent(timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
             BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -236,7 +236,7 @@ struct ProfileDetailViewModelTests {
             BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
             BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
             BrushingEvent(timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
-            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!),
+            BrushingEvent(timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
         ]
         let (manager, profile) = makeManagerWithProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -311,7 +311,12 @@ struct ProfileDetailViewModelRewardsShopTests {
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
             manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: RewardItem.streakKeeper.cost, reason: .brushSession, timestamp: testNow)])
+        manager.addLedgerEntries([TokenLedgerEntry(
+            profileID: profile.id,
+            amount: RewardItem.streakKeeper.cost,
+            reason: .brushSession,
+            timestamp: testNow
+        )])
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.currentStreak == 0)
         #expect(vm.state.tokenBalance == RewardItem.streakKeeper.cost)

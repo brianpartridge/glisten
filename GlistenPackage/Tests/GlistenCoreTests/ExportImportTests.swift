@@ -342,7 +342,7 @@ struct ExportImportTests {
         }
         #expect(throws: ExportImportError.duplicateEventID(seeded.brush.id)) {
             try manager.importProfiles(from: JSONEncoder().encode([
-                legacy(emma, events: [event]), legacy(noah, events: [event]),
+                legacy(emma, events: [event]), legacy(noah, events: [event])
             ]))
         }
         #expect(try DatabaseContents.read() == before)

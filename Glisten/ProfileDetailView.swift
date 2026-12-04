@@ -10,7 +10,10 @@ import TipKit
 import UIKit
 import GlistenCore
 
-struct ProfileDetailView: View {
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
+struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
     @State var viewModel: ProfileDetailViewModel
     /// True when hosted in `ProfilePagerView`, which then owns the ambient background and toolbar.
     var isEmbeddedInPager: Bool = false
@@ -398,9 +401,9 @@ struct ProfileDetailView: View {
                 TipView(setUpRemindersTip)
             }
 
-            Button(action: {
+            Button {
                 viewModel.startBrushingButtonTapped()
-            }) {
+            } label: {
                 Text(viewModel.state.todayPrompt?.buttonTitle ?? "Start Brushing")
                     .font(.headline)
                     .foregroundColor(.white)
@@ -652,9 +655,9 @@ struct BirthdayConfettiView: View {
     }
 
     private func generateConfetti(in size: CGSize) {
-        pieces = (0..<50).map { i in
+        pieces = (0..<50).map { index in
             BirthdayConfettiPiece(
-                id: i,
+                id: index,
                 emoji: emojis.randomElement() ?? "🎉",
                 x: CGFloat.random(in: 0...size.width),
                 y: -50,
@@ -664,7 +667,7 @@ struct BirthdayConfettiView: View {
             )
         }
 
-        for (index, _) in pieces.enumerated() {
+        for index in pieces.indices {
             let randomDelay = Double.random(in: 0...1.0)
             let randomDuration = Double.random(in: 2.0...4.0)
             let endY = size.height + 100
@@ -772,6 +775,8 @@ extension BrushingActivityServices {
 }
 
 #Preview {
+    // A preview uses an in-memory database. A failure must stop the preview.
+    // swiftlint:disable:next force_try
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     let _ = {

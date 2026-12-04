@@ -1,0 +1,54 @@
+# SwiftLint rules for Glisten. Run `swiftlint lint --strict --quiet` from the repository root
+# before each commit. See "Lint" in AGENTS.md. GlistenPackage/Tests/.swiftlint.yml changes
+# some rules for the tests.
+
+included:
+  - Glisten
+  - GlistenPackage/Sources
+  - GlistenPackage/Tests
+
+excluded:
+  - GlistenPackage/.build
+  - .build
+  - DerivedData
+
+# A result builder, for example #Preview, accepts `let _ = ...` but not `_ = ...`.
+disabled_rules:
+  - redundant_discardable_let
+
+opt_in_rules:
+  - force_unwrapping
+
+type_body_length:
+  warning: 400
+  error: 800
+
+file_length:
+  warning: 600
+  error: 1000
+
+line_length:
+  warning: 140
+  error: 200
+
+identifier_name:
+  min_length: 2
+  excluded:
+    - id
+    - x
+    - y
+    - db
+
+# The MVVM pattern nests types in ViewState, for example ViewModel.ViewState.Sheet.Kind.
+# See "SwiftUI MVVM Architecture.md".
+nesting:
+  type_level: 3
+
+# Calculation functions take now and calendar as parameters, so they need more parameters.
+function_parameter_count:
+  warning: 7
+  error: 8
+
+large_tuple:
+  warning: 3
+  error: 4

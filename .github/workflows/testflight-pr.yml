@@ -18,7 +18,6 @@ permissions: {}
 env:
   ASC_APP_ID: "6762302646"
   XCODE_CLOUD_WORKFLOW: TestFlight - PR - Manual
-  ASC_VERSION: "7.12.0"
 
 jobs:
   start-build:
@@ -29,18 +28,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pull-requests: write
     steps:
+      # Only the tool files. A PR event reads them from the base branch, so a PR cannot change
+      # the tools of a job that holds the App Store Connect key.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          sparse-checkout: |
+            mise.toml
+            mise.lock
+          sparse-checkout-cone-mode: false
+
+      # mise installs asc at the version in mise.toml and checks the checksum in mise.lock.
       - name: Install asc
-        run: |
-          set -euo pipefail
-          base="https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION"
-          file="asc_${ASC_VERSION}_linux_amd64"
-          curl -fsSL -o "$file" "$base/$file"
-          curl -fsSL -o checksums.txt "$base/asc_${ASC_VERSION}_checksums.txt"
-          grep " $file\$" checksums.txt | sha256sum --check --strict
-          install -m 0755 "$file" /usr/local/bin/asc
-          asc --version
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: github:rorkai/App-Store-Connect-CLI
+
+      - name: Show the asc version
+        run: asc --version
 
       - name: Start the Xcode Cloud build
         id: start

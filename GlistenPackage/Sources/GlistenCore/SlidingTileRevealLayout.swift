@@ -255,7 +255,9 @@ public struct SlidingTileRevealLayout: Equatable, Sendable {
         for index in stride(from: count - 1, to: 0, by: -1) {
             board.swapAt(index, generator.nextIndex(below: index + 1))
         }
-        let blankCell = board.firstIndex(of: blank)!
+        guard let blankCell = board.firstIndex(of: blank) else {
+            preconditionFailure("A shuffle keeps each tile on the board.")
+        }
         let blankDistance = (rows - 1 - blankCell / columns) + (columns - 1 - blankCell % columns)
         if permutationIsOdd(board) != !blankDistance.isMultiple(of: 2) {
             let tileCells = board.indices.filter { board[$0] != blank }

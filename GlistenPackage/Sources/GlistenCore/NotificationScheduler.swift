@@ -102,7 +102,7 @@ public final class RealNotificationScheduler {
     public func removeNotifications(for profileId: UUID) {
         let identifiers = [
             Self.notificationIdentifier(profileId: profileId, period: "morning"),
-            Self.notificationIdentifier(profileId: profileId, period: "evening"),
+            Self.notificationIdentifier(profileId: profileId, period: "evening")
         ]
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }

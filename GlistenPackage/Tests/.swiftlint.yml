@@ -1,0 +1,8 @@
+# Tests use short names, long suites, and force unwraps of known test data by design.
+# See "Lint" in AGENTS.md.
+disabled_rules:
+  - identifier_name
+  - type_body_length
+  - file_length
+  - function_body_length
+  - force_unwrapping

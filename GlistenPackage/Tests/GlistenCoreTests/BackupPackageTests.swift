@@ -98,7 +98,7 @@ struct BackupPackageTests {
                 profileID: emmaID, amount: -12, reason: .streakKeeperRedemption,
                 timestamp: Fixed.redeem, brushingEventID: keeper.id
             ),
-            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2),
+            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
     }
 
@@ -756,7 +756,7 @@ struct BackupPackageTests {
                 "birthday": 0.0,
                 "imageRevealStyle": "Bubbles",
                 "tintColor": "Blue",
-                "brushingEvents": [],
+                "brushingEvents": []
             ]
         }
         return try JSONSerialization.data(withJSONObject: objects)

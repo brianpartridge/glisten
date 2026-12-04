@@ -144,6 +144,8 @@ struct DebugMenuView: View {
 }
 
 #Preview {
+    // A preview uses an in-memory database. A failure must stop the preview.
+    // swiftlint:disable:next force_try
     try! bootstrapGlisten()
     let profileManager = ProfileManager()
     profileManager.addProfile(Profile(name: "Ada", birthday: Date()))

@@ -8,8 +8,11 @@ import Foundation
 import SQLiteData
 import SwiftUI
 
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
 @MainActor @Observable
-public final class ProfileDetailViewModel {
+public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_length
     public struct Constants {
         public static let recentBrushingEventsLimit: Int = 3
     }
@@ -202,7 +205,7 @@ public final class ProfileDetailViewModel {
                 self?.state.activeSheet = nil
                 self?.editProfileViewModel = nil
             },
-            onProfileCreated: { [weak self] updatedProfile in
+            onProfileCreated: { [weak self] _ in
                 self?.refreshFromProfile()
             },
             onProfileDeleted: { [weak self] in
@@ -404,6 +407,8 @@ public final class ProfileDetailViewModel {
         if tokenBalance >= cost {
             return ViewState.StreakKeeperPromptModel(
                 title: title,
+                // A user-facing string stays on one line, so a search finds it.
+                // swiftlint:disable:next line_length
                 subtitle: "\(dayName) was missed. Use a Streak Keeper (\(cost) tokens) to bring it back to \(opportunity.resultingStreakLength) days.",
                 buttonTitle: "Save Streak",
                 canAfford: true

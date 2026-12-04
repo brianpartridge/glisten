@@ -257,7 +257,7 @@ public final class DebugMenuViewModel {
             Row(label: "Engine", value: !syncController.isRunning
                 ? "Not Running"
                 : (syncController.isSynchronizing ? "Running, Syncing" : "Running")),
-            Row(label: "Last Sync End", value: syncController.lastSyncEnded.map(formattedDate) ?? "None"),
+            Row(label: "Last Sync End", value: syncController.lastSyncEnded.map(formattedDate) ?? "None")
         ]
         if let startError = syncController.startError {
             rows.append(Row(label: "Start Error", value: startError))

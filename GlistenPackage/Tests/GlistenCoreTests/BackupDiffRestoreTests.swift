@@ -43,8 +43,15 @@ struct BackupDiffRestoreTests {
         manager.addEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
         manager.addEvent(BrushingEvent(id: event2ID, profileID: noahID, timestamp: Fixed.brush2))
         manager.addLedgerEntries([
-            TokenLedgerEntry(id: entry1ID, profileID: emmaID, amount: 5, reason: .brushSession, timestamp: Fixed.brush1, brushingEventID: event1ID),
-            TokenLedgerEntry(id: entry2ID, profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2),
+            TokenLedgerEntry(
+                id: entry1ID,
+                profileID: emmaID,
+                amount: 5,
+                reason: .brushSession,
+                timestamp: Fixed.brush1,
+                brushingEventID: event1ID
+            ),
+            TokenLedgerEntry(id: entry2ID, profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
     }
 
@@ -148,7 +155,7 @@ struct BackupDiffRestoreTests {
 
         #expect(try writeLog() == [
             "profiles UPDATE \(noahID.uuidString.lowercased())",
-            "profiles DELETE \(liamID.uuidString.lowercased())",
+            "profiles DELETE \(liamID.uuidString.lowercased())"
         ])
     }
 
@@ -238,7 +245,7 @@ struct BackupDiffRestoreTests {
 
         #expect(try writeLog() == [
             "brushingEvents UPDATE \(event1ID.uuidString.lowercased())",
-            "profiles DELETE \(liamID.uuidString.lowercased())",
+            "profiles DELETE \(liamID.uuidString.lowercased())"
         ])
         #expect(manager.events(for: emmaID).first?.photoLocalIdentifier == "photo-1")
     }

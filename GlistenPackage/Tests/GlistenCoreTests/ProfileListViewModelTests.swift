@@ -169,12 +169,12 @@ struct ProfileListViewModelTests {
         let events = [
             BrushingEvent(profileID: b.id, timestamp: .testDay(0, hour: 8)),
             BrushingEvent(profileID: b.id, timestamp: .testDay(0, hour: 9)),
-            BrushingEvent(profileID: a.id, timestamp: .testDay(-1, hour: 8)),
+            BrushingEvent(profileID: a.id, timestamp: .testDay(-1, hour: 8))
         ]
         let rows = ProfileListViewModel.rows(profiles: [a, b], events: events, now: testNow, calendar: testCalendar)
         #expect(rows == [
             .init(profile: a, currentStreak: 0, brushCount: 1),
-            .init(profile: b, currentStreak: 1, brushCount: 2),
+            .init(profile: b, currentStreak: 1, brushCount: 2)
         ])
     }
 

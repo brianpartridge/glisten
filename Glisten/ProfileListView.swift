@@ -74,9 +74,9 @@ struct ProfileListView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
-            Button(action: {
+            Button {
                 viewModel.state.activeSheet = .parentalGate
-            }) {
+            } label: {
                 Label("Create First Profile", systemImage: "plus.circle.fill")
                     .font(.headline)
                     .foregroundColor(.white)
@@ -106,9 +106,9 @@ struct ProfileListView: View {
         .background(Color.clear)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: {
+                Button {
                     viewModel.state.activeSheet = .parentalGate
-                }) {
+                } label: {
                     Image(systemName: "plus")
                 }
             }

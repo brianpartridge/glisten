@@ -97,9 +97,9 @@ struct ProfileCreationView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
-                        Button(action: {
+                        Button {
                             viewModel.state.activeSheet = .albumPicker
-                        }) {
+                        } label: {
                             HStack {
                                 if let albumTitle = viewModel.state.selectedAlbumTitle {
                                     Image(systemName: "checkmark.circle.fill")
@@ -132,6 +132,8 @@ struct ProfileCreationView: View {
                                 Text("How to set up an album:")
                                     .font(.caption)
                                     .fontWeight(.medium)
+                                // A user-facing string stays on one line, so a search finds it.
+                                // swiftlint:disable:next line_length
                                 Text("Open Photos \u{2192} Albums tab \u{2192} + \u{2192} New Album \u{2192} Add 10\u{2013}20 of the brusher's favorite photos")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -151,7 +153,10 @@ struct ProfileCreationView: View {
                     .pickerStyle(.menu)
                 }
 
-                Section(header: Text("Reminders"), footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")) {
+                Section(
+                    header: Text("Reminders"),
+                    footer: Text("Dentists recommend brushing morning and bedtime. We'll send a friendly reminder.")
+                ) {
                     Toggle("Morning Reminder", isOn: $viewModel.state.brushingReminder.morningEnabled)
 
                     if viewModel.state.brushingReminder.morningEnabled {
@@ -175,9 +180,9 @@ struct ProfileCreationView: View {
 
                 if viewModel.state.isEditMode {
                     Section {
-                        Button(role: .destructive, action: {
+                        Button(role: .destructive) {
                             viewModel.deleteButtonTapped()
-                        }) {
+                        } label: {
                             HStack {
                                 Spacer()
                                 Text("Delete Profile")
@@ -315,7 +320,10 @@ struct ImagePicker: UIViewControllerRepresentable {
             self.parent = parent
         }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
             if let image = info[.editedImage] as? UIImage {
                 parent.onImageSelected(image)
             } else if let image = info[.originalImage] as? UIImage {

@@ -6,6 +6,9 @@
 import Foundation
 import SQLiteData
 
+// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
+// swiftlint:disable file_length
+
 // MARK: - Format detection
 
 /// The contents of an export file, in one of the formats that Glisten can import.
@@ -318,7 +321,7 @@ extension ExportFile {
     /// `find(id).update` of only the columns that the format carries, and only when a value
     /// differs. Then the live rows that the file does not have are deleted: ledger entries,
     /// then events, then profiles. The legacy format has no ledger, so all ledger entries go.
-    func replaceAll(in db: Database) throws {
+    func replaceAll(in db: Database) throws { // swiftlint:disable:this cyclomatic_complexity function_body_length
         try validateUniqueIDs()
         if case .v2(let file) = self {
             try ExportV2.validateLedger(file)
