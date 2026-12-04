@@ -90,75 +90,126 @@ struct BootstrapFailureTests {
 
 // MARK: - Read errors
 
-/// The database has no tables, so each read fails.
+/// The database has no tables, so each read fails. Each read logs the error and gives a safe
+/// result.
 @MainActor
 @Suite(.dependencies { $0.defaultDatabase = try DatabaseQueue() })
 struct ProfileManagerReadFailureTests {
-    /// The initial profile load fails too. That is a known issue here.
+    let recorder = LogRecorder()
+
+    /// The initial profile load fails too, and logs one entry.
     private func makeManager() -> ProfileManager {
-        var manager: ProfileManager?
-        withKnownIssue {
-            manager = ProfileManager()
+        withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            ProfileManager()
         }
-        return manager ?? ProfileManager()
+    }
+
+    /// The entries after the initial load.
+    private func entriesAfterLoad() -> ArraySlice<GlistenLog.Entry> {
+        recorder.entries.dropFirst()
     }
 
     @Test
-    func loadProfilesReportsAnIssueAndKeepsProfilesEmpty() {
-        var manager: ProfileManager?
-        withKnownIssue {
-            manager = ProfileManager()
-        } matching: { issue in
-            issue.description.contains("no such table: profiles")
-        }
-        #expect(manager?.profiles == [])
-    }
-
-    @Test
-    func eventsReportsAnIssueAndReturnsEmpty() {
+    func loadProfilesLogsAnErrorAndKeepsProfilesEmpty() throws {
         let manager = makeManager()
-        var events: [BrushingEvent]?
-        withKnownIssue {
-            events = manager.events(for: UUID())
-        } matching: { issue in
-            issue.description.contains("no such table: brushingEvents")
-        }
-        #expect(events == [])
+        #expect(manager.profiles == [])
+        let entry = try #require(recorder.entries.only)
+        #expect(entry.category == .database)
+        #expect(entry.message == "The profile load failed. The profile list does not change.")
+        #expect(entry.errorType == "GRDB.DatabaseError")
+        #expect(entry.privateDetail?.contains("no such table: profiles") == true)
     }
 
     @Test
-    func allEventsReportsAnIssueAndReturnsEmpty() {
+    func eventsLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
-        var events: [BrushingEvent]?
-        withKnownIssue {
-            events = manager.allEvents()
-        } matching: { issue in
-            issue.description.contains("no such table: brushingEvents")
-        }
-        #expect(events == [])
+        #expect(manager.events(for: UUID()) == [])
+        let entry = try #require(entriesAfterLoad().only)
+        #expect(entry.message == "The event read failed. Returns no events.")
+        #expect(entry.privateDetail?.contains("no such table: brushingEvents") == true)
     }
 
     @Test
-    func ledgerEntriesReportsAnIssueAndReturnsEmpty() {
+    func allEventsLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
-        var entries: [TokenLedgerEntry]?
-        withKnownIssue {
-            entries = manager.ledgerEntries(for: UUID())
-        } matching: { issue in
-            issue.description.contains("no such table: tokenLedgerEntries")
-        }
-        #expect(entries == [])
+        #expect(manager.allEvents() == [])
+        let entry = try #require(entriesAfterLoad().only)
+        #expect(entry.message == "The read of all events failed. Returns no events.")
+        #expect(entry.privateDetail?.contains("no such table: brushingEvents") == true)
     }
 
     @Test
-    func tokenBalanceReportsAnIssueAndReturnsZero() {
+    func ledgerEntriesLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
-        var balance: Int?
-        withKnownIssue {
-            balance = manager.tokenBalance(for: UUID())
-        } matching: { issue in
-            issue.description.contains("no such table: tokenLedgerEntries")
+        #expect(manager.ledgerEntries(for: UUID()) == [])
+        let entry = try #require(entriesAfterLoad().only)
+        #expect(entry.message == "The ledger read failed. Returns no entries.")
+        #expect(entry.privateDetail?.contains("no such table: tokenLedgerEntries") == true)
+    }
+
+    @Test
+    func tokenBalanceLogsAnErrorAndReturnsZero() throws {
+        let manager = makeManager()
+        #expect(manager.tokenBalance(for: UUID()) == 0)
+        let entry = try #require(entriesAfterLoad().only)
+        #expect(entry.message == "The ledger read failed. Returns no entries.")
+    }
+}
+
+// MARK: - Log
+
+@Suite
+struct GlistenLogTests {
+    struct Failure: Error, CustomStringConvertible {
+        var description: String { "secret detail" }
+    }
+
+    @Test
+    func withErrorLoggingReturnsTheValueAndLogsNothingOnSuccess() {
+        let recorder = LogRecorder()
+        #expect(recorder.log.withErrorLogging(.database, "Unused.") { 42 } == 42)
+        #expect(recorder.entries.isEmpty)
+    }
+
+    @Test
+    func withErrorLoggingLogsTheErrorAndReturnsNil() {
+        let recorder = LogRecorder()
+        let result: Int? = recorder.log.withErrorLogging(.backup, "The work failed.") { throw Failure() }
+        #expect(result == nil)
+        #expect(recorder.entries == [GlistenLog.Entry(
+            category: .backup,
+            message: "The work failed.",
+            errorType: String(reflecting: Failure.self),
+            privateDetail: "secret detail"
+        )])
+    }
+
+    @Test
+    func asyncWithErrorLoggingLogsTheErrorAndReturnsNil() async {
+        let recorder = LogRecorder()
+        let result: Int? = await recorder.log.withErrorLogging(.sync, "The work failed.") {
+            await Task.yield()
+            throw Failure()
         }
-        #expect(balance == 0)
+        #expect(result == nil)
+        #expect(recorder.entries.map(\.category) == [.sync])
+    }
+
+    @Test
+    func privateDetailFollowsTheErrorDescription() {
+        let recorder = LogRecorder()
+        recorder.log.error(.database, "Bad.", error: Failure(), privateDetail: "profile 1")
+        recorder.log.error(.database, "Bad.", privateDetail: "profile 2")
+        #expect(recorder.entries.map(\.privateDetail) == ["secret detail profile 1", "profile 2"])
+        #expect(recorder.entries.map(\.errorType) == [String(reflecting: Failure.self), nil])
+    }
+}
+
+extension Collection {
+    /// The one element, or nil when the count is not 1.
+    var only: Element? {
+        count == 1 ? first : nil
     }
 }

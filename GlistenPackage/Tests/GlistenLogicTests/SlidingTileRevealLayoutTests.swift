@@ -14,18 +14,46 @@ struct SlidingTileRevealLayoutTests {
     private static let phoneSize = CGSize(width: 402, height: 874)
     private static let durations: [TimeInterval] = [5, 120]
     private static let seeds: [UInt64] = [0, 1, 42, 0xDEAD_BEEF, .max]
+    private static let phoneGrid = SlidingTileRevealLayout.gridDimensions(
+        aspectRatio: Double(phoneSize.width) / Double(phoneSize.height)
+    )
+
+    /// The phone layouts for seeds 0 to 19. The solver is the slow part, so the tests share
+    /// these layouts and the solver runs once per seed in a test run.
+    private static let phoneLayouts: [SlidingTileRevealLayout] = (UInt64(0) ..< 20).map {
+        SlidingTileRevealLayout(size: phoneSize, seed: $0)
+    }
+
+    /// The smallest grid, 3 x 3, for many seeds. The move rules do not depend on the grid size,
+    /// and a 3 x 3 solve is fast, so these layouts check the rules on many starts.
+    private static let smallLayouts: [SlidingTileRevealLayout] = (UInt64(0) ..< 200).map {
+        SlidingTileRevealLayout(columns: 3, rows: 3, seed: $0)
+    }
+
+    /// The layouts for `seeds`, built once for the progress tests.
+    private static let seedLayouts: [UInt64: SlidingTileRevealLayout] = Dictionary(
+        uniqueKeysWithValues: seeds.map { ($0, SlidingTileRevealLayout(size: phoneSize, seed: $0)) }
+    )
+
+    private static func layout(seed: UInt64) throws -> SlidingTileRevealLayout {
+        try #require(seedLayouts[seed])
+    }
+
+    /// The start for a seed on the phone grid, with no solve.
+    private static func phoneStart(seed: UInt64) -> [Int] {
+        SlidingTileRevealLayout.scrambledStart(columns: phoneGrid.columns, rows: phoneGrid.rows, seed: seed)
+    }
 
     // MARK: - Determinism
 
     @Test func sameSizeAndSeedGiveTheSameLayout() {
-        let first = SlidingTileRevealLayout(size: Self.phoneSize, seed: 42)
-        let second = SlidingTileRevealLayout(size: Self.phoneSize, seed: 42)
-        #expect(first == second)
+        let again = SlidingTileRevealLayout(size: Self.phoneSize, seed: 1)
+        #expect(again == Self.phoneLayouts[1])
     }
 
     @Test func anotherSeedGivesAnotherPuzzle() {
-        let first = SlidingTileRevealLayout(size: Self.phoneSize, seed: 42)
-        let second = SlidingTileRevealLayout(size: Self.phoneSize, seed: 43)
+        let first = Self.phoneLayouts[1]
+        let second = Self.phoneLayouts[2]
         #expect(first.columns == second.columns)
         #expect(first.rows == second.rows)
         #expect(first.start != second.start)
@@ -34,7 +62,7 @@ struct SlidingTileRevealLayoutTests {
     // MARK: - Grid
 
     @Test func phoneGridIsThreeBySix() {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 1)
+        let layout = Self.phoneLayouts[1]
         #expect(layout.columns == 3)
         #expect(layout.rows == 6)
         #expect(layout.cellCount == 18)
@@ -59,17 +87,25 @@ struct SlidingTileRevealLayoutTests {
 
     // MARK: - Start state
 
+    /// The start rule tests check the start with no solve. This test checks that the layout
+    /// uses that same start.
+    @Test func layoutUsesTheScrambledStart() {
+        for layout in Self.phoneLayouts {
+            #expect(layout.start == Self.phoneStart(seed: layout.seed))
+        }
+    }
+
     @Test func startIsAPermutationOfAllTiles() {
+        let cellCount = Self.phoneGrid.columns * Self.phoneGrid.rows
         for seed in UInt64(0) ..< 200 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
-            #expect(layout.start.sorted() == Array(0 ..< layout.cellCount))
+            #expect(Self.phoneStart(seed: seed).sorted() == Array(0 ..< cellCount))
         }
     }
 
     @Test func noTileStartsAtHome() {
+        let blankTile = Self.phoneGrid.columns * Self.phoneGrid.rows - 1
         for seed in UInt64(0) ..< 1_000 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
-            for (cell, tile) in layout.start.enumerated() where tile != layout.blankTile {
+            for (cell, tile) in Self.phoneStart(seed: seed).enumerated() where tile != blankTile {
                 #expect(tile != cell, "seed \(seed): tile \(tile) starts at home")
             }
         }
@@ -77,8 +113,8 @@ struct SlidingTileRevealLayoutTests {
 
     @Test func noTileStartsNextToAHomeNeighborInItsFinalPlace() {
         for seed in UInt64(0) ..< 1_000 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
-            #expect(Self.correctNeighborPairs(layout.start, layout: layout) == 0, "seed \(seed)")
+            let start = Self.phoneStart(seed: seed)
+            #expect(Self.correctNeighborPairs(start, columns: Self.phoneGrid.columns) == 0, "seed \(seed)")
         }
     }
 
@@ -90,18 +126,29 @@ struct SlidingTileRevealLayoutTests {
 
     @Test(arguments: otherSizes)
     func startRulesHoldForOtherShapes(size: CGSize) {
+        let grid = SlidingTileRevealLayout.gridDimensions(aspectRatio: Double(size.width) / Double(size.height))
+        let blankTile = grid.columns * grid.rows - 1
         for seed in UInt64(0) ..< 200 {
-            let layout = SlidingTileRevealLayout(size: size, seed: seed)
-            for (cell, tile) in layout.start.enumerated() where tile != layout.blankTile {
+            let start = SlidingTileRevealLayout.scrambledStart(columns: grid.columns, rows: grid.rows, seed: seed)
+            for (cell, tile) in start.enumerated() where tile != blankTile {
                 #expect(tile != cell)
             }
-            #expect(Self.correctNeighborPairs(layout.start, layout: layout) == 0)
-            #expect(Self.replay(layout) == Array(0 ..< layout.cellCount))
+            #expect(Self.correctNeighborPairs(start, columns: grid.columns) == 0)
+        }
+    }
+
+    /// The solver runs for each seed, so this test uses a few seeds. The 3 x 3 grid has the
+    /// many-seed move tests below.
+    @Test(arguments: otherSizes)
+    func movesSolveOtherShapes(size: CGSize) {
+        for seed in UInt64(0) ..< 10 {
+            let layout = SlidingTileRevealLayout(size: size, seed: seed)
+            #expect(Self.replay(layout) == Array(0 ..< layout.cellCount), "seed \(seed)")
         }
     }
 
     @Test func startRulesCheckFindsViolations() {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 1)
+        let layout = Self.phoneLayouts[1]
         let solved = Array(0 ..< layout.cellCount)
         #expect(SlidingTileRevealLayout.meetsStartRules(solved, columns: layout.columns, rows: layout.rows) == false)
         #expect(SlidingTileRevealLayout.meetsStartRules(layout.start, columns: layout.columns, rows: layout.rows))
@@ -110,8 +157,8 @@ struct SlidingTileRevealLayoutTests {
     // MARK: - Moves
 
     @Test func everyMoveIsLegal() {
-        for seed in UInt64(0) ..< 300 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
+        for layout in Self.phoneLayouts + Self.smallLayouts {
+            let seed = layout.seed
             var board = layout.start
             for move in layout.moves {
                 let blankCell = board.firstIndex(of: layout.blankTile)!
@@ -125,23 +172,20 @@ struct SlidingTileRevealLayoutTests {
     }
 
     @Test func movesSolveThePuzzle() {
-        for seed in UInt64(0) ..< 300 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
-            #expect(Self.replay(layout) == Array(0 ..< layout.cellCount), "seed \(seed)")
+        for layout in Self.phoneLayouts + Self.smallLayouts {
+            #expect(Self.replay(layout) == Array(0 ..< layout.cellCount), "seed \(layout.seed)")
         }
     }
 
     @Test func everyTileMoves() {
-        for seed in UInt64(0) ..< 100 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
+        for layout in Self.phoneLayouts + Self.smallLayouts {
             let movedTiles = Set(layout.moves.map(\.tile))
             #expect(movedTiles == Set(0 ..< layout.blankTile))
         }
     }
 
     @Test func noMoveUndoesThePreviousMove() {
-        for seed in UInt64(0) ..< 300 {
-            let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
+        for layout in Self.phoneLayouts + Self.smallLayouts {
             for (previous, move) in zip(layout.moves, layout.moves.dropFirst()) {
                 #expect(!(move.tile == previous.tile && move.source == previous.destination))
             }
@@ -149,10 +193,7 @@ struct SlidingTileRevealLayoutTests {
     }
 
     @Test func moveCountReadsWellOverABrush() {
-        var counts: [Int] = []
-        for seed in UInt64(0) ..< 300 {
-            counts.append(SlidingTileRevealLayout(size: Self.phoneSize, seed: seed).moves.count)
-        }
+        let counts = Self.phoneLayouts.map(\.moves.count)
         // About one move per second in a 2 minute brush. Not so many that a slide becomes a blur.
         #expect(counts.min()! >= 30)
         #expect(counts.max()! <= 200)
@@ -161,8 +202,8 @@ struct SlidingTileRevealLayoutTests {
     // MARK: - Progress
 
     @Test(arguments: seeds, durations)
-    func progressZeroShowsTheScrambledPuzzle(seed: UInt64, duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
+    func progressZeroShowsTheScrambledPuzzle(seed: UInt64, duration: TimeInterval) throws {
+        let layout = try Self.layout(seed: seed)
         let frame = layout.frame(progress: 0, duration: duration)
         #expect(frame.board == layout.start)
         #expect(frame.slidingTile == nil)
@@ -171,8 +212,8 @@ struct SlidingTileRevealLayoutTests {
     }
 
     @Test(arguments: seeds, durations)
-    func progressOneShowsTheSolvedImage(seed: UInt64, duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: seed)
+    func progressOneShowsTheSolvedImage(seed: UInt64, duration: TimeInterval) throws {
+        let layout = try Self.layout(seed: seed)
         let frame = layout.frame(progress: 1, duration: duration)
         #expect(frame.board == Array(0 ..< layout.cellCount))
         #expect(frame.slidingTile == nil)
@@ -182,8 +223,10 @@ struct SlidingTileRevealLayoutTests {
 
     @Test(arguments: durations)
     func completedMoveCountIsMonotonic(duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 11)
-        let steps = 20_000
+        let layout = Self.phoneLayouts[11]
+        // A step shorter than one move slot is enough to see a skipped move.
+        let steps = 2_000
+        #expect(1 / Double(steps) < layout.moveSlot(duration: duration))
         var previous = 0
         var previousOpacity = 0.0
         for step in 0 ... steps {
@@ -201,7 +244,7 @@ struct SlidingTileRevealLayoutTests {
 
     @Test(arguments: durations)
     func scrubbingBackwardGivesTheSameFrame(duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 5)
+        let layout = Self.phoneLayouts[5]
         let progresses = stride(from: 0.0, through: 1.0, by: 0.013).map { $0 }
         let forward = progresses.map { layout.frame(progress: $0, duration: duration) }
         let backward = progresses.reversed().map { layout.frame(progress: $0, duration: duration) }
@@ -210,7 +253,7 @@ struct SlidingTileRevealLayoutTests {
 
     @Test(arguments: durations)
     func activeMoveSlidesSmoothly(duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 21)
+        let layout = Self.phoneLayouts[15]
         let index = layout.moves.count / 2
         let start = layout.startProgress(ofMove: index, duration: duration)
         let window = layout.slideWindow(duration: duration)
@@ -227,7 +270,7 @@ struct SlidingTileRevealLayoutTests {
 
     @Test(arguments: durations)
     func allMovesEndBeforeTheLastTileFadesIn(duration: TimeInterval) {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 8)
+        let layout = Self.phoneLayouts[8]
         let fadeWindow = SlidingTileRevealLayout.lastTileFadeWindow(duration: duration)
         let lastStart = layout.startProgress(ofMove: layout.moves.count - 1, duration: duration)
         #expect(lastStart + layout.slideWindow(duration: duration) <= 1 - fadeWindow + 1e-12)
@@ -239,7 +282,7 @@ struct SlidingTileRevealLayoutTests {
     }
 
     @Test func slideWindowScalesWithTheDurationButFitsTheSlot() {
-        let layout = SlidingTileRevealLayout(size: Self.phoneSize, seed: 3)
+        let layout = Self.phoneLayouts[3]
         let longSlide = layout.slideWindow(duration: 120)
         #expect(abs(longSlide - SlidingTileRevealLayout.slideDuration / 120) < 1e-12)
         #expect(layout.slideWindow(duration: 5) <= layout.moveSlot(duration: 5) + 1e-12)
@@ -266,22 +309,22 @@ struct SlidingTileRevealLayoutTests {
     }
 
     /// Counts tile pairs that are neighbors at home and also sit side by side the same way in `board`.
-    private static func correctNeighborPairs(_ board: [Int], layout: SlidingTileRevealLayout) -> Int {
-        let columns = layout.columns
+    private static func correctNeighborPairs(_ board: [Int], columns: Int) -> Int {
+        let blankTile = board.count - 1
         var cellOfTile = [Int](repeating: 0, count: board.count)
         for (cell, tile) in board.enumerated() {
             cellOfTile[tile] = cell
         }
         var count = 0
-        for tile in 0 ..< layout.blankTile {
+        for tile in 0 ..< blankTile {
             let cell = cellOfTile[tile]
             let right = tile + 1
-            if tile % columns < columns - 1, right != layout.blankTile,
+            if tile % columns < columns - 1, right != blankTile,
                cell % columns < columns - 1, cellOfTile[right] == cell + 1 {
                 count += 1
             }
             let below = tile + columns
-            if below < layout.blankTile, cellOfTile[below] == cell + columns {
+            if below < blankTile, cellOfTile[below] == cell + columns {
                 count += 1
             }
         }

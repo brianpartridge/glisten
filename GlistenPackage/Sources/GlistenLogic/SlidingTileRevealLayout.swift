@@ -103,12 +103,7 @@ public struct SlidingTileRevealLayout: Equatable, Sendable {
         self.rows = rows
         self.seed = seed
 
-        var generator = SeededRandomNumberGenerator(seed: seed)
-        var start = Self.randomSolvableBoard(columns: columns, rows: rows, using: &generator)
-        for _ in 1 ..< Self.maximumScrambleAttempts {
-            if Self.meetsStartRules(start, columns: columns, rows: rows) { break }
-            start = Self.randomSolvableBoard(columns: columns, rows: rows, using: &generator)
-        }
+        let start = Self.scrambledStart(columns: columns, rows: rows, seed: seed)
         self.start = start
 
         var solver = SlidingTileSolver(board: start, columns: columns, rows: rows)
@@ -217,6 +212,18 @@ public struct SlidingTileRevealLayout: Equatable, Sendable {
     }
 
     // MARK: - Start state
+
+    /// The start arrangement for a grid and a seed, with no solve. `init` uses it, so a test of
+    /// the start rules can check many seeds without the cost of the solver.
+    static func scrambledStart(columns: Int, rows: Int, seed: UInt64) -> [Int] {
+        var generator = SeededRandomNumberGenerator(seed: seed)
+        var start = randomSolvableBoard(columns: columns, rows: rows, using: &generator)
+        for _ in 1 ..< maximumScrambleAttempts {
+            if meetsStartRules(start, columns: columns, rows: rows) { break }
+            start = randomSolvableBoard(columns: columns, rows: rows, using: &generator)
+        }
+        return start
+    }
 
     /// `true` when no tile is at home and no two home neighbors sit side by side as they do at home.
     /// The blank is not a tile for these rules.

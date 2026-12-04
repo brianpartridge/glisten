@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Observation
 import UserNotifications
 
 /// The result of `scheduleTestNotification(profileId:profileName:)`.
@@ -24,7 +25,9 @@ public protocol NotificationScheduler: AnyObject {
 }
 
 /// Test and preview scheduler. It schedules nothing and records each call.
-@MainActor
+///
+/// It is `@Observable`, so a test can wait on a count with `Observations` and need not poll.
+@MainActor @Observable
 public final class FakeNotificationScheduler: NotificationScheduler {
     /// The value that `requestPermissionIfNeeded()` returns.
     public var permissionGranted: Bool

@@ -53,6 +53,7 @@ struct ProfileListView: View {
                 ProfilePagerView(viewModel: viewModel, initialProfileId: profileId)
             }
             .onAppear {
+                viewModel.viewAppeared()
                 viewModel.checkOnboardingCreate()
             }
         }

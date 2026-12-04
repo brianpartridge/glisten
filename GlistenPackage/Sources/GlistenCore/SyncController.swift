@@ -6,7 +6,6 @@
 import CloudKit
 import Dependencies
 import Foundation
-import IssueReporting
 import OSLog
 import SQLiteData
 import Synchronization
@@ -183,6 +182,7 @@ public final class SyncController {
     private let appVersion: String
     private let appBuild: String
     @ObservationIgnored @Dependency(\.date.now) private var now
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     @ObservationIgnored nonisolated(unsafe) private var statusTask: Task<Void, Never>?
     /// The database that the engine syncs. The account change backup copies it.
     @ObservationIgnored private var database: (any DatabaseWriter)?
@@ -211,7 +211,7 @@ public final class SyncController {
     /// Creates and starts the sync engine for `database`. A second call does nothing, so a
     /// retry of the bootstrap never makes a second engine.
     ///
-    /// A sync error is kept in `startError` and reported. It does not throw, because the app
+    /// A sync error is kept in `startError` and logged. It does not throw, because the app
     /// must keep working with the same database.
     /// - Returns: The new engine, or nil when it did not start or already exists.
     @discardableResult
@@ -236,8 +236,11 @@ public final class SyncController {
         guard engine == nil else { return nil }
         if let attachError = metadatabaseAttachment?.error {
             startError = "The iCloud sync data cannot be opened: \(attachError)"
-            reportIssue("iCloud sync did not start, because the sync data cannot be opened. "
-                + "The app continues without sync. \(attachError)")
+            log.error(
+                .sync,
+                "iCloud sync did not start, because the sync data cannot be opened. The app continues without sync.",
+                privateDetail: attachError
+            )
             return nil
         }
         do {
@@ -247,7 +250,7 @@ public final class SyncController {
                 containerIdentifier: GlistenSync.containerIdentifier,
                 startImmediately: startImmediately,
                 delegate: SyncControllerDelegate(controller: self),
-                logger: Logger(subsystem: "net.brianpartridge.Glisten", category: "CloudKit")
+                logger: Logger(subsystem: GlistenLog.subsystem, category: "CloudKit")
             )
             self.engine = engine
             self.database = database
@@ -256,7 +259,7 @@ public final class SyncController {
             return engine
         } catch {
             startError = String(describing: error)
-            reportIssue(error, "iCloud sync did not start. The app continues without sync.")
+            log.error(.sync, "iCloud sync did not start. The app continues without sync.", error: error)
             return nil
         }
     }
@@ -293,7 +296,7 @@ public final class SyncController {
     /// While the engine is stopped, no change from iCloud comes down. Changes from other
     /// devices wait in iCloud and come down after the engine starts. The engine starts again
     /// after `work`, also after an error, but only when it was running before. A start error is
-    /// reported. When there is no engine, or the engine is stopped, `work` runs with no pause.
+    /// logged. When there is no engine, or the engine is stopped, `work` runs with no pause.
     ///
     /// Known limit: `stop()` does not wait for an event that the engine already handles, so a
     /// fetch that started before the stop can still write its rows.
@@ -306,7 +309,7 @@ public final class SyncController {
         } catch {
             result = .failure(error)
         }
-        await withErrorReporting("iCloud sync did not start again after the work.") {
+        await log.withErrorLogging(.sync, "iCloud sync did not start again after the work.") {
             try await engine.start()
         }
         return try result.get()
@@ -402,7 +405,7 @@ public final class SyncController {
                 )
             } catch {
                 change.backupError = error.localizedDescription
-                reportIssue(error, "The account change backup failed. The local data is not changed.")
+                log.error(.backup, "The account change backup failed. The local data is not changed.", error: error)
             }
             accountChangePrompt = AccountChangePrompt(
                 kind: kind,
@@ -475,7 +478,7 @@ public final class SyncController {
                 )
             } catch {
                 lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
-                reportIssue(error, "The backup before the removal failed. The local data is not removed.")
+                log.error(.backup, "The backup before the removal failed. The local data is not removed.", error: error)
                 return
             }
             do {
@@ -483,7 +486,7 @@ public final class SyncController {
                 lastAccountChange?.resolution = .removedLocalData
             } catch {
                 lastAccountChange?.resolution = .removeFailed(error.localizedDescription)
-                reportIssue(error, "The local data was not removed after an account change.")
+                log.error(.sync, "The local data was not removed after an account change.", error: error)
             }
         }
     }

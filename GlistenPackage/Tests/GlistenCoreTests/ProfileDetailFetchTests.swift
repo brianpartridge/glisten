@@ -88,15 +88,12 @@ struct ProfileDetailFetchTests {
     }
 
     /// The state updates with no call to `load()`. This is the path that a view uses.
-    @Test(.timeLimit(.minutes(1)))
-    func stateObservesABrushFromAnotherWriter() async throws {
+    @Test func stateObservesABrushFromAnotherWriter() async throws {
         let (_, profile, viewModel) = makeViewModel()
 
         _ = try insertEventOutside(profileID: profile.id, timestamp: .testDay(0, hour: 8))
 
-        for await count in Observations({ viewModel.state.brushingEventCount }) where count == 1 {
-            break
-        }
+        try await waitUntil { viewModel.state.brushingEventCount == 1 }
         #expect(viewModel.state.todayBrushCount == 1)
     }
 
