@@ -264,6 +264,16 @@ public final class ProfileManager {
         }
     }
 
+    // MARK: - Brush Save
+
+    /// Saves a completed brush and the tokens it earns in one write transaction. See
+    /// `BrushSave.write(_:now:calendar:in:)`. If a step throws, nothing is written.
+    public func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
+        try database.write { db in
+            try BrushSave.write(event, now: now, calendar: calendar, in: db)
+        }
+    }
+
     // MARK: - Deep Link
 
     public func resolve(_ deepLink: DeepLink) -> UUID? {
