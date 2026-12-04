@@ -56,12 +56,11 @@ The `tests` workflow:
 - Runs on a PR that is not a draft (opened, new push, reopened, or ready for review), and on each push to `main`. A draft PR runs nothing. Mark the PR ready for review to start it.
 - Runs only when `GlistenPackage/**`, the workspace `Package.resolved`, or the workflow file changes. A PR with only docs or app-target views runs nothing.
 - Stops the run of an older commit when a new commit arrives.
-- Caches `GlistenPackage/.build`, keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run. The cache is about 660 MB. GitHub keeps 10 GB for each repository and removes a cache that no run used for 7 days.
+- Caches `GlistenPackage/.build` and the SwiftPM manifest cache (`~/Library/Caches/org.swift.swiftpm/manifests`), keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run. The cache is about 660 MB. GitHub keeps 10 GB for each repository and removes a cache that no run used for 7 days. With no manifest cache, a fresh runner compiles each dependency manifest again, and a warm run takes 2 more minutes.
 - A cache saved by a PR is only for that PR. Other PRs restore the cache of `main`. A push to `main` that changes the package saves it.
+- Has three steps, resolve, build, and test, so the job log shows the time of each phase.
 
-Measured on 2026-12-03: a cold run takes 6 min 22 s and bills 7 macOS minutes. A warm run takes 4 min 25 s and bills 5. In a warm run, the restore takes 32 s, the build 99 s, and the tests 41 s.
-- Has no secrets and `contents: read` only. It builds no app and uses no simulator.
-- Is not required for a merge. It is evidence, not a gate.
+Measured on 2026-12-03: a cold run takes 6 min 37 s and bills 7 macOS minutes. A warm run takes 2 min 17 s and bills 3. In a warm run, the restore takes 18 s, the resolve 17 s, the build 46 s, and the tests 44 s.
 
 Minute budget: GitHub Free gives 2,000 Actions minutes each month for a private repository. A macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
 

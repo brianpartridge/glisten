@@ -32,7 +32,7 @@ jobs:
   tests:
     name: tests
     # A macOS minute counts as 10 minutes of the allowance, so a draft PR runs nothing.
-    if: true # TEMP: measure the manifest cache on the draft PR
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
