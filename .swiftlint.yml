@@ -35,10 +35,10 @@ identifier_name:
     - y
     - db
 
-# The MVVM pattern nests types in ViewState, for example ViewModel.ViewState.Sheet.
+# The MVVM pattern nests types in ViewState, for example ViewModel.ViewState.Sheet.Kind.
 # See "SwiftUI MVVM Architecture.md".
 nesting:
-  type_level: 2
+  type_level: 3
 
 # Calculation functions take now and calendar as parameters, so they need more parameters.
 function_parameter_count:
