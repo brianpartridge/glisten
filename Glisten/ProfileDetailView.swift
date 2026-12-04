@@ -652,9 +652,9 @@ struct BirthdayConfettiView: View {
     }
 
     private func generateConfetti(in size: CGSize) {
-        pieces = (0..<50).map { i in
+        pieces = (0..<50).map { index in
             BirthdayConfettiPiece(
-                id: i,
+                id: index,
                 emoji: emojis.randomElement() ?? "🎉",
                 x: CGFloat.random(in: 0...size.width),
                 y: -50,
@@ -664,7 +664,7 @@ struct BirthdayConfettiView: View {
             )
         }
 
-        for (index, _) in pieces.enumerated() {
+        for index in pieces.indices {
             let randomDelay = Double.random(in: 0...1.0)
             let randomDuration = Double.random(in: 2.0...4.0)
             let endY = size.height + 100

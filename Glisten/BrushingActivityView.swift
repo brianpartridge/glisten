@@ -302,9 +302,9 @@ struct ConfettiView: View {
     private func generateConfetti(in size: CGSize) {
         let emojis = ["🎉", "✨", "⭐️", "🌟", "💫", "🎊", "🦷"]
 
-        confettiPieces = (0..<50).map { i in
+        confettiPieces = (0..<50).map { index in
             return ConfettiPiece(
-                id: i,
+                id: index,
                 emoji: emojis.randomElement() ?? "🎉",
                 x: centerPoint.x,
                 y: centerPoint.y,
@@ -314,7 +314,7 @@ struct ConfettiView: View {
             )
         }
 
-        for (index, _) in confettiPieces.enumerated() {
+        for index in confettiPieces.indices {
             let randomDelay = Double.random(in: 0...0.3)
             let randomDuration = Double.random(in: 1.5...2.5)
 

@@ -73,9 +73,9 @@ public enum StreakCalculations {
         var longest = 1
         var current = 1
 
-        for i in 1..<completedDays.count {
-            if let expectedNext = calendar.date(byAdding: .day, value: 1, to: completedDays[i - 1]),
-               calendar.isDate(completedDays[i], inSameDayAs: expectedNext) {
+        for index in 1..<completedDays.count {
+            if let expectedNext = calendar.date(byAdding: .day, value: 1, to: completedDays[index - 1]),
+               calendar.isDate(completedDays[index], inSameDayAs: expectedNext) {
                 current += 1
                 longest = max(longest, current)
             } else {
