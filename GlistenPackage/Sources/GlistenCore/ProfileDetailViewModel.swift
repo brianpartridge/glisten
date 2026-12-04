@@ -202,7 +202,7 @@ public final class ProfileDetailViewModel {
                 self?.state.activeSheet = nil
                 self?.editProfileViewModel = nil
             },
-            onProfileCreated: { [weak self] updatedProfile in
+            onProfileCreated: { [weak self] _ in
                 self?.refreshFromProfile()
             },
             onProfileDeleted: { [weak self] in
