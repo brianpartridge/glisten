@@ -213,8 +213,6 @@ struct SyncControllerTests {
     func switchAccountsWritesABackupAndKeepsTheRows() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
-        // Write before the engine exists. A write to a stopped engine queues a task that
-        // could outlive the test folder.
         try addProfile(to: synced)
         let (controller, engine) = makeController(in: synced)
 
@@ -617,8 +615,6 @@ struct SyncControllerTests {
     func signOutWritesABackupAndKeepsTheRows() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
-        // Write before the engine exists. A write to a stopped engine queues a task that
-        // could outlive the test folder.
         try addProfile(to: synced)
         let (controller, engine) = makeController(in: synced)
 
@@ -633,8 +629,6 @@ struct SyncControllerTests {
     func accountChangeBackupsAreNeverPruned() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
-        // Write before the engine exists. A write to a stopped engine queues a task that
-        // could outlive the test folder.
         try addProfile(to: synced)
         let (controller, engine) = makeController(in: synced)
 
@@ -825,6 +819,30 @@ struct SyncPauseTests {
 
         #expect(value == 42)
         #expect(!controller.isRunning)
+    }
+
+    /// SQLiteData 1.13.0 writes the pending change of a local write in the same transaction
+    /// as the row, also while the engine is stopped. So a start right after the write sends
+    /// the row, with no wait for a queued task.
+    @Test
+    func aWriteWhileTheEngineIsStoppedUploadsAfterTheStart() async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        let (_, engine) = try makeController(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        engine.stop()
+        let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+
+        try await synced.database.write { db in
+            try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
+        }
+        try await engine.start()
+        try await engine.syncChanges()
+
+        let uploaded = try await metadata(synced)
+        #expect(uploaded.map(\.recordPrimaryKey) == [profileID.uuidString.lowercased()])
+        #expect(uploaded.allSatisfy { $0.hasLastKnownServerRecord })
     }
 
     /// A package restore and a JSON import do not stop the engine. The safety backup and the
@@ -1286,8 +1304,6 @@ struct BackupWithSyncTests {
             appVersion: "1.0",
             appBuild: "1"
         )
-        // Write before the engine exists. A write to a stopped engine queues a task that
-        // could outlive the test folder.
         let profileID = UUID()
         try synced.database.write { db in
             try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
