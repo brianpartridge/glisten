@@ -190,6 +190,17 @@ struct BrushingActivityView: View {
                 .font(.system(size: containerSize * 0.12))
                 .fontWeight(.semibold)
 
+            if viewModel.state.saveFailed {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("This brush was not saved.")
+                        .fontWeight(.semibold)
+                }
+                .font(.system(size: containerSize * 0.09))
+                .multilineTextAlignment(.center)
+            }
+
             ForEach(viewModel.state.completionSummaryItems) { item in
                 HStack(spacing: 6) {
                     Image(systemName: item.systemImage)

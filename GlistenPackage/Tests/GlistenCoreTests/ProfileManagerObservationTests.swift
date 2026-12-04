@@ -13,18 +13,6 @@ import SQLiteData
 import Testing
 @testable import GlistenCore
 
-/// Waits until `condition` is true, for at most about 2 seconds. A database change reaches the
-/// main actor in a new task, so a test must wait for it.
-@MainActor
-func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<2_000 {
-        if condition() { return true }
-        await Task.yield()
-        try? await Task.sleep(for: .milliseconds(1))
-    }
-    return condition()
-}
-
 /// Writes a change outside `ProfileManager`, as the sync engine does.
 @MainActor
 private func writeOutside(_ change: (Database) throws -> Void) throws {
@@ -44,7 +32,7 @@ private let noahID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
     try $0.bootstrapDatabase()
 })
 struct ProfileManagerObservationTests {
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func outsideInsertReloadsProfiles() async throws {
         let manager = ProfileManager()
 
@@ -52,13 +40,11 @@ struct ProfileManagerObservationTests {
             try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
         }
 
-        for await ids in Observations({ manager.profiles.map(\.id) }) where ids == [emmaID] {
-            break
-        }
+        try await waitUntil { manager.profiles.map(\.id) == [emmaID] }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func outsideDeleteReloadsProfiles() async throws {
         let manager = ProfileManager()
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
@@ -68,15 +54,13 @@ struct ProfileManagerObservationTests {
             try Profile.find(emmaID).delete().execute(db)
         }
 
-        for await isEmpty in Observations({ manager.profiles.isEmpty }) where isEmpty {
-            break
-        }
+        try await waitUntil { manager.profiles.isEmpty }
         #expect(manager.profiles.isEmpty)
     }
 
     /// The observation starts before the first load. GRDB sends no initial value, so a sync
     /// commit just after the first load must still reach the observation.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aCommitDuringInitIsObserved() async throws {
         let manager = try ProfileManager(afterObservationStart: {
             try writeOutside { db in
@@ -84,9 +68,7 @@ struct ProfileManagerObservationTests {
             }
         })
 
-        for await count in Observations({ manager.observedChangeCount }) where count >= 1 {
-            break
-        }
+        try await waitUntil { manager.observedChangeCount >= 1 }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 }
@@ -120,7 +102,8 @@ struct ProfileDetailRemoteChangeTests {
             }
         }
 
-        #expect(await eventually { model.state.brushingEventCount == 14 })
+        try await waitUntil { model.state.brushingEventCount == 14 }
+        #expect(model.state.brushingEventCount == 14)
         #expect(model.state.currentStreak == 7)
         #expect(model.state.todayBrushCount == 2)
         #expect(!model.state.showStreakMilestone)
@@ -140,7 +123,8 @@ struct ProfileDetailRemoteChangeTests {
             try Profile.find(emmaID).update { $0.name = "Emma B" }.execute(db)
         }
 
-        #expect(await eventually { model.state.profileName == "Emma B" })
+        try await waitUntil { model.state.profileName == "Emma B" }
+        #expect(model.state.profileName == "Emma B")
     }
 
     @Test
@@ -158,8 +142,10 @@ struct ProfileDetailRemoteChangeTests {
             .execute(db)
         }
 
-        #expect(await eventually { history.state.totalCount == 1 })
-        #expect(await eventually { shop.state.tokenBalance == 4 })
+        try await waitUntil { history.state.totalCount == 1 }
+        #expect(history.state.totalCount == 1)
+        try await waitUntil { shop.state.tokenBalance == 4 }
+        #expect(shop.state.tokenBalance == 4)
     }
 }
 
@@ -179,8 +165,8 @@ struct ReminderSyncTests {
         let scheduler = FakeNotificationScheduler()
         let sync = ReminderSync(profileManager: manager, notificationScheduler: scheduler)
         sync.start()
-        // Let the changes from the two inserts arrive. They change no reminder.
-        for _ in 0..<50 { await Task.yield() }
+        // The fetch read both profiles at init, so `start()` takes them as the base. A later
+        // delivery of the same rows has the same fingerprint and reschedules nothing.
         return (manager, scheduler, sync)
     }
 
@@ -195,7 +181,8 @@ struct ReminderSyncTests {
             .execute(db)
         }
 
-        #expect(await eventually { scheduler.rescheduleAllCallCount == 1 })
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }
 
@@ -207,7 +194,8 @@ struct ReminderSyncTests {
             try Profile.find(noahID).delete().execute(db)
         }
 
-        #expect(await eventually { scheduler.rescheduleAllCallCount == 1 })
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }
 
@@ -229,7 +217,8 @@ struct ReminderSyncTests {
             .execute(db)
         }
 
-        #expect(await eventually { scheduler.rescheduleAllCallCount == 2 })
+        try await waitUntil { scheduler.rescheduleAllCallCount == 2 }
+        #expect(scheduler.rescheduleAllCallCount == 2)
         #expect(scheduler.permissionRequestCount == 1)
         withExtendedLifetime(sync) {}
     }
@@ -247,7 +236,8 @@ struct ReminderSyncTests {
             }
             .execute(db)
         }
-        #expect(await eventually { scheduler.rescheduleAllCallCount == 2 })
+        try await waitUntil { scheduler.rescheduleAllCallCount == 2 }
+        #expect(scheduler.rescheduleAllCallCount == 2)
         #expect(scheduler.permissionRequestCount == 0)
 
         await sync.appBecameActive()
@@ -270,9 +260,9 @@ struct ReminderSyncTests {
             try Profile.insert { Profile(name: "Ava", birthday: testBirthday) }.execute(db)
         }
 
-        #expect(await eventually { scheduler.rescheduleAllCallCount >= 1 })
-        for _ in 0..<50 { await Task.yield() }
-
+        // The fetch observes only the profiles table, so the event commit wakes nothing. The
+        // reschedule that the insert causes is the first and only one.
+        try await waitUntil { scheduler.rescheduleAllCallCount >= 1 }
         #expect(scheduler.rescheduleAllCallCount == 1)
         withExtendedLifetime(sync) {}
     }

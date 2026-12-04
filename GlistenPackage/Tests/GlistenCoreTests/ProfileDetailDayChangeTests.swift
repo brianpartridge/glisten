@@ -29,41 +29,6 @@ private final class DayClock: Sendable {
     }
 }
 
-/// A refresh signal that the test controls. It counts the listeners and their ends.
-private final class ControlledRefreshSignal: Sendable {
-    private struct State {
-        var continuations: [AsyncStream<Void>.Continuation] = []
-        var terminations = 0
-    }
-
-    private let state = Mutex(State())
-
-    var listenerCount: Int {
-        state.withLock { $0.continuations.count }
-    }
-
-    var terminationCount: Int {
-        state.withLock { $0.terminations }
-    }
-
-    var dependency: RefreshSignal {
-        RefreshSignal { [self] in
-            let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
-            continuation.onTermination = { [self] _ in
-                state.withLock { $0.terminations += 1 }
-            }
-            state.withLock { $0.continuations.append(continuation) }
-            return stream
-        }
-    }
-
-    func send() {
-        for continuation in state.withLock({ $0.continuations }) {
-            continuation.yield()
-        }
-    }
-}
-
 private let utcCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -77,14 +42,6 @@ private func day(_ offset: Int, hour: Int) -> Date {
     let start = utcCalendar.startOfDay(for: referenceNow)
     let day = utcCalendar.date(byAdding: .day, value: offset, to: start)!
     return utcCalendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
-}
-
-/// Lets the listener task run until `condition` is true, or gives up after many yields.
-@MainActor
-private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<1_000 where !condition() {
-        await Task.yield()
-    }
 }
 
 // MARK: - Tests
@@ -125,7 +82,7 @@ struct ProfileDetailDayChangeTests {
         }
     }
 
-    @Test func signalAfterMidnightRefreshesDayBasedState() async {
+    @Test func signalAfterMidnightRefreshesDayBasedState() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         addBrushes(-2 ... 0, to: profile, in: manager)
@@ -141,7 +98,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(1, hour: 0) + 60)
         signal.send()
-        await waitUntil { viewModel.state.todayBrushCount == 0 }
+        try await waitUntil { viewModel.state.todayBrushCount == 0 }
 
         #expect(viewModel.state.todayBrushCount == 0)
         #expect(viewModel.state.currentStreak == 3)
@@ -172,7 +129,7 @@ struct ProfileDetailDayChangeTests {
         #expect(viewModel.previousBrushingEvents.first?.timestamp == day(0, hour: 9))
     }
 
-    @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async {
+    @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         addBrushes(-2 ... 0, to: profile, in: manager)
@@ -184,7 +141,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(2, hour: 7))
         signal.send()
-        await waitUntil { viewModel.state.currentStreak == 0 }
+        try await waitUntil { viewModel.state.currentStreak == 0 }
 
         #expect(viewModel.state.currentStreak == 0)
         #expect(viewModel.state.streakKeeperPrompt?.title == "Your 3-day streak broke")
@@ -205,23 +162,22 @@ struct ProfileDetailDayChangeTests {
         #expect(signal.listenerCount == 1)
     }
 
-    @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async {
+    @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async throws {
         let manager = ProfileManager()
         let profile = makeProfile(manager)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         var viewModel: ProfileDetailViewModel? = makeViewModel(manager, profile, clock: clock, signal: signal)
         viewModel?.viewAppeared()
-        await Task.yield()
         weak let weakViewModel = viewModel
 
         viewModel = nil
         #expect(weakViewModel == nil)
-        await waitUntil { signal.terminationCount == 1 }
+        try await nextValue(of: signal.terminations)
         #expect(signal.terminationCount == 1)
     }
 
-    @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async {
+    @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async throws {
         let manager = ProfileManager()
         let birthday = utcCalendar.date(byAdding: .year, value: -7, to: day(1, hour: 0))!
         let profile = makeProfile(manager, birthday: birthday)
@@ -234,7 +190,7 @@ struct ProfileDetailDayChangeTests {
 
         clock.set(day(1, hour: 0) + 60)
         signal.send()
-        await waitUntil { viewModel.state.isBirthday }
+        try await waitUntil { viewModel.state.isBirthday }
 
         #expect(viewModel.state.isBirthday)
         #expect(viewModel.state.statusMessages.first?.text == "Happy Birthday, Emma!")
