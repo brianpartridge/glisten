@@ -8,7 +8,6 @@
 import Dependencies
 import Foundation
 import GRDB
-import IssueReporting
 import SQLiteData
 
 /// Manages profile data persistence using SQLite via SQLiteData.
@@ -22,6 +21,8 @@ public final class ProfileManager {
     public var profiles: [Profile] = []
 
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    /// Captured at init, so the observation callback on the database queue logs to the same sink.
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// Stops the table observation when the manager goes away.
     @ObservationIgnored private var observation: AnyDatabaseCancellable?
     /// Counts the committed changes that the observation saw. Tests read it.
@@ -45,10 +46,11 @@ public final class ProfileManager {
     /// Starts before the first load. GRDB sends no initial value, so a change that commits
     /// between a load and a later start would be missed.
     private func startObservation() {
+        let log = log
         observation = DatabaseRegionObservation(tracking: GRDB.Table<Row>(Profile.tableName)).start(
             in: database,
             onError: { error in
-                reportIssue(error)
+                log.error(.database, "The profiles observation stopped.", error: error)
             },
             onChange: { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -66,7 +68,7 @@ public final class ProfileManager {
     // MARK: - Profile Management
 
     public func addProfile(_ profile: Profile) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The profile insert failed.") {
             try database.write { db in
                 try Profile.insert { profile }.execute(db)
             }
@@ -82,7 +84,7 @@ public final class ProfileManager {
     }
 
     public func deleteProfile(_ profile: Profile) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The profile delete failed.") {
             try database.write { db in
                 try Profile.find(profile.id).delete().execute(db)
             }
@@ -97,7 +99,7 @@ public final class ProfileManager {
     // MARK: - Event Management
 
     public func events(for profileID: UUID) -> [BrushingEvent] {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The event read failed. Returns no events.") {
             try database.read { db in
                 try BrushingEvent
                     .where { $0.profileID.eq(profileID) }
@@ -108,7 +110,7 @@ public final class ProfileManager {
     }
 
     public func allEvents() -> [BrushingEvent] {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The read of all events failed. Returns no events.") {
             try database.read { db in
                 try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
             }
@@ -116,7 +118,7 @@ public final class ProfileManager {
     }
 
     public func addEvent(_ event: BrushingEvent) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The event insert failed.") {
             try database.write { db in
                 try BrushingEvent.insert { event }.execute(db)
             }
@@ -124,7 +126,7 @@ public final class ProfileManager {
     }
 
     public func updateEvent(_ event: BrushingEvent) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The event update failed.") {
             try database.write { db in
                 try BrushingEvent.upsert { event }.execute(db)
             }
@@ -132,7 +134,7 @@ public final class ProfileManager {
     }
 
     public func deleteEvent(_ event: BrushingEvent) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The event delete failed.") {
             try database.write { db in
                 try BrushingEvent.find(event.id).delete().execute(db)
             }
@@ -142,17 +144,22 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        Self.balance(of: ledgerEntries(for: profileID))
+        Self.balance(of: ledgerEntries(for: profileID), log: log)
     }
 
     /// The sum of the amounts, and at least 0. If a sum overflows `Int`, the ledger is bad:
-    /// this reports an issue and gives 0, so nothing can be spent and the app does not stop.
-    nonisolated static func balance(of entries: [TokenLedgerEntry]) -> Int {
+    /// this logs an error and gives 0, so nothing can be spent and the app does not stop. A bad
+    /// ledger can come from iCloud sync or a restore, so it is a runtime error.
+    nonisolated static func balance(of entries: [TokenLedgerEntry], log: GlistenLog) -> Int {
         var sum = 0
         for entry in entries {
             let (next, overflow) = sum.addingReportingOverflow(entry.amount)
             guard !overflow else {
-                reportIssue("Token ledger sum overflow for profile \(entry.profileID). Using a balance of 0.")
+                log.error(
+                    .database,
+                    "Token ledger sum overflow. Using a balance of 0.",
+                    privateDetail: "profile \(entry.profileID)"
+                )
                 return 0
             }
             sum = next
@@ -161,7 +168,7 @@ public final class ProfileManager {
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The ledger read failed. Returns no entries.") {
             try database.read { db in
                 try TokenLedgerEntry
                     .where { $0.profileID.eq(profileID) }
@@ -172,7 +179,7 @@ public final class ProfileManager {
     }
 
     public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The ledger insert failed.") {
             try database.write { db in
                 for entry in entries {
                     try TokenLedgerEntry.insert { entry }.execute(db)
@@ -207,6 +214,7 @@ public final class ProfileManager {
         calendar: Calendar
     ) throws -> StreakKeeperCalculations.Opportunity {
         let cost = RewardItem.streakKeeper.cost
+        let log = log
 
         return try database.write { db in
             let allEvents = try BrushingEvent
@@ -224,7 +232,7 @@ public final class ProfileManager {
             let entries = try TokenLedgerEntry
                 .where { $0.profileID.eq(profileID) }
                 .fetchAll(db)
-            let balance = Self.balance(of: entries)
+            let balance = Self.balance(of: entries, log: log)
             guard balance >= cost else {
                 throw RewardError.insufficientTokens
             }
@@ -441,7 +449,7 @@ public final class ProfileManager {
     // MARK: - Private
 
     private func loadProfiles() {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The profile load failed. The profile list does not change.") {
             profiles = try database.read { db in
                 try Profile.fetchAll(db)
             }
@@ -500,7 +508,7 @@ extension ProfileManager {
     /// database. A deleted profile is not created again.
     @discardableResult
     public func updateProfile(id: UUID, with edit: ProfileEdit) -> Profile? {
-        let updated = withErrorReporting {
+        let updated = log.withErrorLogging(.database, "The profile update failed. Returns nil.") {
             try database.write { db in
                 try Profile
                     .find(id)
@@ -541,7 +549,7 @@ extension ProfileManager {
 
     /// Stores the milestone record for the profile.
     public func setMilestoneRecord(_ record: StreakMilestoneCalculations.Record, for profileID: UUID) {
-        withErrorReporting {
+        log.withErrorLogging(.database, "The milestone record write failed.") {
             try database.write { db in
                 try Profile
                     .where { $0.id.eq(profileID) }

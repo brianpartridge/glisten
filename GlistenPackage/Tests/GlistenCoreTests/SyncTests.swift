@@ -349,12 +349,18 @@ struct SyncControllerTests {
         // A file where the backup folder must be, so the backup cannot be written.
         let blocked = synced.directory.url.appending(path: "Blocked")
         try Data().write(to: blocked)
-        let controller = SyncController(accountChangeBackupDirectory: blocked, appVersion: "1.0", appBuild: "1")
+        let recorder = LogRecorder()
+        let controller = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            SyncController(accountChangeBackupDirectory: blocked, appVersion: "1.0", appBuild: "1")
+        }
         let engine = try #require(controller.start(database: synced.database, startImmediately: false))
 
-        await withKnownIssue {
-            await switchAccounts(controller, engine)
-        }
+        await switchAccounts(controller, engine)
+
+        #expect(recorder.entries.map(\.message) == ["The account change backup failed. The local data is not changed."])
+        #expect(recorder.entries.map(\.category) == [.backup])
 
         let prompt = try #require(controller.accountChangePrompt)
         #expect(!prompt.canRemoveLocalData)
@@ -538,7 +544,12 @@ struct SyncControllerTests {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try addProfile(to: synced)
-        let (controller, engine) = makeController(in: synced)
+        let recorder = LogRecorder()
+        let (controller, engine) = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            makeController(in: synced)
+        }
         await switchAccounts(controller, engine)
         #expect(controller.accountChangePrompt?.canRemoveLocalData == true)
         // A file where the backup folder must be, so the new backup cannot be written.
@@ -547,9 +558,9 @@ struct SyncControllerTests {
 
         controller.removeLocalDataButtonTapped()
         controller.accountChangeParentalGatePassed()
-        await withKnownIssue {
-            await controller.accountChangeParentalGateDismissed()
-        }
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(recorder.entries.map(\.message) == ["The backup before the removal failed. The local data is not removed."])
 
         guard case .removeFailed = controller.lastAccountChange?.resolution else {
             Issue.record("Expected removeFailed, got \(String(describing: controller.lastAccountChange?.resolution))")
@@ -938,7 +949,12 @@ struct SyncPauseTests {
         try await synced.database.write { db in
             try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
         }
-        let (controller, engine) = try makeController(in: synced)
+        let recorder = LogRecorder()
+        let (controller, engine) = try withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            try makeController(in: synced)
+        }
         try await engine.start()
         defer { engine.stop() }
         await controller.syncEngine(
@@ -950,9 +966,9 @@ struct SyncPauseTests {
 
         controller.removeLocalDataButtonTapped()
         controller.accountChangeParentalGatePassed()
-        await withKnownIssue {
-            await controller.accountChangeParentalGateDismissed()
-        }
+        await controller.accountChangeParentalGateDismissed()
+
+        #expect(recorder.entries.map(\.message) == ["The backup before the removal failed. The local data is not removed."])
 
         guard case .removeFailed = controller.lastAccountChange?.resolution else {
             Issue.record("Expected removeFailed, got \(String(describing: controller.lastAccountChange?.resolution))")
@@ -1219,10 +1235,17 @@ struct MetadatabaseAttachTests {
             try Profile.insert { Profile(name: "Noah", birthday: testBirthday) }.execute(db)
         }
 
-        let controller = makeController(in: directory)
-        withKnownIssue {
-            #expect(controller.start(database: database, metadatabaseAttachment: attachment, startImmediately: false) == nil)
+        let recorder = LogRecorder()
+        let controller = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            makeController(in: directory)
         }
+        #expect(controller.start(database: database, metadatabaseAttachment: attachment, startImmediately: false) == nil)
+        let entry = try #require(recorder.entries.only)
+        #expect(entry.category == .sync)
+        #expect(entry.message.hasPrefix("iCloud sync did not start, because the sync data cannot be opened."))
+        #expect(entry.privateDetail == attachment.error)
         #expect(controller.engine == nil)
         #expect(controller.startError?.hasPrefix("The iCloud sync data cannot be opened") == true)
         // The damaged file is not changed or replaced.
