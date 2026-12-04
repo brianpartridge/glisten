@@ -392,12 +392,9 @@ struct ExportImportTests {
 struct ExportReadFailureTests {
     @Test
     func failingReadMakesTheExportThrow() {
-        var manager: ProfileManager?
-        withKnownIssue {
-            manager = ProfileManager()
-        }
+        let manager = ProfileManager()
         #expect(throws: DatabaseError.self) {
-            try manager?.exportData()
+            try manager.exportData()
         }
     }
 }
