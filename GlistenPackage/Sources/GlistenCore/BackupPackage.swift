@@ -186,6 +186,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         appBuild: String
     ) throws -> URL {
         try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
+            // GRDB call: SQLiteData and StructuredQueries have no `VACUUM INTO`.
             try database.vacuum(into: databaseURL.path)
         }
     }
@@ -212,11 +213,13 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
             let copy = try DatabaseQueue(path: databaseURL.path)
             do {
+                // GRDB calls: SQLiteData has no online backup API. The backup must run
+                // outside a transaction on the copy.
                 try copy.writeWithoutTransaction { copyDb in
                     try db.backup(to: copyDb)
                     // A page copy of a WAL database keeps the WAL mark in the file header.
                     // Use a rollback journal, so the package holds only one database file.
-                    try copyDb.execute(sql: "PRAGMA journal_mode = DELETE")
+                    try #sql("PRAGMA journal_mode = DELETE").execute(copyDb)
                 }
                 try copy.close()
             } catch {
@@ -318,6 +321,8 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
             throw BackupPackageError.checksumMismatch
         }
 
+        // GRDB call: a plain queue, not `SQLiteData.defaultDatabase`. The staged copy must not get
+        // the live configuration, the metadatabase, or a sync engine.
         let queue: DatabaseQueue
         do {
             queue = try DatabaseQueue(path: stagedURL.path)
@@ -397,7 +402,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         let result: [String]
         do {
             result = try queue.read { db in
-                try String.fetchAll(db, sql: "PRAGMA integrity_check")
+                try #sql("PRAGMA integrity_check", as: String.self).fetchAll(db)
             }
         } catch {
             throw BackupPackageError.damaged("Its database cannot be read.")
@@ -443,7 +448,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         let violations: Int
         do {
             violations = try queue.read { db in
-                try Int.fetchOne(db, sql: "SELECT count(*) FROM pragma_foreign_key_check()") ?? 0
+                try #sql("SELECT count(*) FROM pragma_foreign_key_check()", as: Int.self).fetchOne(db) ?? 0
             }
         } catch {
             throw BackupPackageError.damaged("Its database cannot be read.")
@@ -593,6 +598,8 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         appBuild: String,
         restore: (Database) throws -> Void
     ) throws -> URL {
+        // GRDB calls: `write` begins `IMMEDIATE`, and SQLiteData has no deferred
+        // transaction. See the reason above.
         try database.writeWithoutTransaction { db in
             var safetyBackup: URL?
             try db.inTransaction(.deferred) {
