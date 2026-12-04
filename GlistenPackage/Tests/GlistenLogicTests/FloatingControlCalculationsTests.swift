@@ -6,6 +6,7 @@
 #if canImport(CoreGraphics)
 import CoreGraphics // On Linux, Foundation has CGSize and CGPoint.
 #endif
+import Foundation
 import Testing
 @testable import GlistenLogic
 
