@@ -185,6 +185,7 @@ public final class BrushingActivityViewModel {
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     private var timerTask: Task<Void, Never>?
     private var milestonesReached: Set<Int> = []
@@ -404,7 +405,7 @@ public final class BrushingActivityViewModel {
         do {
             save = try profileManager.saveBrush(newEvent, now: date, calendar: calendar)
         } catch {
-            logSaveFailure(error)
+            log.error(.database, "The brush save failed. The brush was not saved.", error: error)
             state.saveFailed = true
             state.tokensEarnedThisSession = 0
             state.isDayComplete = false
@@ -431,10 +432,6 @@ public final class BrushingActivityViewModel {
 
         notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
         onBrushingCompleted?()
-    }
-
-    private func logSaveFailure(_ error: any Error) {
-        // TODO(#85): log with the runtime error log.
     }
 }
 

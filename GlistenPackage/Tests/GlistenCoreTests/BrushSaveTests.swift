@@ -152,6 +152,27 @@ struct BrushSaveTests {
         #expect(counts.ledger == 0)
     }
 
+    @Test func aFailedSaveIsLogged() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Ada", birthday: testBirthday)
+        manager.addProfile(profile)
+        try failLedgerInserts()
+        let recorder = LogRecorder()
+        let vm = withDependencies {
+            $0.glistenLog = recorder.log
+        } operation: {
+            makeVM(manager: manager, profile: profile)
+        }
+
+        vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
+
+        let entries = recorder.entries
+        try #require(entries.count == 1)
+        #expect(entries[0].category == .database)
+        #expect(entries[0].errorType?.contains("DatabaseError") == true)
+        #expect(entries[0].message.contains("Ada") == false)
+    }
+
     @Test func noConfettiAfterAFailedSave() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
