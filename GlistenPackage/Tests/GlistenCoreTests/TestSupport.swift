@@ -9,6 +9,7 @@
 import Clocks
 import ConcurrencyExtras
 import Foundation
+import Synchronization
 @testable import GlistenCore
 
 extension Calendar {
@@ -111,6 +112,41 @@ final class LogRecorder: Sendable {
     var log: GlistenLog {
         GlistenLog { [recorded] entry in
             recorded.withValue { $0.append(entry) }
+        }
+    }
+}
+
+/// A refresh signal that the test controls. It counts the listeners and their ends.
+final class ControlledRefreshSignal: Sendable {
+    private struct State {
+        var continuations: [AsyncStream<Void>.Continuation] = []
+        var terminations = 0
+    }
+
+    private let state = Mutex(State())
+
+    var listenerCount: Int {
+        state.withLock { $0.continuations.count }
+    }
+
+    var terminationCount: Int {
+        state.withLock { $0.terminations }
+    }
+
+    var dependency: RefreshSignal {
+        RefreshSignal { [self] in
+            let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+            continuation.onTermination = { [self] _ in
+                state.withLock { $0.terminations += 1 }
+            }
+            state.withLock { $0.continuations.append(continuation) }
+            return stream
+        }
+    }
+
+    func send() {
+        for continuation in state.withLock({ $0.continuations }) {
+            continuation.yield()
         }
     }
 }

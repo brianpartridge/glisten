@@ -149,7 +149,7 @@ Use one rule for the `-destination` of each simulator command. Do not use a devi
 
 The Xcode project has no test target. All tests live in the package. Do not use `xcodebuild test`.
 
-Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 26.0. The package also declares macOS 26.0, the version that pairs with iOS 26, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
+Platform versions: the app target (`IPHONEOS_DEPLOYMENT_TARGET`) and the package both require iOS 27.0. The package also declares macOS 27.0, the version that pairs with iOS 27, so the tests run on the Mac with the same API availability. Keep these values the same when you change one.
 
 App target facts: bundle ID `net.brianpartridge.Glisten`, iPhone only, URL scheme `glisten`.
 
@@ -224,6 +224,7 @@ GlistenPackage/              ← Local SPM package; all logic and tests
   Tests/GlistenCoreTests/    ← All unit tests (headless)
 Glisten/                     ← Xcode app target (views + UIKit glue only)
   GlistenApp.swift           ← App entry point, AppDelegate, wires real services into VMs
+  PrivacyInfo.xcprivacy      ← Privacy manifest for the app and GlistenCore. See "Privacy manifest"
   *View.swift                ← SwiftUI views (one per screen, plus shared components)
   PhotoService.swift         ← RealPhotoService (Photos framework)
   SoundManager.swift         ← RealSoundManager (AVFoundation, system sound fallback)
@@ -312,7 +313,7 @@ Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `s
 
 Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
-Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. A view model that keeps state from "today" for a long time must do the same.
+Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. `ProfileListViewModel.viewAppeared()` does the same for the brusher picker rows. A view model that keeps state from "today" for a long time must do the same.
 
 ### Persistence
 
@@ -352,7 +353,7 @@ Fetch strategy (issue #84):
 - Put the math in a `nonisolated static` function in `GlistenCore` that takes the fetched value, `now`, and `calendar`. Do not compute it in the view. When a screen also has stored state, for example a sheet, keep the stored values in a private `storedState` and make `state` a computed `get`/`set` that applies the fetched summary (see `ProfileDetailViewModel.state`). Cache the summary by its inputs, because a view reads `state` many times.
 - Use a `@Selection` type when a screen needs only some columns (see `DebugMenuViewModel.profiles`).
 - Writes do not change. They go through `ProfileManager` and name their columns.
-- Day-based state: `ProfileDetailViewModel` keeps the "now" of the last refresh (`refreshedAt`). The init, `viewAppeared()`, each refresh signal, and each action of the screen set it. A database change does not set it. The Rewards Shop reads `now` when it computes.
+- Day-based state: `ProfileDetailViewModel` keeps the "now" of the last refresh (`refreshedAt`). The init, `viewAppeared()`, each refresh signal, and each action of the screen set it. A database change does not set it. `ProfileListViewModel` keeps its own `refreshedAt` for the picker rows. Its init, `viewAppeared()`, and each refresh signal set it. The Rewards Shop reads `now` when it computes.
 
 Readers:
 
@@ -512,6 +513,24 @@ The scheduler default is a fake, so a missed argument fails silently in the app.
 - Call `reportIssue` only for a programmer error: an impossible state or a wrong argument. In a test, a reported issue fails the test unless `withKnownIssue` wraps it. Do not use `withErrorReporting` for a runtime error.
 - Log no personal data. The message is public in the log, so it is a fixed text with no name, no file path, and no ID. Give an ID in `privateDetail`. The error description is always private.
 - In a test, check the safe result. To check that an error was logged, create the object inside `withDependencies { $0.glistenLog = recorder.log }` with a `LogRecorder`. Do not read the system log.
+
+## Privacy manifest
+
+`Glisten/PrivacyInfo.xcprivacy` is the privacy manifest of the app. `GlistenCore` is a static library in the app, so this manifest also covers the package code.
+
+Contents:
+
+- `NSPrivacyTracking` is false, and `NSPrivacyTrackingDomains` is empty. The app has no network code of its own, no analytics, no ads, and no tracking.
+- `NSPrivacyCollectedDataTypes` is empty. The data stays on the device and in the user's private CloudKit database, which the developer cannot read. The App Store privacy label is "Data Not Collected". The label and the manifest must agree.
+- `NSPrivacyAccessedAPITypes` has one entry: `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`. The app reads and writes its own defaults: `@AppStorage("hasCompletedOnboarding")` and `RealKeyValueStore`.
+
+Rules:
+
+- A new use of a required reason API needs a manifest entry in the same PR. Apple lists the categories: file timestamp, system boot time, disk space, active keyboards, and user defaults. Use the reason code from Apple's list that matches the real use.
+- Examples of file timestamp APIs: `creationDate`, `modificationDate`, `.contentModificationDateKey`, `attributesOfItem(atPath:)`, and `stat`. The backup code reads only `.isSymbolicLinkKey` and `.isRegularFileKey`, and takes the backup time from the file name, so it needs no entry.
+- A new collected data type, a tracking domain, or a third-party SDK that sends data needs a manifest change and a change of the App Store privacy label. Ask Brian first.
+- Dependencies: GRDB and swift-sharing ship their own manifests in their resource bundles (`GRDB_GRDB.bundle` and `swift-sharing_Sharing.bundle` in the app). The other packages use no required reason API. After a dependency update, check the new version again.
+- To check: archive the app, then use "Generate Privacy Report" on the archive in the Xcode Organizer.
 
 ## Naming conventions
 
