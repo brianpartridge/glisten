@@ -311,7 +311,7 @@ Package dependencies: `sqlite-data` (SQLiteData, StructuredQueries, GRDB) and `s
 
 Each screen has a corresponding `@MainActor @Observable` ViewModel that owns business logic and a `ViewState: Equatable, Sendable` struct. Views read `viewModel.state.*` and call action methods. Parent ViewModels create child ViewModels for navigation and sheet presentation.
 
-Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. A view model that keeps state from "today" for a long time must do the same.
+Day changes: `@Dependency(\.refreshSignal)` (`RefreshSignal.swift`) gives an `AsyncStream<Void>` of "refresh now" signals. The live value merges the calendar day change, system clock and time zone changes, and on iOS `didBecomeActive` and `significantTimeChange`. The test value finishes at once, so a test sends signals only when it overrides the dependency. `ProfileDetailViewModel.viewAppeared()` refreshes all day-based state and starts one listener for the life of the view model. The listener holds the view model weakly and is cancelled at `deinit`. `ProfileListViewModel.viewAppeared()` does the same for the brusher picker rows. A view model that keeps state from "today" for a long time must do the same.
 
 ### Persistence
 
@@ -351,7 +351,7 @@ Fetch strategy (issue #84):
 - Put the math in a `nonisolated static` function in `GlistenCore` that takes the fetched value, `now`, and `calendar`. Do not compute it in the view. When a screen also has stored state, for example a sheet, keep the stored values in a private `storedState` and make `state` a computed `get`/`set` that applies the fetched summary (see `ProfileDetailViewModel.state`). Cache the summary by its inputs, because a view reads `state` many times.
 - Use a `@Selection` type when a screen needs only some columns (see `DebugMenuViewModel.profiles`).
 - Writes do not change. They go through `ProfileManager` and name their columns.
-- Day-based state: `ProfileDetailViewModel` keeps the "now" of the last refresh (`refreshedAt`). The init, `viewAppeared()`, each refresh signal, and each action of the screen set it. A database change does not set it. The Rewards Shop reads `now` when it computes.
+- Day-based state: `ProfileDetailViewModel` keeps the "now" of the last refresh (`refreshedAt`). The init, `viewAppeared()`, each refresh signal, and each action of the screen set it. A database change does not set it. `ProfileListViewModel` keeps its own `refreshedAt` for the picker rows. Its init, `viewAppeared()`, and each refresh signal set it. The Rewards Shop reads `now` when it computes.
 
 Readers:
 
