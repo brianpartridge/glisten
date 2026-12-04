@@ -779,7 +779,7 @@ extension BrushingActivityServices {
     // swiftlint:disable:next force_try
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
-    _ = {
+    let _ = {
         manager.addProfile(profile)
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date()))
         manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-3600)))

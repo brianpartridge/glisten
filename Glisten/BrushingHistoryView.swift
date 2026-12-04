@@ -224,7 +224,7 @@ struct BrushingEventEditorView: View {
     // swiftlint:disable:next force_try
     @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
-    _ = {
+    let _ = {
         manager.addProfile(profile)
         let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]
         for offset in offsets {

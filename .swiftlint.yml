@@ -12,6 +12,10 @@ excluded:
   - .build
   - DerivedData
 
+# A result builder, for example #Preview, accepts `let _ = ...` but not `_ = ...`.
+disabled_rules:
+  - redundant_discardable_let
+
 opt_in_rules:
   - force_unwrapping
 
