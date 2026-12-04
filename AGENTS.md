@@ -56,7 +56,7 @@ The `tests` workflow:
 - Runs on a PR that is not a draft (opened, new push, reopened, or ready for review), and on each push to `main`. A draft PR runs nothing. Mark the PR ready for review to start it.
 - Runs only when `GlistenPackage/**`, the workspace `Package.resolved`, or the workflow file changes. A PR with only docs or app-target views runs nothing.
 - Stops the run of an older commit when a new commit arrives.
-- Caches `GlistenPackage/.build` and the SwiftPM manifest cache (`~/Library/Caches/org.swift.swiftpm/manifests`), keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run. The cache is about 660 MB. GitHub keeps 10 GB for each repository and removes a cache that no run used for 7 days. With no manifest cache, a fresh runner compiles each dependency manifest again, and a warm run takes 2 more minutes.
+- Caches `GlistenPackage/.build` and the SwiftPM manifest cache (`~/Library/Caches/org.swift.swiftpm/manifests`), keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run. The cache is about 660 MB. GitHub keeps 10 GB for each repository and removes a cache that no run used for 7 days. With no manifest cache, a fresh runner compiles each dependency manifest again. A warm run then took 4 min 25 s.
 - A cache saved by a PR is only for that PR. Other PRs restore the cache of `main`. A push to `main` that changes the package saves it.
 - Has three steps, resolve, build, and test, so the job log shows the time of each phase.
 
