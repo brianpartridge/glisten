@@ -96,9 +96,15 @@ jobs:
             echo "Build run ID: \`$RUN_ID\`. See App Store Connect > Glisten > Xcode Cloud > Builds. The build goes to internal TestFlight testers."
             echo
             echo "This build installs over the real app and uses its data. A new migration in this branch changes that database."
-            if gh pr diff "$PR" --name-only | grep -qE '(^|/)(Schema|SyncController)\.swift$'; then
+            # Read the list first. A grep -q on a pipe can stop gh early, and pipefail then
+            # hides a match.
+            schema_warning="TestFlight uses the CloudKit Production environment. Deploy a new schema to Production before testers sync, or sync fails for the new fields."
+            if ! files=$(gh pr diff "$PR" --name-only); then
               echo
-              echo "**This PR changes \`Schema.swift\` or \`SyncController.swift\`.** TestFlight uses the CloudKit Production environment. Deploy a new schema to Production before testers sync, or sync fails for the new fields."
+              echo "**Could not read the changed files of this PR.** If it changes \`Schema.swift\` or \`SyncController.swift\`: $schema_warning"
+            elif grep -qE '(^|/)(Schema|SyncController)\.swift$' <<<"$files"; then
+              echo
+              echo "**This PR changes \`Schema.swift\` or \`SyncController.swift\`.** $schema_warning"
             fi
           } >comment.md
           gh pr comment "$PR" --body-file comment.md
