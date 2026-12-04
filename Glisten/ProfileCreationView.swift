@@ -132,6 +132,8 @@ struct ProfileCreationView: View {
                                 Text("How to set up an album:")
                                     .font(.caption)
                                     .fontWeight(.medium)
+                                // A user-facing string stays on one line, so a search finds it.
+                                // swiftlint:disable:next line_length
                                 Text("Open Photos \u{2192} Albums tab \u{2192} + \u{2192} New Album \u{2192} Add 10\u{2013}20 of the brusher's favorite photos")
                                     .font(.caption)
                                     .foregroundColor(.secondary)

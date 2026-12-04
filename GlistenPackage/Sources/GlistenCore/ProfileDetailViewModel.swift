@@ -404,6 +404,8 @@ public final class ProfileDetailViewModel {
         if tokenBalance >= cost {
             return ViewState.StreakKeeperPromptModel(
                 title: title,
+                // A user-facing string stays on one line, so a search finds it.
+                // swiftlint:disable:next line_length
                 subtitle: "\(dayName) was missed. Use a Streak Keeper (\(cost) tokens) to bring it back to \(opportunity.resultingStreakLength) days.",
                 buttonTitle: "Save Streak",
                 canAfford: true

@@ -23,6 +23,8 @@ struct WelcomeView: View {
             symbolColor: .orange,
             accentSymbols: ["timer", "sparkles", "circle.fill"],
             headline: "Dentist Recommended",
+            // A user-facing string stays on one line, so a search finds it.
+            // swiftlint:disable:next line_length
             body: "The American Dental Association recommends brushing for 2 minutes, morning and evening. Glisten makes every second count."
         ),
         WelcomePage(
@@ -30,6 +32,8 @@ struct WelcomeView: View {
             symbolColor: .purple,
             accentSymbols: ["photo", "heart.fill", "circle.fill"],
             headline: "Use Your Photos",
+            // A user-facing string stays on one line, so a search finds it.
+            // swiftlint:disable:next line_length
             body: "Create a Photos Album with pets, characters, family, or anything the Brusher loves. Glisten will reveal a new one each time."
         ),
         WelcomePage(
@@ -308,6 +312,8 @@ private struct WelcomeParticle: Identifiable {
     }
 
     static let defaults: [WelcomeParticle] = [
+        // A table of values reads best with one row on each line.
+        // swiftlint:disable line_length
         WelcomeParticle(baseX: 0.14, baseY: 0.16, driftX: 0.025, driftY: 0.020, size: 12, opacity: 0.15, blur: 0, speed: 0.60, phase: 0.2, rotationRange: 14),
         WelcomeParticle(baseX: 0.82, baseY: 0.14, driftX: 0.020, driftY: 0.026, size: 16, opacity: 0.12, blur: 0, speed: 0.50, phase: 1.8, rotationRange: 12),
         WelcomeParticle(baseX: 0.22, baseY: 0.30, driftX: 0.018, driftY: 0.020, size: 10, opacity: 0.10, blur: 0.5, speed: 0.64, phase: 2.4, rotationRange: 18),
@@ -318,6 +324,7 @@ private struct WelcomeParticle: Identifiable {
         WelcomeParticle(baseX: 0.92, baseY: 0.68, driftX: 0.018, driftY: 0.020, size: 11, opacity: 0.12, blur: 0, speed: 0.48, phase: 5.1, rotationRange: 14),
         WelcomeParticle(baseX: 0.16, baseY: 0.78, driftX: 0.020, driftY: 0.016, size: 15, opacity: 0.08, blur: 1.4, speed: 0.52, phase: 1.2, rotationRange: 12),
         WelcomeParticle(baseX: 0.70, baseY: 0.84, driftX: 0.016, driftY: 0.014, size: 13, opacity: 0.10, blur: 0, speed: 0.62, phase: 2.9, rotationRange: 16)
+        // swiftlint:enable line_length
     ]
 }
 

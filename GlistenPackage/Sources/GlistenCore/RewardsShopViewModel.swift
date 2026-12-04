@@ -212,6 +212,8 @@ public final class RewardsShopViewModel {
                 return .unavailable(reason: "No streak to save right now.")
             }
             if balance < item.cost {
+                // A user-facing string stays on one line, so a search finds it.
+                // swiftlint:disable:next line_length
                 return .unavailable(reason: "Need \(item.cost - balance) more tokens to save your \(opportunity.brokenStreakLength)-day streak.")
             }
             return .available(summary: streakKeeperSummary(for: opportunity, now: now, calendar: calendar))
