@@ -56,7 +56,8 @@ struct BackupDiffRestoreTests {
     }
 
     private func writeBackup(_ manager: ProfileManager, in directory: TemporaryDirectory) throws -> URL {
-        try manager.writeBackup(
+        try DataTransfer.writeBackup(
+            of: currentDatabase,
             to: directory.url.appending(path: "Source.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
@@ -65,8 +66,9 @@ struct BackupDiffRestoreTests {
     }
 
     private func importBackup(_ manager: ProfileManager, _ package: URL, in directory: TemporaryDirectory) throws {
-        try manager.importBackup(
+        try DataTransfer.importBackup(
             at: package,
+            into: currentDatabase,
             workDir: directory.url.appending(path: "Work"),
             safetyBackupDirectory: directory.url.appending(path: "Safety"),
             now: testNow,
@@ -125,7 +127,7 @@ struct BackupDiffRestoreTests {
 
         try importBackup(manager, package, in: directory)
 
-        #expect(manager.profiles.map(\.name).sorted() == ["Emma", "Noah"])
+        #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
         #expect(Set(try database.read { try BrushingEvent.fetchAll($0) }.map(\.id)) == [event1ID, event2ID])
         let entries = try database.read { try TokenLedgerEntry.fetchAll($0) }
         #expect(Set(entries.map(\.id)) == [entry1ID, entry2ID])
@@ -221,10 +223,10 @@ struct BackupDiffRestoreTests {
     func jsonRestoreOfTheSameDataWritesNothing() throws {
         let manager = ProfileManager()
         seed(manager)
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
         try installWriteCounter()
 
-        try manager.importProfiles(from: data)
+        try DataTransfer.importExport(data)
 
         #expect(try writeLog().isEmpty)
     }
@@ -233,7 +235,7 @@ struct BackupDiffRestoreTests {
     func jsonRestoreUpdatesChangedRowsAndDeletesMissingRows() throws {
         let manager = ProfileManager()
         seed(manager)
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
 
         try database.write { db in
             try BrushingEvent.find(event1ID).update { $0.photoLocalIdentifier = #bind("photo-2") }.execute(db)
@@ -241,7 +243,7 @@ struct BackupDiffRestoreTests {
         manager.addProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
         try installWriteCounter()
 
-        try manager.importProfiles(from: data)
+        try DataTransfer.importExport(data)
 
         #expect(try writeLog() == [
             "brushingEvents UPDATE \(event1ID.uuidString.lowercased())",

@@ -8,8 +8,10 @@
 
 import Clocks
 import ConcurrencyExtras
+import Dependencies
 import Foundation
 import Observation
+import SQLiteData
 import Synchronization
 import Testing
 @testable import GlistenCore
@@ -87,14 +89,28 @@ final class TemporaryDirectory {
     }
 }
 
-extension ProfileManager {
-    /// Imports a JSON export. The safety backup goes into a temporary folder that is removed
-    /// at once. Tests of the safety backup call the full method.
-    func importProfiles(from data: Data) throws {
+/// The database of the running test, `@Dependency(\.defaultDatabase)`.
+var currentDatabase: any DatabaseWriter {
+    @Dependency(\.defaultDatabase) var database
+    return database
+}
+
+/// The profiles in `currentDatabase`, in list order. A test reads them after an import, because
+/// `ProfileManager.profiles` reloads later.
+func storedProfiles() throws -> [Profile] {
+    try currentDatabase.read { db in try Profile.inListOrder.fetchAll(db) }
+}
+
+extension DataTransfer {
+    /// Imports a JSON export into `currentDatabase`. The safety backup goes into a temporary
+    /// folder that is removed at once. Tests of the safety backup call the full method.
+    @discardableResult
+    static func importExport(_ data: Data) throws -> ImportResult {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        try importProfiles(
-            from: data,
+        return try importExport(
+            data,
+            into: currentDatabase,
             safetyBackupDirectory: directory.url,
             now: testNow,
             appVersion: "1.0",

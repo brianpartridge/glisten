@@ -90,7 +90,8 @@ struct ProfileTransferViewModelTests {
         for name in names {
             source.addProfile(Profile(name: name, birthday: testBirthday))
         }
-        return try source.writeBackup(
+        return try DataTransfer.writeBackup(
+            of: currentDatabase,
             to: folders.picked.appending(path: "Glisten-2026-11-10.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
@@ -123,7 +124,7 @@ struct ProfileTransferViewModelTests {
         #expect(vm.exportFilename == "Glisten-2026-11-10.glistenbackup")
         #expect(document.packageURL.lastPathComponent == "Glisten-2026-11-10.glistenbackup")
         #expect(contents(of: document.packageURL) == ["Glisten.sqlite", "manifest.json"])
-        let summary = try ProfileManager.inspectBackup(at: document.packageURL, workDir: folders.work)
+        let summary = try DataTransfer.inspectBackup(at: document.packageURL, workDir: folders.work)
         #expect(summary == BackupSummary(profileCount: 2, createdAt: testNow, appVersion: "1.2"))
     }
 
@@ -290,7 +291,7 @@ struct ProfileTransferViewModelTests {
         let source = ProfileManager()
         source.addProfile(Profile(name: "Alice", birthday: testBirthday))
         source.addProfile(Profile(name: "Bob", birthday: testBirthday))
-        let data = try source.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
         let (vm, _) = makeVM(folders: folders, readFile: { _ in data })
 
         vm.fileImported(result: .success(jsonURL))

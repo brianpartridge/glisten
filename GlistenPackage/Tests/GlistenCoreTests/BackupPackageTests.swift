@@ -108,7 +108,8 @@ struct BackupPackageTests {
         in directory: TemporaryDirectory,
         name: String = "Source.glistenbackup"
     ) throws -> URL {
-        try manager.writeBackup(
+        try DataTransfer.writeBackup(
+            of: currentDatabase,
             to: directory.url.appending(path: name),
             now: testNow,
             appVersion: "1.2",
@@ -129,14 +130,15 @@ struct BackupPackageTests {
         folders: Folders,
         now: Date = testNow
     ) throws -> URL {
-        try manager.importBackup(
+        try DataTransfer.importBackup(
             at: package,
+            into: currentDatabase,
             workDir: folders.work,
             safetyBackupDirectory: folders.safety,
             now: now,
             appVersion: "1.2",
             appBuild: "34"
-        )
+        ).safetyBackup
     }
 
     private func readManifest(_ package: URL) throws -> BackupManifest {
@@ -185,7 +187,7 @@ struct BackupPackageTests {
     ) throws {
         let before = try dumpTables(database)
         #expect(throws: expected, sourceLocation: sourceLocation) {
-            try ProfileManager.inspectBackup(at: package, workDir: folders.work)
+            try DataTransfer.inspectBackup(at: package, workDir: folders.work)
         }
         #expect(throws: expected, sourceLocation: sourceLocation) {
             try importBackup(manager, package, folders: folders)
@@ -238,7 +240,7 @@ struct BackupPackageTests {
         seed(manager)
         let package = try writeBackup(manager, in: root)
 
-        let summary = try ProfileManager.inspectBackup(at: package, workDir: root.url.appending(path: "Work"))
+        let summary = try DataTransfer.inspectBackup(at: package, workDir: root.url.appending(path: "Work"))
         #expect(summary == BackupSummary(profileCount: 2, createdAt: testNow, appVersion: "1.2"))
     }
 
@@ -265,9 +267,9 @@ struct BackupPackageTests {
         try importBackup(manager, package, folders: folders)
 
         #expect(try dumpTables(database) == before)
-        #expect(manager.profiles.map(\.name).sorted() == ["Emma", "Noah"])
+        #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
         #expect(manager.tokenBalance(for: emmaID) == 3)
-        #expect(manager.milestoneRecord(for: emmaID).milestone == 7)
+        #expect(try storedProfiles().first { $0.id == emmaID }?.lastCelebratedMilestone == 7)
     }
 
     // MARK: - T3 Replace
@@ -285,7 +287,7 @@ struct BackupPackageTests {
 
         try importBackup(manager, package, folders: folders)
 
-        #expect(manager.profiles.map(\.name) == ["Emma"])
+        #expect(try storedProfiles().map(\.name) == ["Emma"])
         #expect(try database.read { try BrushingEvent.fetchCount($0) } == 0)
     }
 
@@ -481,8 +483,8 @@ struct BackupPackageTests {
 
         try importBackup(manager, package, folders: folders)
 
-        let profile = try #require(manager.profiles.first)
-        #expect(manager.profiles.count == 1)
+        let profile = try #require(try storedProfiles().first)
+        #expect(try storedProfiles().count == 1)
         #expect(profile.id == oldID)
         #expect(profile.name == "Old")
         #expect(profile.lastCelebratedMilestone == 0)
@@ -632,13 +634,36 @@ struct BackupPackageTests {
         #expect(files == ["Glisten.sqlite", "manifest.json"])
         let before = try files.map { try Data(contentsOf: package.appending(path: $0)) }
 
-        _ = try ProfileManager.inspectBackup(at: package, workDir: folders.work)
+        _ = try DataTransfer.inspectBackup(at: package, workDir: folders.work)
         try importBackup(manager, package, folders: folders)
 
         let after = try files.map { try Data(contentsOf: package.appending(path: $0)) }
         #expect(after == before)
         #expect(try FileManager.default.contentsOfDirectory(atPath: package.path).sorted() == files)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folders.work.path).isEmpty)
+    }
+
+    @Test
+    func importBackupGivesTheProfileCountOfThePackage() throws {
+        let folders = Folders(root: try TemporaryDirectory())
+        defer { folders.root.remove() }
+        let manager = ProfileManager()
+        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
+        let package = try writeBackup(manager, in: folders.root)
+        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+
+        let result = try DataTransfer.importBackup(
+            at: package,
+            into: database,
+            workDir: folders.work,
+            safetyBackupDirectory: folders.safety,
+            now: testNow,
+            appVersion: "1.2",
+            appBuild: "34"
+        )
+
+        #expect(result.profileCount == 1)
+        #expect(try storedProfiles().map(\.id) == [emmaID])
     }
 
     // MARK: - T10 Safety backups
@@ -658,7 +683,7 @@ struct BackupPackageTests {
 
         #expect(safetyBackup.deletingLastPathComponent().lastPathComponent == "Safety")
         #expect(safetyBackup.lastPathComponent == "Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup")
-        #expect(manager.profiles.map(\.name) == ["Emma"])
+        #expect(try storedProfiles().map(\.name) == ["Emma"])
 
         // Restoring the safety backup gives the data from before the import.
         try importBackup(manager, safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
@@ -770,15 +795,16 @@ struct BackupPackageTests {
         seed(manager)
         let current = try dumpTables(database)
 
-        let safetyBackup = try manager.importProfiles(
-            from: try legacyJSON(names: ["Ada", "Grace"]),
+        let safetyBackup = try DataTransfer.importExport(
+            try legacyJSON(names: ["Ada", "Grace"]),
+            into: currentDatabase,
             safetyBackupDirectory: folders.safety,
             now: testNow,
             appVersion: "1.2",
             appBuild: "34"
-        )
+        ).safetyBackup
 
-        #expect(manager.profiles.map(\.name).sorted() == ["Ada", "Grace"])
+        #expect(try storedProfiles().map(\.name).sorted() == ["Ada", "Grace"])
         try importBackup(manager, safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
         #expect(try dumpTables(database) == current)
     }
@@ -789,20 +815,21 @@ struct BackupPackageTests {
         defer { folders.root.remove() }
         let manager = ProfileManager()
         seed(manager)
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
         let current = try dumpTables(database)
         manager.addProfile(Profile(name: "Extra", birthday: Fixed.birthday))
 
-        let safetyBackup = try manager.importProfiles(
-            from: data,
+        let safetyBackup = try DataTransfer.importExport(
+            data,
+            into: currentDatabase,
             safetyBackupDirectory: folders.safety,
             now: testNow,
             appVersion: "1.2",
             appBuild: "34"
-        )
+        ).safetyBackup
 
         #expect(try dumpTables(database) == current)
-        let summary = try ProfileManager.inspectBackup(at: safetyBackup, workDir: folders.work)
+        let summary = try DataTransfer.inspectBackup(at: safetyBackup, workDir: folders.work)
         #expect(summary.profileCount == 3)
     }
 
@@ -816,8 +843,9 @@ struct BackupPackageTests {
         let before = try dumpTables(database)
 
         #expect {
-            try manager.importProfiles(
-                from: try legacyJSON(names: ["Ada"]),
+            try DataTransfer.importExport(
+                try legacyJSON(names: ["Ada"]),
+                into: currentDatabase,
                 safetyBackupDirectory: folders.safety,
                 now: testNow,
                 appVersion: "1.2",
@@ -838,8 +866,9 @@ struct BackupPackageTests {
         seed(manager)
 
         #expect(throws: (any Error).self) {
-            try manager.importProfiles(
-                from: Data("not json".utf8),
+            try DataTransfer.importExport(
+                Data("not json".utf8),
+                into: currentDatabase,
                 safetyBackupDirectory: folders.safety,
                 now: testNow,
                 appVersion: "1.2",

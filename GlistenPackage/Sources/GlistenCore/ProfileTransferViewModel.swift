@@ -5,6 +5,7 @@
 
 import Dependencies
 import Foundation
+import SQLiteData
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -113,6 +114,7 @@ public final class ProfileTransferViewModel {
     private let copyPickedItem: (URL, URL) throws -> Void
     private let readFile: (URL) throws -> Data
     private let syncBeforeRestore: (@MainActor () async throws -> Void)?
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
 
@@ -204,7 +206,8 @@ public final class ProfileTransferViewModel {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             exportDirectory = directory
-            let packageURL = try profileManager.writeBackup(
+            let packageURL = try DataTransfer.writeBackup(
+                of: database,
                 to: directory.appending(path: filename, directoryHint: .isDirectory),
                 now: now,
                 appVersion: appVersion,
@@ -277,31 +280,13 @@ public final class ProfileTransferViewModel {
         do {
             // The sync engine keeps running. Each import writes its safety backup and the
             // restore in one write transaction, so no sync write can commit between them.
-            let safetyBackup: URL
-            switch pendingImport {
-            case .package(let url):
-                safetyBackup = try profileManager.importBackup(
-                    at: url,
-                    workDir: workDirectory,
-                    safetyBackupDirectory: safetyBackupDirectory,
-                    now: now,
-                    appVersion: appVersion,
-                    appBuild: appBuild
-                )
-            case .json(let data):
-                safetyBackup = try profileManager.importProfiles(
-                    from: data,
-                    safetyBackupDirectory: safetyBackupDirectory,
-                    now: now,
-                    appVersion: appVersion,
-                    appBuild: appBuild
-                )
-            }
+            let result = try runImport(pendingImport)
+            profileManager.loadProfiles()
             notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
-            state.profileCount = profileManager.profiles.count
+            state.profileCount = result.profileCount
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "
-                + "Pre-Import Backups as \(safetyBackup.lastPathComponent)." + syncWarning
+                + "Pre-Import Backups as \(result.safetyBackup.lastPathComponent)." + syncWarning
             state.isError = false
         } catch {
             showError("Import failed: \(error.localizedDescription)")
@@ -340,13 +325,37 @@ public final class ProfileTransferViewModel {
 
     // MARK: - Private
 
+    private func runImport(_ pendingImport: PendingImport) throws -> DataTransfer.ImportResult {
+        switch pendingImport {
+        case .package(let url):
+            try DataTransfer.importBackup(
+                at: url,
+                into: database,
+                workDir: workDirectory,
+                safetyBackupDirectory: safetyBackupDirectory,
+                now: now,
+                appVersion: appVersion,
+                appBuild: appBuild
+            )
+        case .json(let data):
+            try DataTransfer.importExport(
+                data,
+                into: database,
+                safetyBackupDirectory: safetyBackupDirectory,
+                now: now,
+                appVersion: appVersion,
+                appBuild: appBuild
+            )
+        }
+    }
+
     private func preparePackageImport(from url: URL) throws {
         let directory = workDirectory.appending(path: "Picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         pickedDirectory = directory
         let copy = directory.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
         try copyPickedItem(url, copy)
-        let summary = try ProfileManager.inspectBackup(at: copy, workDir: workDirectory)
+        let summary = try DataTransfer.inspectBackup(at: copy, workDir: workDirectory)
         pendingImport = .package(copy)
         state.importSummary = ViewState.ImportSummary(
             profileCount: summary.profileCount,
@@ -357,7 +366,7 @@ public final class ProfileTransferViewModel {
 
     private func prepareJSONImport(from url: URL) throws {
         let data = try readFile(url)
-        let profileCount = try ProfileManager.exportProfileCount(in: data)
+        let profileCount = try DataTransfer.exportProfileCount(in: data)
         pendingImport = .json(data)
         state.importSummary = ViewState.ImportSummary(profileCount: profileCount, createdText: nil, kind: .json)
     }
