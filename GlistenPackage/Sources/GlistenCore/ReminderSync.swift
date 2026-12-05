@@ -98,6 +98,6 @@ public final class ReminderSync {
         if askingForPermission && hasEnabledReminder {
             _ = await notificationScheduler.requestPermissionIfNeeded()
         }
-        notificationScheduler.rescheduleAll(profiles: profiles, events: profileManager.allEvents())
+        notificationScheduler.rescheduleAll(profiles: profiles)
     }
 }

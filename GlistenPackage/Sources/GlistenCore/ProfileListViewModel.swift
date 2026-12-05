@@ -36,7 +36,7 @@ public final class ProfileListViewModel {
 
         func fetch(_ db: Database) throws -> Value {
             try Value(
-                profiles: Profile.fetchAll(db),
+                profiles: Profile.inListOrder.fetchAll(db),
                 events: BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
             )
         }

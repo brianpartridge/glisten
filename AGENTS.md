@@ -64,7 +64,7 @@ mise exec -- swiftlint lint --strict --quiet
 - Do not add a disable comment to make new code pass. Split the type or the function. Each disable needs a reason.
 - These are too long and have a disable comment. A later PR splits them. Do not make them longer:
   - `BackupPackage` (`type_body_length`, `file_length`) and `BackupPackage.stage` (`function_body_length`)
-  - `ProfileDetailViewModel` (`type_body_length`, `file_length`) and `ProfileTransferViewModel.importConfirmed` (`function_body_length`)
+  - `ProfileDetailViewModel` (`type_body_length`, `file_length`)
   - `ExportFormat.swift` (`file_length`) and `ExportFile.replaceAll(in:)` (`cyclomatic_complexity`, `function_body_length`)
   - `ProfileDetailView` (`type_body_length`, `file_length`) and `AmbientPalette.make` (`function_body_length`)
 - `GlistenSchema.makeMigrator` has a `function_body_length` disable that stays: it lists all migrations, and a shipped migration never changes.
@@ -256,6 +256,7 @@ Data:
 - `ReminderSync.swift` — Reschedules reminders when a profile id, name, or reminder changes. It watches a `@FetchAll` of the profiles with `Observations`
 - `ExportFormat.swift` — The JSON export formats (legacy and version 2) and their import
 - `ProfileManager.swift` — `@MainActor @Observable`; the only type that writes the database. Screens read with the SQLiteData fetch wrappers. `profiles` is for navigation. See "Fetch strategy" below
+- `Queries.swift` — The shared queries: `Profile.inListOrder` (the row order, with no `ORDER BY`), `BrushingEvent.forProfile(_:)` and `TokenLedgerEntry.forProfile(_:)` (the newest first). Also `TokenLedger.balance(of:log:)`, the balance math
 - `ProfileActivityRequest.swift` — The `FetchKeyRequest` for one profile, its events, and its token balance. The profile screen, the history, and the Rewards Shop use it
 - `ProfileColor.swift` — `ProfileColor` enum with SwiftUI `Color` properties
 - `RewardItem.swift` — Catalog of purchasable items (title, icon, cost)
@@ -354,6 +355,7 @@ Fetch strategy (issue #84):
 - Use the SQLiteData fetch wrappers in the view model, marked `@ObservationIgnored`. The default is `@Fetch` with a `FetchKeyRequest`. A `@Fetch` reads all its queries in one transaction and observes each table that they read. Use `@FetchAll` or `@FetchOne` only where one query is enough and that is simpler.
 - The wrappers start with a synchronous read at init. Later changes arrive asynchronously, also after a write of the same view model. So a screen never reads again after its own write.
 - Put the math in a `nonisolated static` function in `GlistenCore` that takes the fetched value, `now`, and `calendar`. Do not compute it in the view. When a screen also has stored state, for example a sheet, keep the stored values in a private `storedState` and make `state` a computed `get`/`set` that applies the fetched summary (see `ProfileDetailViewModel.state`). Cache the summary by its inputs, because a view reads `state` many times.
+- Shared queries: a read of the profiles in list order, of the events of one profile, or of the ledger of one profile uses the query in `Queries.swift`. Do not write the filter or the order again. A new query that two or more readers need goes in `Queries.swift`.
 - Use a `@Selection` type when a screen needs only some columns (see `DebugMenuViewModel.profiles`).
 - Writes do not change. They go through `ProfileManager` and name their columns.
 - Day-based state: `ProfileDetailViewModel` keeps the "now" of the last refresh (`refreshedAt`). The init, `viewAppeared()`, each refresh signal, and each action of the screen set it. A database change does not set it. `ProfileListViewModel` keeps its own `refreshedAt` for the picker rows. Its init, `viewAppeared()`, and each refresh signal set it. The Rewards Shop reads `now` when it computes.
@@ -473,13 +475,13 @@ Photo choice (`RealPhotoService.getRandomPhotoIdentifier`): prefer a photo this 
 
 ### Tokens and rewards
 
-`TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`), the brush save (`saveBrush`, transactional), and redemption (`redeemStreakKeeper`, transactional). The balance is `max(0, SUM(amount))`. The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules. Only the Streak Keeper is implemented; badges are a design only.
+`TokenCalculations` decides what to credit after a brush. `ProfileManager` owns the ledger (`tokenBalance`, `addLedgerEntries`), the brush save (`saveBrush`, transactional), and redemption (`redeemStreakKeeper`, transactional). The balance is `max(0, SUM(amount))`. `TokenLedger.balance(of:log:)` (`Queries.swift`) computes it. It gives 0 and logs an error when the sum overflows, so each reader gives it the entries of `TokenLedgerEntry.forProfile(_:)`, the newest first. The shop is reached from the token panel on `ProfileDetailView` → `RewardsShopView`. See `Rewards.md` for product rules. Only the Streak Keeper is implemented; badges are a design only.
 
 Events added by hand in history do not earn tokens. Deleting an event does not remove its ledger entries.
 
 ### Reminders
 
-Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active (through `ReminderSync.appBecameActive()`), after a brush completes, and after a profile save. `ReminderSync` also runs it after a database change that changes a profile id, name, or reminder, for example a change from iCloud sync or a deleted profile. A brushing event or a ledger change does not reschedule. `GlistenApp` makes and starts one `ReminderSync`. A reminder is never skipped because of a recent brush.
+Each profile has an optional morning and evening reminder (`BrushingReminder`). `RealNotificationScheduler.rescheduleAll(profiles:)` removes all pending requests and adds one repeating `UNCalendarNotificationTrigger` per enabled reminder. It runs when the app becomes active (through `ReminderSync.appBecameActive()`), after a brush completes, and after a profile save. `ReminderSync` also runs it after a database change that changes a profile id, name, or reminder, for example a change from iCloud sync or a deleted profile. A brushing event or a ledger change does not reschedule. `GlistenApp` makes and starts one `ReminderSync`. A reminder is never skipped because of a recent brush.
 
 `FakeNotificationScheduler` records its calls (`rescheduleAllCallCount`, `removedProfileIds`, `permissionRequestCount`, `testNotifications`), so tests can check that a view model uses the injected scheduler.
 

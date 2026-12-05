@@ -132,15 +132,6 @@ struct ProfileManagerReadFailureTests {
     }
 
     @Test
-    func allEventsLogsAnErrorAndReturnsEmpty() throws {
-        let manager = makeManager()
-        #expect(manager.allEvents() == [])
-        let entry = try #require(entriesAfterLoad().only)
-        #expect(entry.message == "The read of all events failed. Returns no events.")
-        #expect(entry.privateDetail?.contains("no such table: brushingEvents") == true)
-    }
-
-    @Test
     func ledgerEntriesLogsAnErrorAndReturnsEmpty() throws {
         let manager = makeManager()
         #expect(manager.ledgerEntries(for: UUID(-1)) == [])
