@@ -35,6 +35,27 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
         case .puzzlePieces: return "Puzzle pieces fly up into place"
         }
     }
+
+    /// Decodes a NULL column as `.bubbles`, the style of a new profile.
+    ///
+    /// The `profiles` column allows NULL, and iCloud sync writes NULL for a record that lacks
+    /// the field. One such row must not make each read of the profiles fail. An unknown value
+    /// still throws. Issue #91.
+    public init(decoder: inout some QueryDecoder) throws {
+        guard let rawValue = try decoder.decode(String.self) else {
+            self = .bubbles
+            return
+        }
+        guard let style = Self(rawValue: rawValue) else {
+            throw UnknownRawValueError(type: "ImageRevealStyle")
+        }
+        self = style
+    }
+}
+
+/// A database column holds a value that no case of the enum matches.
+struct UnknownRawValueError: Error, Equatable {
+    var type: String
 }
 
 /// Per-profile notification reminder settings — stored as grouped columns in the profiles table

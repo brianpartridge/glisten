@@ -271,6 +271,20 @@ enum GlistenSchema {
             }
         }
 
+        migrator.registerMigration("Set NULL imageRevealStyle and tintColor in profiles to defaults") { db in
+            // Both columns allow NULL, and a rebuild with NOT NULL would change the synced
+            // schema. The enum decoders read NULL as the default too, for a NULL that iCloud
+            // sync writes later. Issue #91.
+            try Profile
+                .where { #sql("\($0.imageRevealStyle) IS NULL") }
+                .update { $0.imageRevealStyle = ImageRevealStyle.bubbles }
+                .execute(db)
+            try Profile
+                .where { #sql("\($0.tintColor) IS NULL") }
+                .update { $0.tintColor = ProfileColor.blue }
+                .execute(db)
+        }
+
         return migrator
     }
 }
