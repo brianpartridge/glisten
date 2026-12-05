@@ -83,7 +83,10 @@ struct BackupPackageTests {
         )
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
-        let brush = BrushingEvent(profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
+        let brush = BrushingEvent(
+            profileID: emmaID, timestamp: Fixed.brush1,
+            photoLocalIdentifier: "photo-1", photoCloudIdentifier: "cloud-photo-1"
+        )
         let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         manager.addEvent(brush)
         manager.addEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
@@ -101,6 +104,21 @@ struct BackupPackageTests {
             ),
             TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
+        // ProfileManager has no album selection write yet (issue #96, phase 3).
+        do {
+            try database.write { db in
+                try ProfileAlbumSelection.insert {
+                    ProfileAlbumSelection(
+                        id: UUID(-31), profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-album-1",
+                        createdAt: Fixed.brush1
+                    )
+                    ProfileAlbumSelection(id: UUID(-32), profileID: noahID, localIdentifier: "smart-1", smartAlbumSubtype: 203)
+                }
+                .execute(db)
+            }
+        } catch {
+            Issue.record(error)
+        }
     }
 
     private func writeBackup(
@@ -253,16 +271,21 @@ struct BackupPackageTests {
         let manager = ProfileManager()
         seed(manager)
         let before = try dumpTables(database)
-        #expect(before.keys.sorted() == ["brushingEvents", "profiles", "tokenLedgerEntries"])
+        #expect(before.keys.sorted() == ["brushingEvents", "profileAlbumSelections", "profiles", "tokenLedgerEntries"])
         #expect(before["profiles"]?.rows.count == 2)
         #expect(before["brushingEvents"]?.rows.count == 4)
         #expect(before["tokenLedgerEntries"]?.rows.count == 4)
+        #expect(before["profileAlbumSelections"]?.rows.count == 2)
 
         let package = try writeBackup(manager, in: folders.root)
 
         // Change the data, so the import must restore it.
         manager.deleteEvent(try #require(manager.events(for: emmaID).first))
         manager.setMilestoneRecord(.none, for: emmaID)
+        try database.write { db in
+            try ProfileAlbumSelection.find(UUID(-31)).delete().execute(db)
+            try ProfileAlbumSelection.find(UUID(-32)).update { $0.localIdentifier = #bind("other") }.execute(db)
+        }
 
         try importBackup(manager, package, folders: folders)
 

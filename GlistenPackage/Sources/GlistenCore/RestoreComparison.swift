@@ -43,6 +43,12 @@ enum RestoreComparison {
         return event
     }
 
+    static func normalized(_ selection: ProfileAlbumSelection) -> ProfileAlbumSelection {
+        var selection = selection
+        selection.createdAt = selection.createdAt.map(rounded)
+        return selection
+    }
+
     static func normalized(_ entry: TokenLedgerEntry) -> TokenLedgerEntry {
         var entry = entry
         entry.timestamp = rounded(entry.timestamp)
@@ -64,6 +70,43 @@ enum RestoreComparison {
         }
         for id in live.profiles.subtracting(keep.profiles) {
             try Profile.find(id).delete().execute(db)
+        }
+    }
+
+    // MARK: Album selections
+
+    /// Two staged album selections have one id. SQLite keeps TEXT ids that differ only in letter
+    /// case as two rows, but they decode to one UUID, and the upserts would merge them.
+    struct DuplicateAlbumSelectionID: Error {}
+
+    /// The album selections of a staged copy or the live database, in id order. Throws when an
+    /// id is there more than one time.
+    static func albumSelections(in db: Database) throws -> [ProfileAlbumSelection] {
+        let selections = try ProfileAlbumSelection.order(by: \.id).fetchAll(db)
+        guard Set(selections.map(\.id)).count == selections.count else {
+            throw DuplicateAlbumSelectionID()
+        }
+        return selections
+    }
+
+    /// Makes the album selections hold exactly `staged`, and writes only the rows that differ.
+    ///
+    /// Call it inside the restore's write transaction, after the profiles are written and before
+    /// `deleteRows`. The rows come from a copy that was migrated to the current schema, so a
+    /// full-row upsert carries every column, as in `BackupPackage.replaceAll`. A selection of a
+    /// profile that the restore deletes goes with that profile through the foreign key.
+    static func restoreAlbumSelections(_ staged: [ProfileAlbumSelection], in db: Database) throws {
+        // Read through the duplicate check: a repeated live id would trap in
+        // `Dictionary(uniqueKeysWithValues:)`. A throw rolls the restore back.
+        let live = Dictionary(uniqueKeysWithValues: try albumSelections(in: db).map { ($0.id, $0) })
+        // Compare before `storedDate`: the comparison rounds each date to its millisecond.
+        for var selection in staged {
+            if let current = live[selection.id], normalized(current) == normalized(selection) { continue }
+            selection.createdAt = selection.createdAt.map(ExportV2.storedDate)
+            try ProfileAlbumSelection.upsert { selection }.execute(db)
+        }
+        for id in Set(live.keys).subtracting(staged.map(\.id)) {
+            try ProfileAlbumSelection.find(id).delete().execute(db)
         }
     }
 }

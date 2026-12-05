@@ -15,7 +15,9 @@ public enum GlistenSync {
     /// The CloudKit container. The app entitlements list the same identifier.
     public static let containerIdentifier = "iCloud.net.brianpartridge.Glisten"
     /// The tables that sync. A new table goes here and into the backup restore.
-    static let tableNames = [Profile.tableName, BrushingEvent.tableName, TokenLedgerEntry.tableName]
+    static let tableNames = [
+        Profile.tableName, BrushingEvent.tableName, TokenLedgerEntry.tableName, ProfileAlbumSelection.tableName
+    ]
 
     /// The attach result of the live database. `bootstrapDatabase()` writes it, and
     /// `bootstrapGlisten(syncController:)` gives it to `SyncController.start`.
@@ -246,7 +248,7 @@ public final class SyncController {
         do {
             let engine = try SyncEngine(
                 for: database,
-                tables: Profile.self, BrushingEvent.self, TokenLedgerEntry.self,
+                tables: Profile.self, BrushingEvent.self, TokenLedgerEntry.self, ProfileAlbumSelection.self,
                 containerIdentifier: GlistenSync.containerIdentifier,
                 startImmediately: startImmediately,
                 delegate: SyncControllerDelegate(controller: self),

@@ -285,6 +285,35 @@ enum GlistenSchema {
                 .execute(db)
         }
 
+        migrator.registerMigration("Add photo cloud identifiers: profileAlbumSelections and brushingEvents.photoCloudIdentifier") { db in
+            // Issue #96. A Photos local identifier names an item on one device only. The cloud
+            // identifier is the same text on each device. Sync rules: new columns are nullable,
+            // and each NOT NULL column that is not a key has a default.
+            try #sql("""
+                CREATE TABLE "profileAlbumSelections" (
+                    "id" TEXT PRIMARY KEY NOT NULL,
+                    "profileID" TEXT NOT NULL REFERENCES "profiles"("id") ON DELETE CASCADE,
+                    "localIdentifier" TEXT NOT NULL DEFAULT '',
+                    "cloudIdentifier" TEXT,
+                    "smartAlbumSubtype" INTEGER,
+                    "createdAt" TEXT
+                ) STRICT
+                """)
+                .execute(db)
+
+            try #sql("""
+                CREATE INDEX "index_profileAlbumSelections_on_profileID"
+                ON "profileAlbumSelections"("profileID")
+                """)
+                .execute(db)
+
+            try #sql("""
+                ALTER TABLE "brushingEvents"
+                ADD COLUMN "photoCloudIdentifier" TEXT
+                """)
+                .execute(db)
+        }
+
         return migrator
     }
 }
