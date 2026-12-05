@@ -23,6 +23,22 @@ public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable,
 
     public var id: String { rawValue }
 
+    /// Decodes a NULL column as `.blue`, the color of a new profile.
+    ///
+    /// The `profiles` column allows NULL, and iCloud sync writes NULL for a record that lacks
+    /// the field. One such row must not make each read of the profiles fail. An unknown value
+    /// still throws. Issue #91.
+    public init(decoder: inout some QueryDecoder) throws {
+        guard let rawValue = try decoder.decode(String.self) else {
+            self = .blue
+            return
+        }
+        guard let color = Self(rawValue: rawValue) else {
+            throw UnknownRawValueError(type: "ProfileColor")
+        }
+        self = color
+    }
+
     /// Returns the SwiftUI Color for this profile color
     public var color: Color {
         switch self {

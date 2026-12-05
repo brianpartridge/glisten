@@ -325,7 +325,7 @@ Tables (all `STRICT`, UUID text primary keys):
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
+| `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `imageRevealStyle` and `tintColor` (TEXT) allow NULL. A NULL reads as `.bubbles` and `.blue` (issue #91). `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
 | `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
 
@@ -430,6 +430,7 @@ Schema rules for sync (`SyncSchemaTests` checks them):
 - An added column is nullable, or `NOT NULL ON CONFLICT REPLACE DEFAULT <value>`. A record from an older app version does not have the column, so a plain `NOT NULL` column fails.
 - Never remove or rename a column or a table. Older app versions on other devices still send them.
 - No unique index other than the primary key. Every `NOT NULL` column that is not a primary key or a foreign key has a default.
+- `profiles.imageRevealStyle` and `profiles.tintColor` are in the baseline with no `NOT NULL`. Do not rebuild the table to add it, because a rebuild changes the synced schema. iCloud sync writes NULL for a new record that lacks a field. So the `init(decoder:)` of `ImageRevealStyle` and `ProfileColor` reads NULL as the default, and an unknown value still throws. The migration "Set NULL imageRevealStyle and tintColor in profiles to defaults" repairs the rows that were stored before. A NULL from sync after it stays NULL in the row and reads as the default. Do not use either enum for an optional column: a NULL would read as the default, not as nil.
 - Do not use CloudKit system field names (for example `recordName` or `creationDate`) or the `sqlitedata` prefix.
 - The frozen column list in `SyncSchemaTests.frozenBaseline` is the schema at the start of sync. Do not change it.
 
