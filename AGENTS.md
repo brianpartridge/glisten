@@ -114,7 +114,7 @@ Xcode Cloud builds, signs, and uploads every TestFlight build. GitHub only start
 Warnings:
 
 - **A PR build installs over the real app.** It has the same bundle ID, so it uses the real data on the tester's phone. A branch with a new migration changes that database, and an older build that is installed later sees a newer schema.
-- **A TestFlight build uses the CloudKit Production environment.** Deploy the schema of a branch that adds a table or a column to Production before testers sync it, or sync fails for the new fields. The PR comment warns when the PR changes `Schema.swift` or `SyncController.swift`.
+- **A TestFlight build uses the CloudKit Production environment.** Deploy each new record type and field to Production before testers get a build that writes a value to it, or sync fails for that record. A build that only adds a table or a column, with no write path, sends nothing new and needs no deploy yet. See "CloudKit schema deploy" in "iCloud sync". The PR comment warns when the PR changes `Schema.swift` or `SyncController.swift`.
 - Each change to an Xcode Cloud workflow through the API replaces all its start conditions. Send every start condition in each update.
 
 ### Troubleshooting: `Invalid manifest`
@@ -437,13 +437,25 @@ Schema rules for sync (`SyncSchemaTests` checks them):
 - Do not use CloudKit system field names (for example `recordName` or `creationDate`) or the `sqlitedata` prefix.
 - The frozen column list in `SyncSchemaTests.frozenBaseline` is the schema at the start of sync. Do not change it. A table that a later migration creates goes into `SyncSchemaTests.tablesAddedAfterTheBaseline` with its columns as created. Do not change an entry there either.
 
+CloudKit schema deploy:
+
+- CloudKit adds a record type or a field to the Development environment only when a save sends a value for it. SQLiteData 1.13.0 removes the key for a NULL column (`removeValue`), so a NULL creates no field. A Debug build with a new table or column but no write path adds nothing to Development.
+- SQLiteData writes each column value to `encryptedValues`, and a second Int64 field per column for its last change time (the `CKRecord.userModificationTimeKey` prefix). Never create a record type or a field by hand in the CloudKit Console. A wrong name or type breaks sync.
+- Deploy only after the write path for the new data is merged. The steps:
+  1. In Xcode, run a Debug build on a device or simulator that is signed in to iCloud. A Debug build uses Development.
+  2. Make data that gives each new column a value. A nullable column needs a row where it is not NULL.
+  3. Open the debug menu and tap "Sync Now".
+  4. In the CloudKit Console, open `iCloud.net.brianpartridge.Glisten`, Development, Record Types. Check that each new record type has each column and its change time field. If a field is missing, make more data that sets it.
+  5. Click "Deploy Schema Changes…". Check that the list holds only the new record types and fields, then deploy.
+  6. Only then give testers a TestFlight build that writes the new data.
+- A deploy to Production is permanent. A record type or a field cannot be removed from Production.
+
 Manual steps for the owner (not done in code):
 
 1. In Xcode, add the iCloud capability with CloudKit and the container `iCloud.net.brianpartridge.Glisten`, and the Background Modes capability with Remote notifications. The entitlements file (`Glisten/Glisten.entitlements`) and `UIBackgroundModes` are already in the project. A device build fails until the provisioning profile has these capabilities.
 2. Check that Xcode Cloud can sign with the new capabilities.
-3. Run a Debug build on a device or a signed-in simulator, so the record types appear in the Development environment of the CloudKit Console.
-4. Deploy the schema to Production before any TestFlight or App Store build. A Production build cannot create record types.
-5. Never reset the Development environment while a device with real data uses it. The reset deletes the zone, and then the engine deletes the local rows.
+3. For each schema change, follow "CloudKit schema deploy" below. A Production build cannot create record types or fields.
+4. Never reset the Development environment while a device with real data uses it. The reset deletes the zone, and then the engine deletes the local rows.
 
 ### Navigation
 
