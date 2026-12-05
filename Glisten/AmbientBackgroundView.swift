@@ -9,10 +9,22 @@ struct AmbientBackgroundView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let accentColor: Color?
+    private let timeOfDayOverride: TimeOfDay?
+
+    init(accentColor: Color?) {
+        self.accentColor = accentColor
+        self.timeOfDayOverride = nil
+    }
+
+    /// Fixes the time of day, so a preview can show each palette.
+    fileprivate init(accentColor: Color?, timeOfDay: TimeOfDay) {
+        self.accentColor = accentColor
+        self.timeOfDayOverride = timeOfDay
+    }
 
     var body: some View {
         let palette = AmbientPalette.make(
-            timeOfDay: TimeOfDay.current(),
+            timeOfDay: timeOfDayOverride ?? TimeOfDay.current(),
             accentColor: accentColor
         )
 
@@ -40,7 +52,7 @@ struct AmbientBackgroundView: View {
     }
 }
 
-private enum TimeOfDay {
+private enum TimeOfDay: CaseIterable {
     case morning
     case afternoon
     case evening
@@ -77,7 +89,7 @@ private struct AmbientPalette {
                 gradientColors: [
                     accent.opacity(0.12),
                     Color.yellow.opacity(0.10),
-                    Color.white.opacity(0.94)
+                    Color(uiColor: .systemBackground).opacity(0.94)
                 ],
                 orbColors: [
                     accent.opacity(0.18),
@@ -92,7 +104,7 @@ private struct AmbientPalette {
                 gradientColors: [
                     accent.opacity(0.13),
                     Color.cyan.opacity(0.08),
-                    Color.white.opacity(0.95)
+                    Color(uiColor: .systemBackground).opacity(0.95)
                 ],
                 orbColors: [
                     accent.opacity(0.16),
@@ -268,3 +280,29 @@ private struct AmbientParticle: Identifiable {
         // swiftlint:enable line_length
     ]
 }
+
+#if DEBUG
+private struct AmbientBackgroundPreview: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(TimeOfDay.allCases, id: \.self) { timeOfDay in
+                AmbientBackgroundView(accentColor: .blue, timeOfDay: timeOfDay)
+                    .overlay {
+                        Text(String(describing: timeOfDay).capitalized)
+                            .font(.headline)
+                    }
+            }
+        }
+    }
+}
+
+#Preview("Each time of day, light") {
+    AmbientBackgroundPreview()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Each time of day, dark") {
+    AmbientBackgroundPreview()
+        .preferredColorScheme(.dark)
+}
+#endif
