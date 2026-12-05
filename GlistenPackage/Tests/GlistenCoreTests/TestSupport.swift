@@ -252,20 +252,25 @@ struct WaitTimeoutError: Error, CustomStringConvertible {
     }
 }
 
-/// Runs `operation` and stops it at `timeout`. Returns `nil` at the timeout.
+/// The deadline of a wait: a sleep of `timeout` on a real `ContinuousClock`, not the clock
+/// dependency, because a test clock moves only when a test advances it.
+private func sleepDeadline(_ timeout: Duration) -> @Sendable () async -> Void {
+    { try? await ContinuousClock().sleep(for: timeout) }
+}
+
+/// Runs `operation` and stops it when `deadline` returns. Returns `nil` at the deadline.
 ///
-/// The deadline uses a real `ContinuousClock`, not the clock dependency, because a test clock
-/// moves only when a test advances it. The deadline task ends as soon as `operation` returns, so
-/// a wait takes only as long as its signal.
+/// The deadline task ends as soon as `operation` returns, so a wait takes only as long as its
+/// signal.
 @MainActor
-private func withTimeout<Value: Sendable>(
-    _ timeout: Duration,
+private func withDeadline<Value: Sendable>(
+    _ deadline: @escaping @Sendable () async -> Void,
     _ operation: @escaping @MainActor @Sendable () async -> Value?
 ) async -> Value? {
     await withTaskGroup(of: Value?.self) { group in
         group.addTask(operation: operation)
         group.addTask {
-            try? await ContinuousClock().sleep(for: timeout)
+            await deadline()
             return nil
         }
         let first: Value?? = await group.next()
@@ -285,7 +290,25 @@ func waitUntil(
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: @escaping @MainActor @Sendable () -> Bool
 ) async throws {
-    let isMet = await withTimeout(timeout) { () -> Bool? in
+    try await waitUntil(
+        timeout: timeout,
+        deadline: sleepDeadline(timeout),
+        sourceLocation: sourceLocation,
+        condition
+    )
+}
+
+/// `waitUntil` with a deadline that a test controls. `WaitHelperTests` uses it to check the last
+/// check of the condition with no busy main actor and no fixed sleep. `timeout` is only for the
+/// error text.
+@MainActor
+func waitUntil(
+    timeout: Duration,
+    deadline: @escaping @Sendable () async -> Void,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @MainActor @Sendable () -> Bool
+) async throws {
+    let isMet = await withDeadline(deadline) { () -> Bool? in
         for await isTrue in Observations(condition) where isTrue {
             return true
         }
@@ -312,7 +335,7 @@ func nextValue<Element: Sendable>(
     timeout: Duration = defaultWaitTimeout,
     sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> Element {
-    let value = await withTimeout(timeout) { () -> Element? in
+    let value = await withDeadline(sleepDeadline(timeout)) { () -> Element? in
         for await value in stream {
             return value
         }

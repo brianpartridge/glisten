@@ -16,6 +16,13 @@ private final class Flag {
     var isSet = false
 }
 
+/// A plain value, not observable, so a change never wakes `Observations`. Only the last check
+/// after the deadline can see it.
+@MainActor
+private final class PlainFlag {
+    var isSet = false
+}
+
 @MainActor
 struct WaitHelperTests {
     @Test func waitUntilReturnsWhenTheConditionBecomesTrue() async throws {
@@ -30,6 +37,18 @@ struct WaitHelperTests {
         await #expect(throws: WaitTimeoutError.self) {
             try await waitUntil(timeout: .milliseconds(50)) { flag.isSet }
         }
+    }
+
+    /// A change that `Observations` did not deliver by the deadline still passes. On a busy main
+    /// actor, the job that delivers a change can wait in the queue past the deadline.
+    @Test func waitUntilChecksTheConditionOneMoreTimeAtTheDeadline() async throws {
+        let flag = PlainFlag()
+        try await waitUntil(
+            timeout: .seconds(2),
+            deadline: { await MainActor.run { flag.isSet = true } },
+            { flag.isSet }
+        )
+        #expect(flag.isSet)
     }
 
     @Test func nextValueReturnsTheFirstValue() async throws {
