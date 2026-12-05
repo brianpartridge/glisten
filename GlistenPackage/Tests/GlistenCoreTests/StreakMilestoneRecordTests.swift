@@ -216,6 +216,31 @@ struct StreakMilestoneEvaluateTests {
         #expect(milestoneRecord(for: profile.id) == record(3, -2))
     }
 
+    /// On 2018-11-04, daylight saving time in São Paulo skipped midnight, so that day starts at
+    /// 01:00. The days from November 4 to the gap on November 7 are still 3.
+    @Test func restoredStreakLengthCountsADaylightSavingDayAsOneDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Sao_Paulo"))
+        func start(_ dayOfMonth: Int) throws -> Date {
+            calendar.startOfDay(for: try #require(calendar.date(from: DateComponents(year: 2018, month: 11, day: dayOfMonth, hour: 12))))
+        }
+        let opportunity = StreakKeeperCalculations.Opportunity(
+            gapDay: try start(7),
+            existingBrushCount: 0,
+            syntheticEventsNeeded: 2,
+            brokenStreakLength: 3,
+            currentRunLength: 0
+        )
+
+        let restored = StreakMilestoneWrites.restoredStreakLength(
+            repairedGap: opportunity,
+            currentStreakStart: try start(4),
+            calendar: calendar
+        )
+
+        #expect(restored == 3)
+    }
+
     @Test func restoredStreakLengthIsCappedAtTheHeldDays() {
         let opportunity = gap(-3, brokenStreakLength: 7)
         func restored(startOffset: Int?) -> Int {
