@@ -288,6 +288,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
 - `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
 - `BrushingControlStyle.swift` — `.legacy` or `.floating` playback controls on the brushing screen
+- `ParallaxCalculations.swift` — Parallax background (issue #66): `ParallaxTilt` (two values in -1...1, from the viewer offset of a `UIMotionEffect`), `ParallaxDepth` (the depth groups `far`, `middle`, `near`), `ParallaxConfiguration` (16 points at most for `near`, and a factor for each group), and the offset of a group for a tilt
 - `FloatingControlCalculations.swift` — Floating control layout: the center of each `FloatingControlCorner` in the safe area, the nearest corner to the predicted end of a drag, the countdown diameter, and the accessibility percent
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
