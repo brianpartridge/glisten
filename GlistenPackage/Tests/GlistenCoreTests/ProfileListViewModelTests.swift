@@ -103,8 +103,8 @@ struct ProfileListViewModelTests {
         let profilesBefore = manager.profiles
 
         for day in [-2, -1] {
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 8)))
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 20)))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 8)))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: 20)))
         }
         try await vm.$rowsData.load()
 
@@ -123,13 +123,13 @@ struct ProfileListViewModelTests {
             [8, 20].map { BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: $0)) }
         }
         for event in events {
-            manager.addEvent(event)
+            insertEvent(event)
         }
         let vm = makeVM(manager: manager)
         #expect(vm.rows.first?.currentStreak == 2)
 
         let last = try #require(events.last)
-        manager.deleteEvent(last)
+        deleteEvent(last)
         try await vm.$rowsData.load()
 
         let row = try #require(vm.rows.first)
@@ -286,7 +286,7 @@ struct ProfileListViewModelRowsCacheTests {
         manager.addProfile(profile)
         for day in days {
             for hour in [8, 20] {
-                manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: hour)))
+                insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(day, hour: hour)))
             }
         }
         return profile

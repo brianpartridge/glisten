@@ -68,11 +68,11 @@ struct ExportImportTests {
 
         let brush = BrushingEvent(profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
         let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
-        manager.addEvent(brush)
-        manager.addEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
-        manager.addEvent(keeper)
-        manager.addEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
-        manager.addLedgerEntries([
+        insertEvent(brush)
+        insertEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(keeper)
+        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
+        insertLedgerEntries([
             TokenLedgerEntry(
                 profileID: emmaID, amount: 5, reason: .brushSession,
                 timestamp: Fixed.brush1, brushingEventID: brush.id
@@ -102,7 +102,7 @@ struct ExportImportTests {
 
         // Change the database, so the import must replace everything.
         manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
-        manager.deleteEvent(seeded.keeper)
+        deleteEvent(seeded.keeper)
         manager.setMilestoneRecord(.none, for: emmaID)
 
         try DataTransfer.importExport(data)

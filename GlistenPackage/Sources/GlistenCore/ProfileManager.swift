@@ -109,30 +109,6 @@ public final class ProfileManager {
         } ?? []
     }
 
-    public func addEvent(_ event: BrushingEvent) {
-        log.withErrorLogging(.database, "The event insert failed.") {
-            try database.write { db in
-                try BrushingEvent.insert { event }.execute(db)
-            }
-        }
-    }
-
-    public func updateEvent(_ event: BrushingEvent) {
-        log.withErrorLogging(.database, "The event update failed.") {
-            try database.write { db in
-                try BrushingEvent.upsert { event }.execute(db)
-            }
-        }
-    }
-
-    public func deleteEvent(_ event: BrushingEvent) {
-        log.withErrorLogging(.database, "The event delete failed.") {
-            try database.write { db in
-                try BrushingEvent.find(event.id).delete().execute(db)
-            }
-        }
-    }
-
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
@@ -145,16 +121,6 @@ public final class ProfileManager {
                 try TokenLedgerEntry.forProfile(profileID).fetchAll(db)
             }
         } ?? []
-    }
-
-    public func addLedgerEntries(_ entries: [TokenLedgerEntry]) {
-        log.withErrorLogging(.database, "The ledger insert failed.") {
-            try database.write { db in
-                for entry in entries {
-                    try TokenLedgerEntry.insert { entry }.execute(db)
-                }
-            }
-        }
     }
 
     // MARK: - Streak Keeper
@@ -170,73 +136,6 @@ public final class ProfileManager {
             referenceDate: now,
             calendar: calendar
         )
-    }
-
-    /// Spends tokens on a Streak Keeper and inserts the synthetic events needed to complete the gap day.
-    ///
-    /// Eligibility and balance are re-checked inside the write transaction. The debit entry is
-    /// linked to the first synthetic event. Returns the opportunity that was repaired.
-    @discardableResult
-    public func redeemStreakKeeper(
-        for profileID: UUID,
-        now: Date,
-        calendar: Calendar
-    ) throws -> StreakKeeperCalculations.Opportunity {
-        let cost = RewardItem.streakKeeper.cost
-        let log = log
-
-        return try database.write { db in
-            let allEvents = try BrushingEvent.forProfile(profileID).fetchAll(db)
-
-            guard let opportunity = StreakKeeperCalculations.opportunity(
-                events: allEvents,
-                referenceDate: now,
-                calendar: calendar
-            ) else {
-                throw RewardError.streakKeeperNotEligible
-            }
-
-            let entries = try TokenLedgerEntry.forProfile(profileID).fetchAll(db)
-            let balance = TokenLedger.balance(of: entries, log: log)
-            guard balance >= cost else {
-                throw RewardError.insufficientTokens
-            }
-
-            let synthetic = StreakKeeperCalculations.syntheticEvents(
-                profileID: profileID,
-                for: opportunity,
-                existingEvents: allEvents,
-                calendar: calendar
-            )
-            guard !synthetic.isEmpty else {
-                throw RewardError.streakKeeperNotEligible
-            }
-
-            for event in synthetic {
-                try BrushingEvent.insert { event }.execute(db)
-            }
-
-            let debit = TokenLedgerEntry(
-                profileID: profileID,
-                amount: -cost,
-                reason: .streakKeeperRedemption,
-                timestamp: now,
-                brushingEventID: synthetic.first?.id
-            )
-            try TokenLedgerEntry.insert { debit }.execute(db)
-
-            return opportunity
-        }
-    }
-
-    // MARK: - Brush Save
-
-    /// Saves a completed brush and the tokens it earns in one write transaction. See
-    /// `BrushSave.write(_:now:calendar:in:)`. If a step throws, nothing is written.
-    public func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
-        try database.write { db in
-            try BrushSave.write(event, now: now, calendar: calendar, in: db)
-        }
     }
 
     // MARK: - Deep Link

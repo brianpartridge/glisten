@@ -55,7 +55,7 @@ private func record(_ milestone: Int, _ offset: Int) -> StreakMilestoneCalculati
 private func addCompleteDays(_ offsets: ClosedRange<Int>, to profileID: UUID, in manager: ProfileManager) {
     for offset in offsets {
         for hour in [8, 20] {
-            manager.addEvent(BrushingEvent(profileID: profileID, timestamp: day(offset, hour: hour)))
+            insertEvent(BrushingEvent(profileID: profileID, timestamp: day(offset, hour: hour)))
         }
     }
 }
@@ -208,7 +208,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     private func addTokens(_ manager: ProfileManager, _ profile: Profile) {
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(
                 profileID: profile.id,
                 amount: RewardItem.streakKeeper.cost,
@@ -224,7 +224,7 @@ struct ProfileDetailMilestoneTests {
         let profile = Profile(name: "Emma", birthday: birthday)
         manager.addProfile(profile)
         addCompleteDays(-2 ... -1, to: profile.id, in: manager)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: day(0, hour: 8)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(0, hour: 8)))
 
         let viewModel = makeViewModel(manager, profile)
 
@@ -259,7 +259,7 @@ struct ProfileDetailMilestoneTests {
         let viewModel = makeViewModel(manager, profile)
         #expect(viewModel.state.currentStreak == 0)
 
-        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        let opportunity = try redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
         viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
@@ -314,7 +314,7 @@ struct ProfileDetailMilestoneTests {
         #expect(viewModel.state.streakMilestoneMessage == nil)
         #expect(manager.milestoneRecord(for: profile.id) == record(30, -80))
 
-        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        let opportunity = try redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
         viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
@@ -335,7 +335,7 @@ struct ProfileDetailMilestoneTests {
         let viewModel = makeViewModel(manager, profile)
         #expect(viewModel.state.currentStreak == 3)
 
-        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        let opportunity = try redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
         viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
@@ -355,7 +355,7 @@ struct ProfileDetailMilestoneTests {
         addTokens(manager, profile)
         let viewModel = makeViewModel(manager, profile)
 
-        let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
+        let opportunity = try redeemStreakKeeper(for: profile.id, now: referenceNow, calendar: utcCalendar)
         viewModel.rewardPurchased(.streakKeeper(opportunity))
 
         try await viewModel.$activity.load()
@@ -385,7 +385,7 @@ struct ProfileDetailMilestoneTests {
                 for hour in [8, 20] {
                     let time = day(dayIndex, hour: hour)
                     clock.set(time)
-                    manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: time))
+                    insertEvent(BrushingEvent(profileID: profile.id, timestamp: time))
                     viewModel.brushingCompleted()
                     if let message = viewModel.state.streakMilestoneMessage {
                         let milestone = StreakMilestoneCalculations.milestones.first {
@@ -421,7 +421,7 @@ private func brushDay(
     for hour in [8, 20] {
         let time = day(offset, hour: hour)
         clock.set(time)
-        manager.addEvent(BrushingEvent(profileID: profileID, timestamp: time))
+        insertEvent(BrushingEvent(profileID: profileID, timestamp: time))
         viewModel.brushingCompleted()
         if let message = viewModel.state.streakMilestoneMessage {
             celebrated += StreakMilestoneCalculations.milestones.filter {
@@ -490,7 +490,7 @@ struct ProfileDetailMilestoneReviewTests {
                 )
             }
             #expect(celebrated == [3])
-            manager.addLedgerEntries([
+            insertLedgerEntries([
                 TokenLedgerEntry(
                     profileID: profile.id,
                     amount: 2 * RewardItem.streakKeeper.cost,
@@ -500,14 +500,14 @@ struct ProfileDetailMilestoneReviewTests {
             ])
             clock.set(day(0, hour: 7))
 
-            let opportunity = try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            let opportunity = try redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
             viewModel.rewardPurchased(.streakKeeper(opportunity))
             try await viewModel.$activity.load()
             #expect(viewModel.state.currentStreak == 3)
             #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
             viewModel.state.streakMilestoneMessage = nil
 
-            let secondOpportunity = try manager.redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
+            let secondOpportunity = try redeemStreakKeeper(for: profile.id, now: clock.now, calendar: utcCalendar)
             viewModel.rewardPurchased(.streakKeeper(secondOpportunity))
             try await viewModel.$activity.load()
             #expect(viewModel.state.currentStreak == 9)

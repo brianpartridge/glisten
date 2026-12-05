@@ -142,6 +142,8 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     private let brushingActivityServices: BrushingActivityServices
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
@@ -319,7 +321,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
 
     public func deleteEvent(_ event: BrushingEvent) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
-        profileManager.deleteEvent(event)
+        database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }
         refreshFromProfile()
         updateTipParameters()
     }

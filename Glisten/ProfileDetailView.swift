@@ -781,9 +781,9 @@ extension BrushingActivityServices {
     let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
     let _ = {
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date()))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-3600)))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(-7200)))
+        EventWrites.insertForPreview([0, -3600, -7200].map {
+            BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
+        })
     }()
     NavigationStack {
         ProfileDetailView(viewModel: ProfileDetailViewModel(

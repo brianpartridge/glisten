@@ -40,9 +40,9 @@ struct BackupDiffRestoreTests {
     private func seed(_ manager: ProfileManager) {
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday, selectedAlbumIdentifier: "album-1"))
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        manager.addEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
-        manager.addEvent(BrushingEvent(id: event2ID, profileID: noahID, timestamp: Fixed.brush2))
-        manager.addLedgerEntries([
+        insertEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
+        insertEvent(BrushingEvent(id: event2ID, profileID: noahID, timestamp: Fixed.brush2))
+        insertLedgerEntries([
             TokenLedgerEntry(
                 id: entry1ID,
                 profileID: emmaID,
@@ -113,7 +113,7 @@ struct BackupDiffRestoreTests {
 
         // After the backup: a new profile, a renamed profile, a deleted event.
         manager.addProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
-        manager.addEvent(BrushingEvent(id: event3ID, profileID: liamID, timestamp: Fixed.brush3))
+        insertEvent(BrushingEvent(id: event3ID, profileID: liamID, timestamp: Fixed.brush3))
         _ = manager.updateProfile(id: emmaID, with: ProfileEdit(
             name: "Emma B",
             birthday: Fixed.birthday,
@@ -123,7 +123,7 @@ struct BackupDiffRestoreTests {
             tintColor: .blue,
             brushingReminder: .default
         ))
-        manager.deleteEvent(try #require(manager.events(for: noahID).first))
+        deleteEvent(try #require(manager.events(for: noahID).first))
 
         try importBackup(manager, package, in: directory)
 
@@ -184,7 +184,7 @@ struct BackupDiffRestoreTests {
         let package = try writeBackup(manager, in: directory)
 
         // The delete sets the link of entry 1 to NULL.
-        manager.deleteEvent(try #require(manager.events(for: emmaID).first))
+        deleteEvent(try #require(manager.events(for: emmaID).first))
         let unlinked = try database.read { try TokenLedgerEntry.find(entry1ID).fetchOne($0) }
         #expect(unlinked?.brushingEventID == nil)
 
@@ -204,7 +204,7 @@ struct BackupDiffRestoreTests {
         let package = try writeBackup(manager, in: directory)
 
         // After the backup, entry 2 links to a new event.
-        manager.addEvent(BrushingEvent(id: event3ID, profileID: noahID, timestamp: Fixed.brush3))
+        insertEvent(BrushingEvent(id: event3ID, profileID: noahID, timestamp: Fixed.brush3))
         try database.write { db in
             try TokenLedgerEntry.find(entry2ID).update { $0.brushingEventID = #bind(event3ID) }.execute(db)
         }

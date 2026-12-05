@@ -92,6 +92,8 @@ public final class RewardsShopViewModel {
     private let onDismiss: (() -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profile, its events, and its token balance. The fetch observes the three tables.
     @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
     private var storedState = ViewState()
@@ -135,11 +137,10 @@ public final class RewardsShopViewModel {
             let purchase: RewardPurchase
             switch confirmation.item {
             case .streakKeeper:
-                let opportunity = try profileManager.redeemStreakKeeper(
-                    for: profileId,
-                    now: now,
-                    calendar: calendar
-                )
+                let (profileId, now, calendar, log) = (profileId, now, calendar, log)
+                let opportunity = try database.write { db in
+                    try StreakKeeperWrites.redeem(for: profileId, now: now, calendar: calendar, log: log, in: db)
+                }
                 state.purchaseResult = ViewState.PurchaseResultModel(
                     title: "Streak saved!",
                     message: "Your streak is back to \(opportunity.resultingStreakLength) days."

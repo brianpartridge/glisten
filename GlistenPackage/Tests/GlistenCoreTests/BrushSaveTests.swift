@@ -56,7 +56,7 @@ struct BrushSaveTests {
         }
     }
 
-    // MARK: - ProfileManager.saveBrush
+    // MARK: - BrushSave.write in one transaction
 
     @Test func saveBrushWritesTheEventAndItsTokens() throws {
         let manager = ProfileManager()
@@ -64,7 +64,7 @@ struct BrushSaveTests {
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
 
-        let save = try manager.saveBrush(event, now: testNow, calendar: testCalendar)
+        let save = try saveBrush(event, now: testNow, calendar: testCalendar)
 
         #expect(save.event == event)
         #expect(save.allEvents == [event])
@@ -79,10 +79,10 @@ struct BrushSaveTests {
         let profile = Profile(name: "Ada", birthday: testBirthday)
         manager.addProfile(profile)
         let earlier = BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60))
-        manager.addEvent(earlier)
+        insertEvent(earlier)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
 
-        let save = try manager.saveBrush(event, now: testNow, calendar: testCalendar)
+        let save = try saveBrush(event, now: testNow, calendar: testCalendar)
 
         #expect(save.allEvents.map(\.id) == [event.id, earlier.id])
         #expect(save.ledgerEntries.map(\.reason) == [.brushSession, .dailyGoalBonus])
@@ -96,7 +96,7 @@ struct BrushSaveTests {
         try failLedgerInserts()
 
         #expect(throws: DatabaseError.self) {
-            try manager.saveBrush(
+            try saveBrush(
                 BrushingEvent(profileID: profile.id, timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
@@ -109,10 +109,8 @@ struct BrushSaveTests {
     }
 
     @Test func saveBrushThrowsForAProfileThatIsNotInTheDatabase() throws {
-        let manager = ProfileManager()
-
         #expect(throws: DatabaseError.self) {
-            try manager.saveBrush(
+            try saveBrush(
                 BrushingEvent(profileID: UUID(-1), timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
@@ -131,7 +129,7 @@ struct BrushSaveTests {
         let profile = Profile(name: "Ada", birthday: testBirthday)
         manager.addProfile(profile)
         // The first brush of today is in the database, so a saved brush would complete the day.
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         try failLedgerInserts()
         var completedCount = 0
         let vm = makeVM(manager: manager, profile: profile, onBrushingCompleted: { completedCount += 1 })

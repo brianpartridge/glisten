@@ -25,7 +25,7 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow),
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .dailyGoalBonus, timestamp: testNow)
         ])
@@ -36,7 +36,7 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: -50, reason: .streakKeeperRedemption, timestamp: testNow)
         ])
         #expect(manager.tokenBalance(for: profile.id) == 0)
@@ -48,7 +48,7 @@ struct TokenLedgerTests {
         let p2 = Profile(name: "Bob", birthday: testBirthday)
         manager.addProfile(p1)
         manager.addProfile(p2)
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: p1.id, amount: 10, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(profileID: p1.id, amount: 10, reason: .brushSession, timestamp: testNow)])
         #expect(manager.tokenBalance(for: p1.id) == 10)
         #expect(manager.tokenBalance(for: p2.id) == 0)
     }
@@ -58,8 +58,8 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
-        manager.addEvent(event)
-        manager.addLedgerEntries([
+        insertEvent(event)
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id)
         ])
         let entries = manager.ledgerEntries(for: profile.id)
@@ -72,11 +72,11 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
-        manager.addEvent(event)
-        manager.addLedgerEntries([
+        insertEvent(event)
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow, brushingEventID: event.id)
         ])
-        manager.deleteEvent(event)
+        deleteEvent(event)
         let entries = manager.ledgerEntries(for: profile.id)
         #expect(entries.count == 1)
         #expect(entries.first?.brushingEventID == nil)
@@ -86,7 +86,7 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 5, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 5, reason: .brushSession, timestamp: testNow)])
         manager.deleteProfile(profile)
         #expect(manager.tokenBalance(for: profile.id) == 0)
     }
@@ -97,8 +97,8 @@ struct TokenLedgerTests {
         // Complete days -(days+1) ... -2, leaving yesterday empty.
         for offset in -(days + 1) ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: now)!
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
     }
 
@@ -116,8 +116,8 @@ struct TokenLedgerTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
         #expect(manager.streakKeeperOpportunity(for: profile.id, now: now, calendar: cal) == nil)
     }
 
@@ -139,14 +139,14 @@ struct TokenLedgerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
             reason: .brushSession,
             timestamp: testNow
         )])
         #expect(throws: RewardError.streakKeeperNotEligible) {
-            try manager.redeemStreakKeeper(for: profile.id, now: testNow, calendar: testCalendar)
+            try redeemStreakKeeper(for: profile.id, now: testNow, calendar: testCalendar)
         }
     }
 
@@ -157,14 +157,14 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost - 1,
             reason: .brushSession,
             timestamp: testNow
         )])
         #expect(throws: RewardError.insufficientTokens) {
-            try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+            try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
         }
         // Nothing was written.
         #expect(manager.events(for: profile.id).count == 2)
@@ -179,14 +179,14 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal, days: 2)
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost + 5,
             reason: .brushSession,
             timestamp: testNow
         )])
 
-        let opp = try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        let opp = try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
 
         #expect(manager.tokenBalance(for: profile.id) == 5)
         let allEvents = manager.events(for: profile.id)
@@ -203,14 +203,14 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
             reason: .brushSession,
             timestamp: testNow
         )])
 
-        try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
 
         let allEvents = manager.events(for: profile.id)
         let yesterdayEvents = allEvents.filter { cal.isDate($0.timestamp, inSameDayAs: yesterday) }
@@ -230,15 +230,15 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
             reason: .brushSession,
             timestamp: testNow
         )])
 
-        try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
 
         let yesterdayEvents = manager.events(for: profile.id).filter { cal.isDate($0.timestamp, inSameDayAs: yesterday) }
         #expect(yesterdayEvents.count == 2)
@@ -252,16 +252,16 @@ struct TokenLedgerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost * 2,
             reason: .brushSession,
             timestamp: testNow
         )])
 
-        try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
         #expect(throws: RewardError.streakKeeperNotEligible) {
-            try manager.redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+            try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
         }
         #expect(manager.tokenBalance(for: profile.id) == RewardItem.streakKeeper.cost)
     }

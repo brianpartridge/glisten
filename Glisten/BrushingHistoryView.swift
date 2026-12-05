@@ -227,9 +227,9 @@ struct BrushingEventEditorView: View {
     let _ = {
         manager.addProfile(profile)
         let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]
-        for offset in offsets {
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval(offset)))
-        }
+        EventWrites.insertForPreview(offsets.map {
+            BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
+        })
     }()
     NavigationStack {
         BrushingHistoryView(viewModel: BrushingHistoryViewModel(

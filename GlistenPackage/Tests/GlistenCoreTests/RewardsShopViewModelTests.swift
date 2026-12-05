@@ -33,17 +33,17 @@ struct RewardsShopViewModelTests {
         let today = calendar.startOfDay(for: now)
         for offset in completedDayOffsets {
             let day = calendar.date(byAdding: .day, value: offset, to: today)!
-            manager.addEvent(BrushingEvent(
+            insertEvent(BrushingEvent(
                 profileID: profile.id,
                 timestamp: calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
             ))
-            manager.addEvent(BrushingEvent(
+            insertEvent(BrushingEvent(
                 profileID: profile.id,
                 timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
             ))
         }
         if tokens > 0 {
-            manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession, timestamp: now)])
+            insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession, timestamp: now)])
         }
         return (manager, profile)
     }
@@ -115,7 +115,7 @@ struct RewardsShopViewModelTests {
     @Test func summaryUsesSingularForOneBrush() throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
-        manager.addEvent(BrushingEvent(
+        insertEvent(BrushingEvent(
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 9, minute: 0, second: 0, of: yesterday)!
         ))
@@ -194,7 +194,7 @@ struct RewardsShopViewModelTests {
         let vm = makeVM(manager, profile, onPurchaseCompleted: { purchased.append($0.item) })
         vm.itemTapped(.streakKeeper)
         // Balance drops after confirmation was shown.
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: -40,
             reason: .streakKeeperRedemption,
@@ -218,11 +218,11 @@ struct RewardsShopViewModelTests {
         vm.itemTapped(.streakKeeper)
         // Yesterday gets filled in by hand before confirming.
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
-        manager.addEvent(BrushingEvent(
+        insertEvent(BrushingEvent(
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
         ))
-        manager.addEvent(BrushingEvent(
+        insertEvent(BrushingEvent(
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
         ))

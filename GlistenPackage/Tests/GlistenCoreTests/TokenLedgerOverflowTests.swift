@@ -68,7 +68,7 @@ struct TokenLedgerOverflowTests {
 
     private func seedExistingData(_ manager: ProfileManager) {
         manager.addProfile(Profile(id: profileID, name: "Existing", birthday: fixedDate))
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: 4, reason: .brushSession, timestamp: fixedDate)
         ])
     }
@@ -125,7 +125,7 @@ struct TokenLedgerOverflowTests {
     func fetchedBalanceUsesTheSameOrderAsTheManager() throws {
         let manager = ProfileManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(1)),
             TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(2))
@@ -145,7 +145,7 @@ struct TokenLedgerOverflowTests {
     func tokenBalanceOfAnOverflowingLedgerLogsAnErrorAndIsZero() {
         let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
@@ -162,7 +162,7 @@ struct TokenLedgerOverflowTests {
     func tokenBalanceOfAnUnderflowingLedgerLogsAnErrorAndIsZero() {
         let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.min, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate)
         ])
@@ -175,7 +175,7 @@ struct TokenLedgerOverflowTests {
     func redeemWithAnOverflowingLedgerThrowsInsufficientTokens() {
         let manager = makeLoggingManager()
         manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
@@ -186,7 +186,7 @@ struct TokenLedgerOverflowTests {
         for dayOffset in [-3, -2, 0] {
             let day = calendar.date(byAdding: .day, value: dayOffset, to: today)!
             for hour in [8, 20] {
-                manager.addEvent(BrushingEvent(
+                insertEvent(BrushingEvent(
                     profileID: profileID,
                     timestamp: calendar.date(byAdding: .hour, value: hour, to: day)!
                 ))
@@ -194,10 +194,11 @@ struct TokenLedgerOverflowTests {
         }
 
         #expect(throws: RewardError.insufficientTokens) {
-            try manager.redeemStreakKeeper(
+            try redeemStreakKeeper(
                 for: profileID,
                 now: calendar.date(byAdding: .hour, value: 21, to: today)!,
-                calendar: calendar
+                calendar: calendar,
+                log: recorder.log
             )
         }
         #expect(overflowEntries.count == 1)

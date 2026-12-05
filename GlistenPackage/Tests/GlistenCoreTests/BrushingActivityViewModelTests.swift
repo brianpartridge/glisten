@@ -128,7 +128,7 @@ struct BrushingActivityViewModelTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -205,9 +205,9 @@ struct BrushingActivityViewModelTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -237,9 +237,9 @@ struct BrushingActivityViewModelTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -254,9 +254,9 @@ struct BrushingActivityViewModelTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile, manager: manager)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)

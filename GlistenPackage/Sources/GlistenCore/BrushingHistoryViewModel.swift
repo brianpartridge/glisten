@@ -54,6 +54,8 @@ public final class BrushingHistoryViewModel {
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profile and its events. The fetch observes the tables.
     @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
     private var storedState = ViewState()
@@ -108,18 +110,23 @@ public final class BrushingHistoryViewModel {
 
     public func deleteEvent(_ event: BrushingEvent) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
-        profileManager.deleteEvent(event)
+        database.write(logging: log, "The event delete failed.") { db in
+            try EventWrites.delete(event.id, in: db)
+        }
         onEventsChanged?()
     }
 
     public func saveEvent(timestamp: Date, existingEvent: BrushingEvent?) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
-        if var existing = existingEvent {
-            existing.timestamp = timestamp
-            profileManager.updateEvent(existing)
+        if let existingEvent {
+            database.write(logging: log, "The event update failed.") { db in
+                try EventWrites.setTimestamp(timestamp, of: existingEvent.id, in: db)
+            }
         } else {
             let newEvent = BrushingEvent(profileID: profileId, timestamp: timestamp)
-            profileManager.addEvent(newEvent)
+            database.write(logging: log, "The event insert failed.") { db in
+                try EventWrites.insert(newEvent, in: db)
+            }
         }
         onEventsChanged?()
     }
