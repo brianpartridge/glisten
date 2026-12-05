@@ -100,19 +100,60 @@ struct UnknownRawValueError: Error, Equatable {
     public var timestamp: Date
     public var photoLocalIdentifier: String?
     public var isStreakKeeper: Bool
+    /// The Photos cloud identifier (`PHCloudIdentifier.archivalStringValue`) of the photo. It is
+    /// the same text on each device, but `photoLocalIdentifier` is local to the device that
+    /// brushed. `nil` when the mapping failed or the event has no photo. Issue #96.
+    public var photoCloudIdentifier: String?
 
     public init(
         id: UUID = UUID(),
         profileID: UUID,
         timestamp: Date,
         photoLocalIdentifier: String? = nil,
-        isStreakKeeper: Bool = false
+        isStreakKeeper: Bool = false,
+        photoCloudIdentifier: String? = nil
     ) {
         self.id = id
         self.profileID = profileID
         self.timestamp = timestamp
         self.photoLocalIdentifier = photoLocalIdentifier
         self.isStreakKeeper = isStreakKeeper
+        self.photoCloudIdentifier = photoCloudIdentifier
+    }
+}
+
+/// One album choice of a profile. Stored in the profileAlbumSelections table with a FK to
+/// profiles. Issue #96.
+///
+/// A profile can have one entry for each device or Photos library. A device uses the first
+/// entry that resolves on it. A save removes each entry that resolves on this device, then adds
+/// the new entry. So two devices with iCloud Photos off, or two parents of a shared brusher, can
+/// each keep their own album. Keep this type free of any account or device column (#12).
+@Table("profileAlbumSelections")
+public struct ProfileAlbumSelection: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var profileID: UUID
+    /// The local identifier of the album on the device that chose it.
+    public var localIdentifier: String
+    /// The Photos cloud identifier (`PHCloudIdentifier.archivalStringValue`) of the album. `nil`
+    /// when the mapping failed, and for a smart album, which has no shared cloud identifier.
+    public var cloudIdentifier: String?
+    /// The `PHAssetCollectionSubtype` raw value of a smart album, for example Favorites. A smart
+    /// album is found by its subtype on each device. `nil` for other albums.
+    public var smartAlbumSubtype: Int?
+
+    public init(
+        id: UUID = UUID(),
+        profileID: UUID,
+        localIdentifier: String,
+        cloudIdentifier: String? = nil,
+        smartAlbumSubtype: Int? = nil
+    ) {
+        self.id = id
+        self.profileID = profileID
+        self.localIdentifier = localIdentifier
+        self.cloudIdentifier = cloudIdentifier
+        self.smartAlbumSubtype = smartAlbumSubtype
     }
 }
 

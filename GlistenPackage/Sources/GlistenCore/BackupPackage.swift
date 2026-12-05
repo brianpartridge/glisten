@@ -133,6 +133,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         var profiles: [Profile]
         var events: [BrushingEvent]
         var entries: [TokenLedgerEntry]
+        var albumSelections: [ProfileAlbumSelection] = []
 
         var summary: BackupSummary {
             BackupSummary(
@@ -462,11 +463,12 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
                     manifest: manifest,
                     profiles: try Profile.order(by: \.id).fetchAll(db),
                     events: try BrushingEvent.order(by: \.id).fetchAll(db),
-                    entries: try TokenLedgerEntry.order(by: \.id).fetchAll(db)
+                    entries: try TokenLedgerEntry.order(by: \.id).fetchAll(db),
+                    albumSelections: try RestoreComparison.albumSelections(in: db)
                 )
             }
         } catch {
-            // For example, an enum value that this version does not know.
+            // For example, an enum value that this version does not know, or a repeated album selection id.
             throw BackupPackageError.damaged("Some of its data cannot be read by this version of Glisten.")
         }
     }
@@ -491,7 +493,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
     /// Makes the database hold exactly the staged rows, and writes only the rows that differ.
     ///
     /// Call it inside one write transaction. First it inserts or updates the new and changed
-    /// rows: profiles, then events, then ledger entries. Then it deletes the live rows that are
+    /// rows: profiles, then album selections, then events, then ledger entries. Then it deletes the live rows that are
     /// not in the backup: ledger entries, then events, then profiles. A row that is equal to
     /// its backup row is not written, so iCloud sync sends only real changes.
     ///
@@ -510,6 +512,7 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
             profile.celebratedStreakStart = profile.celebratedStreakStart.map(ExportV2.storedDate)
             try Profile.upsert { profile }.execute(db)
         }
+        try RestoreComparison.restoreAlbumSelections(staged.albumSelections, in: db)
         // Write all events before the ledger, because a ledger entry can link to an event.
         for var event in staged.events {
             if let live = liveEvents[event.id], RestoreComparison.isEqual(live, event) { continue }

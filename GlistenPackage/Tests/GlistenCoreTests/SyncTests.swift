@@ -62,6 +62,13 @@ struct SyncSchemaTests {
         "tokenLedgerEntries": ["id", "profileID", "amount", "reason", "timestamp", "brushingEventID"]
     ]
 
+    /// The columns of each table that a migration created after sync was added, as created. Do
+    /// not change an entry. A column that a later migration adds to one of these tables obeys
+    /// the same rule as a column after `frozenBaseline`.
+    private static let tablesAddedAfterTheBaseline: [String: Set<String>] = [
+        "profileAlbumSelections": ["id", "profileID", "localIdentifier", "cloudIdentifier", "smartAlbumSubtype"]
+    ]
+
     /// CloudKit system field names, and the prefix that SQLiteData uses for its own objects.
     private static let reservedNames: Set<String> = [
         "recordname", "recordid", "recordtype", "creationdate", "modificationdate",
@@ -146,7 +153,10 @@ struct SyncSchemaTests {
     @Test
     func columnsAfterTheBaselineAreNullableOrReplaceOnConflict() throws {
         for table in try userTables() {
-            let baseline = try #require(Self.frozenBaseline[table], "\(table) is not in the frozen baseline")
+            let baseline = try #require(
+                Self.frozenBaseline[table] ?? Self.tablesAddedAfterTheBaseline[table],
+                "\(table) is not in the frozen baseline or in the added tables"
+            )
             let sql = try database.read { db in
                 try String.fetchOne(db, sql: "SELECT sql FROM sqlite_schema WHERE name = ?", arguments: [table]) ?? ""
             }

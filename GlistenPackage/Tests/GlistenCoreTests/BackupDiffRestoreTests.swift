@@ -77,11 +77,11 @@ struct BackupDiffRestoreTests {
         )
     }
 
-    /// Counts each insert, update, and delete on the three tables with temporary triggers.
+    /// Counts each insert, update, and delete on each synced table with temporary triggers.
     private func installWriteCounter() throws {
         try database.write { db in
             try db.execute(sql: "CREATE TEMP TABLE writeLog (seq INTEGER PRIMARY KEY AUTOINCREMENT, tableName TEXT, kind TEXT, rowID TEXT)")
-            for table in ["profiles", "brushingEvents", "tokenLedgerEntries"] {
+            for table in GlistenSync.tableNames {
                 for kind in ["INSERT", "UPDATE", "DELETE"] {
                     let row = kind == "DELETE" ? "OLD" : "NEW"
                     try db.execute(sql: """
@@ -215,6 +215,48 @@ struct BackupDiffRestoreTests {
         #expect(entry != nil)
         #expect(entry?.brushingEventID == nil)
         #expect(manager.events(for: noahID).map(\.id) == [event2ID])
+    }
+
+    @Test
+    func packageRestoreWritesOnlyTheAlbumSelectionsThatDiffer() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let manager = ProfileManager()
+        seed(manager)
+        let changed = UUID(-31)
+        let removed = UUID(-32)
+        let added = UUID(-33)
+        let unchanged = UUID(-34)
+        try database.write { db in
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection(id: changed, profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-1")
+                ProfileAlbumSelection(id: removed, profileID: noahID, localIdentifier: "album-2")
+                ProfileAlbumSelection(id: unchanged, profileID: noahID, localIdentifier: "smart", smartAlbumSubtype: 203)
+            }
+            .execute(db)
+        }
+        let package = try writeBackup(manager, in: directory)
+
+        try database.write { db in
+            try ProfileAlbumSelection.find(changed).update { $0.cloudIdentifier = #bind(nil) }.execute(db)
+            try ProfileAlbumSelection.find(removed).delete().execute(db)
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection(id: added, profileID: emmaID, localIdentifier: "album-3")
+            }
+            .execute(db)
+        }
+        try installWriteCounter()
+
+        try importBackup(manager, package, in: directory)
+
+        #expect(Set(try writeLog()) == [
+            "profileAlbumSelections UPDATE \(changed.uuidString.lowercased())",
+            "profileAlbumSelections INSERT \(removed.uuidString.lowercased())",
+            "profileAlbumSelections DELETE \(added.uuidString.lowercased())"
+        ])
+        let selections = try database.read { try ProfileAlbumSelection.order(by: \.id).fetchAll($0) }
+        #expect(Set(selections.map(\.id)) == [changed, removed, unchanged])
+        #expect(selections.first { $0.id == changed }?.cloudIdentifier == "cloud-1")
     }
 
     // MARK: - JSON

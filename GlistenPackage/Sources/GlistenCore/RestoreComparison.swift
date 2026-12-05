@@ -66,4 +66,36 @@ enum RestoreComparison {
             try Profile.find(id).delete().execute(db)
         }
     }
+
+    // MARK: Album selections
+
+    /// Two staged album selections have one id. SQLite keeps TEXT ids that differ only in letter
+    /// case as two rows, but they decode to one UUID, and the upserts would merge them.
+    struct DuplicateAlbumSelectionID: Error {}
+
+    /// The album selections of a staged copy, in id order. Throws when an id is there more
+    /// than one time.
+    static func albumSelections(in db: Database) throws -> [ProfileAlbumSelection] {
+        let selections = try ProfileAlbumSelection.order(by: \.id).fetchAll(db)
+        guard Set(selections.map(\.id)).count == selections.count else {
+            throw DuplicateAlbumSelectionID()
+        }
+        return selections
+    }
+
+    /// Makes the album selections hold exactly `staged`, and writes only the rows that differ.
+    ///
+    /// Call it inside the restore's write transaction, after the profiles are written and before
+    /// `deleteRows`. The rows come from a copy that was migrated to the current schema, so a
+    /// full-row upsert carries every column, as in `BackupPackage.replaceAll`. A selection of a
+    /// profile that the restore deletes goes with that profile through the foreign key.
+    static func restoreAlbumSelections(_ staged: [ProfileAlbumSelection], in db: Database) throws {
+        let live = Dictionary(uniqueKeysWithValues: try ProfileAlbumSelection.fetchAll(db).map { ($0.id, $0) })
+        for selection in staged where live[selection.id] != selection {
+            try ProfileAlbumSelection.upsert { selection }.execute(db)
+        }
+        for id in Set(live.keys).subtracting(staged.map(\.id)) {
+            try ProfileAlbumSelection.find(id).delete().execute(db)
+        }
+    }
 }
