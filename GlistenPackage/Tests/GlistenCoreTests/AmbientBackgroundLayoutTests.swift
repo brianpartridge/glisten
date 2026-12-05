@@ -177,4 +177,114 @@ struct AmbientBackgroundLayoutTests {
         #expect(orbs.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite && $0.diameter == 0 })
         #expect(particles.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite })
     }
+
+    // MARK: - Parallax
+
+    @Test func depthGroups() {
+        #expect(AmbientBackgroundLayout.Orb.depth == .far)
+        let depths = AmbientBackgroundLayout.particles.map(\.depth)
+        #expect(depths == [.near, .near, .middle, .middle, .near, .near])
+    }
+
+    @Test(arguments: times)
+    func zeroTiltChangesNothing(time: TimeInterval) {
+        let size = Self.phoneSize
+        #expect(
+            AmbientBackgroundLayout.orbPlacements(in: size, time: time, animated: true, tilt: .zero)
+                == AmbientBackgroundLayout.orbPlacements(in: size, time: time, animated: true)
+        )
+        #expect(
+            AmbientBackgroundLayout.particlePlacements(in: size, time: time, animated: true, tilt: .zero)
+                == AmbientBackgroundLayout.particlePlacements(in: size, time: time, animated: true)
+        )
+    }
+
+    @Test(arguments: times)
+    func tiltMovesOrbsByTheFarOffset(time: TimeInterval) throws {
+        let tilt = ParallaxTilt(x: 0.5, y: -1)
+        let still = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: time, animated: true)
+        let tilted = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: time, animated: true, tilt: tilt)
+        let offset = ParallaxCalculations.offset(for: tilt, depth: .far)
+        try #require(still.count == tilted.count)
+        for (before, after) in zip(still, tilted) {
+            #expect(isClose(Double(after.center.x - before.center.x), Double(offset.width)))
+            #expect(isClose(Double(after.center.y - before.center.y), Double(offset.height)))
+            #expect(after.diameter == before.diameter)
+        }
+    }
+
+    @Test(arguments: times)
+    func tiltMovesEachParticleByTheOffsetOfItsGroup(time: TimeInterval) throws {
+        let tilt = ParallaxTilt(x: -1, y: 0.75)
+        let still = AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: time, animated: true)
+        let tilted = AmbientBackgroundLayout.particlePlacements(
+            in: Self.phoneSize, time: time, animated: true, tilt: tilt
+        )
+        try #require(still.count == AmbientBackgroundLayout.particles.count)
+        try #require(tilted.count == AmbientBackgroundLayout.particles.count)
+        for index in still.indices {
+            let depth = AmbientBackgroundLayout.particles[index].depth
+            let offset = ParallaxCalculations.offset(for: tilt, depth: depth)
+            #expect(isClose(Double(tilted[index].center.x - still[index].center.x), Double(offset.width)))
+            #expect(isClose(Double(tilted[index].center.y - still[index].center.y), Double(offset.height)))
+            #expect(tilted[index].rotation == still[index].rotation)
+        }
+    }
+
+    @Test func sharpSymbolsMoveMoreThanBlurredSymbolsAndGlow() throws {
+        let tilt = ParallaxTilt(x: 1, y: 0)
+        let still = AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: 0, animated: true)
+        let tilted = AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: 0, animated: true, tilt: tilt)
+        let orbStill = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: 0, animated: true)
+        let orbTilted = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: 0, animated: true, tilt: tilt)
+        let sharp = Double(tilted[0].center.x - still[0].center.x)
+        let blurred = Double(tilted[2].center.x - still[2].center.x)
+        let glow = Double(try #require(orbTilted.first).center.x - (try #require(orbStill.first)).center.x)
+        #expect(isClose(sharp, 16))
+        #expect(glow < blurred)
+        #expect(blurred < sharp)
+    }
+
+    @Test func fullTiltKeepsEachElementOnTheScreen() {
+        let tilts = [ParallaxTilt(x: 1, y: 1), ParallaxTilt(x: -1, y: -1), ParallaxTilt(x: 1, y: -1), ParallaxTilt(x: -1, y: 1)]
+        for tilt in tilts {
+            for step in 0 ..< 100 {
+                let time = Double(step) * 0.71
+                let orbs = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: time, animated: true, tilt: tilt)
+                let particles = AmbientBackgroundLayout.particlePlacements(
+                    in: Self.phoneSize, time: time, animated: true, tilt: tilt
+                )
+                for center in orbs.map(\.center) + particles.map(\.center) {
+                    #expect((0 ... Self.width).contains(Double(center.x)))
+                    #expect((0 ... Self.height).contains(Double(center.y)))
+                }
+            }
+        }
+    }
+
+    @Test(arguments: times)
+    func withNoAnimationTheTiltHasNoEffect(time: TimeInterval) {
+        let tilt = ParallaxTilt(x: 1, y: -1)
+        #expect(
+            AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: time, animated: false, tilt: tilt)
+                == AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: time, animated: false)
+        )
+        #expect(
+            AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: time, animated: false, tilt: tilt)
+                == AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: time, animated: false)
+        )
+    }
+
+    @Test func tiltUsesTheGivenConfiguration() throws {
+        let configuration = ParallaxConfiguration(maximumOffset: 8, farFactor: 0.5, middleFactor: 0.75, nearFactor: 1)
+        let tilt = ParallaxTilt(x: 1, y: 1)
+        let still = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: 2, animated: true)
+        let tilted = AmbientBackgroundLayout.orbPlacements(
+            in: Self.phoneSize, time: 2, animated: true, tilt: tilt, configuration: configuration
+        )
+        let before = try #require(still.first)
+        let after = try #require(tilted.first)
+        #expect(isClose(Double(after.center.x - before.center.x), 4))
+        #expect(isClose(Double(after.center.y - before.center.y), 4))
+    }
 }
