@@ -66,7 +66,9 @@ struct SyncSchemaTests {
     /// not change an entry. A column that a later migration adds to one of these tables obeys
     /// the same rule as a column after `frozenBaseline`.
     private static let tablesAddedAfterTheBaseline: [String: Set<String>] = [
-        "profileAlbumSelections": ["id", "profileID", "localIdentifier", "cloudIdentifier", "smartAlbumSubtype"]
+        "profileAlbumSelections": [
+            "id", "profileID", "localIdentifier", "cloudIdentifier", "smartAlbumSubtype", "createdAt"
+        ]
     ]
 
     /// CloudKit system field names, and the prefix that SQLiteData uses for its own objects.

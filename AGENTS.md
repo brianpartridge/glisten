@@ -330,7 +330,7 @@ Tables (all `STRICT`, UUID text primary keys):
 | `profiles` | One row per child | `BrushingReminder` is stored as six flat columns. `imageRevealStyle` and `tintColor` (TEXT) allow NULL. A NULL reads as `.bubbles` and `.blue` (issue #91). `lastCelebratedMilestone` (INTEGER, NOT NULL, default 0) and `celebratedStreakStart` (TEXT, nullable) are the milestone record: the largest celebrated streak milestone and the first day of the streak that celebrated it |
 | `brushingEvents` | One row per brush | FK to `profiles`, cascade delete. `isStreakKeeper` marks synthetic events. `photoCloudIdentifier` (nullable) is the Photos cloud identifier of the photo (issue #96). Nothing writes it yet |
 | `tokenLedgerEntries` | Token credits and debits | FK to `profiles`, cascade delete. `brushingEventID` is set to NULL when the event is deleted |
-| `profileAlbumSelections` | Album choices of a profile, one for each device or library (issue #96) | FK to `profiles`, cascade delete. `localIdentifier`, `cloudIdentifier` (nullable), `smartAlbumSubtype` (nullable). No account or device column. Nothing writes it yet |
+| `profileAlbumSelections` | Album choices of a profile, one for each device or library (issue #96) | FK to `profiles`, cascade delete. `localIdentifier`, `cloudIdentifier` (nullable), `smartAlbumSubtype` (nullable), `createdAt` (nullable, the newest entry that resolves wins). No account or device column. Nothing writes it yet |
 
 Rules:
 

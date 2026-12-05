@@ -125,7 +125,7 @@ struct UnknownRawValueError: Error, Equatable {
 /// One album choice of a profile. Stored in the profileAlbumSelections table with a FK to
 /// profiles. Issue #96.
 ///
-/// A profile can have one entry for each device or Photos library. A device uses the first
+/// A profile can have one entry for each device or Photos library. A device uses the newest
 /// entry that resolves on it. A save removes each entry that resolves on this device, then adds
 /// the new entry. So two devices with iCloud Photos off, or two parents of a shared brusher, can
 /// each keep their own album. Keep this type free of any account or device column (#12).
@@ -141,19 +141,24 @@ public struct ProfileAlbumSelection: Identifiable, Codable, Equatable, Sendable 
     /// The `PHAssetCollectionSubtype` raw value of a smart album, for example Favorites. A smart
     /// album is found by its subtype on each device. `nil` for other albums.
     public var smartAlbumSubtype: Int?
+    /// When the entry was saved. When more than one entry resolves on a device, the newest wins.
+    /// Nullable, as each column added for sync.
+    public var createdAt: Date?
 
     public init(
         id: UUID = UUID(),
         profileID: UUID,
         localIdentifier: String,
         cloudIdentifier: String? = nil,
-        smartAlbumSubtype: Int? = nil
+        smartAlbumSubtype: Int? = nil,
+        createdAt: Date? = nil
     ) {
         self.id = id
         self.profileID = profileID
         self.localIdentifier = localIdentifier
         self.cloudIdentifier = cloudIdentifier
         self.smartAlbumSubtype = smartAlbumSubtype
+        self.createdAt = createdAt
     }
 }
 

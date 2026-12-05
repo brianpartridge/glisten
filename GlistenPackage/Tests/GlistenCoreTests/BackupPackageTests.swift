@@ -109,7 +109,8 @@ struct BackupPackageTests {
             try database.write { db in
                 try ProfileAlbumSelection.insert {
                     ProfileAlbumSelection(
-                        id: UUID(-31), profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-album-1"
+                        id: UUID(-31), profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-album-1",
+                        createdAt: Fixed.brush1
                     )
                     ProfileAlbumSelection(id: UUID(-32), profileID: noahID, localIdentifier: "smart-1", smartAlbumSubtype: 203)
                 }

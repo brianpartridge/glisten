@@ -295,7 +295,8 @@ enum GlistenSchema {
                     "profileID" TEXT NOT NULL REFERENCES "profiles"("id") ON DELETE CASCADE,
                     "localIdentifier" TEXT NOT NULL DEFAULT '',
                     "cloudIdentifier" TEXT,
-                    "smartAlbumSubtype" INTEGER
+                    "smartAlbumSubtype" INTEGER,
+                    "createdAt" TEXT
                 ) STRICT
                 """)
                 .execute(db)

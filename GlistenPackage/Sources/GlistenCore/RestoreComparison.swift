@@ -43,6 +43,12 @@ enum RestoreComparison {
         return event
     }
 
+    static func normalized(_ selection: ProfileAlbumSelection) -> ProfileAlbumSelection {
+        var selection = selection
+        selection.createdAt = selection.createdAt.map(rounded)
+        return selection
+    }
+
     static func normalized(_ entry: TokenLedgerEntry) -> TokenLedgerEntry {
         var entry = entry
         entry.timestamp = rounded(entry.timestamp)
@@ -93,7 +99,10 @@ enum RestoreComparison {
         // Read through the duplicate check: a repeated live id would trap in
         // `Dictionary(uniqueKeysWithValues:)`. A throw rolls the restore back.
         let live = Dictionary(uniqueKeysWithValues: try albumSelections(in: db).map { ($0.id, $0) })
-        for selection in staged where live[selection.id] != selection {
+        // Compare before `storedDate`: the comparison rounds each date to its millisecond.
+        for var selection in staged {
+            if let current = live[selection.id], normalized(current) == normalized(selection) { continue }
+            selection.createdAt = selection.createdAt.map(ExportV2.storedDate)
             try ProfileAlbumSelection.upsert { selection }.execute(db)
         }
         for id in Set(live.keys).subtracting(staged.map(\.id)) {

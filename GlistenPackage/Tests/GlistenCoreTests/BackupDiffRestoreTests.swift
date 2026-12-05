@@ -229,9 +229,13 @@ struct BackupDiffRestoreTests {
         let unchanged = UUID(-34)
         try database.write { db in
             try ProfileAlbumSelection.insert {
-                ProfileAlbumSelection(id: changed, profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-1")
+                ProfileAlbumSelection(
+                    id: changed, profileID: emmaID, localIdentifier: "album-1", cloudIdentifier: "cloud-1", createdAt: Fixed.brush1
+                )
                 ProfileAlbumSelection(id: removed, profileID: noahID, localIdentifier: "album-2")
-                ProfileAlbumSelection(id: unchanged, profileID: noahID, localIdentifier: "smart", smartAlbumSubtype: 203)
+                ProfileAlbumSelection(
+                    id: unchanged, profileID: noahID, localIdentifier: "smart", smartAlbumSubtype: 203, createdAt: Fixed.brush2
+                )
             }
             .execute(db)
         }

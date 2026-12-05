@@ -34,7 +34,9 @@ struct PhotoCloudSchemaTests {
     func albumSelectionsRoundTripEveryColumn() throws {
         try addProfile()
         let selections = [
-            ProfileAlbumSelection(id: UUID(-11), profileID: profileID, localIdentifier: "album-1", cloudIdentifier: "cloud-1"),
+            ProfileAlbumSelection(
+                id: UUID(-11), profileID: profileID, localIdentifier: "album-1", cloudIdentifier: "cloud-1", createdAt: testNow
+            ),
             ProfileAlbumSelection(id: UUID(-12), profileID: profileID, localIdentifier: "smart-1", smartAlbumSubtype: 203)
         ]
         try database.write { db in
