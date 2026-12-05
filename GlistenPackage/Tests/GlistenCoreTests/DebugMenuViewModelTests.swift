@@ -170,12 +170,12 @@ struct DebugMenuViewModelTests {
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1)))
         let viewModel = makeViewModel(manager: manager)
         try currentDatabase.write { db in
-            try db.execute(sql: """
+            try #sql("""
                 CREATE TEMP TRIGGER "failEventInsert" BEFORE INSERT ON "brushingEvents"
                 BEGIN
                     SELECT RAISE(ABORT, 'test: event insert fails');
                 END
-                """)
+                """).execute(db)
         }
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
