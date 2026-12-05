@@ -291,7 +291,12 @@ func waitUntil(
         }
         return nil
     }
-    guard isMet == true else {
+    // The deadline uses wall time, but a change reaches `condition` only through main actor
+    // jobs. When parallel tests keep the main actor busy, a job can wait in the queue past the
+    // deadline, also when its signal came in time. This function resumes on the main actor after
+    // the jobs that were already in the queue at the deadline, so one last check sees each change
+    // that was sent in time.
+    guard isMet == true || condition() else {
         throw WaitTimeoutError("a condition", timeout: timeout, sourceLocation: sourceLocation)
     }
 }
