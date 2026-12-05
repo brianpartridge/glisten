@@ -241,6 +241,33 @@ struct StreakMilestoneEvaluateTests {
         #expect(restored == 3)
     }
 
+    /// On 2019-05-01, the Japanese calendar changed era from Heisei to Reiwa. The days from
+    /// April 28 to the gap on May 1 are still 3.
+    @Test func restoredStreakLengthCountsAcrossAnEraChange() throws {
+        var calendar = Calendar(identifier: .japanese)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        func start(month: Int, day: Int) throws -> Date {
+            calendar.startOfDay(for: try #require(gregorian.date(from: DateComponents(year: 2019, month: month, day: day, hour: 12))))
+        }
+        let opportunity = StreakKeeperCalculations.Opportunity(
+            gapDay: try start(month: 5, day: 1),
+            existingBrushCount: 0,
+            syntheticEventsNeeded: 2,
+            brokenStreakLength: 3,
+            currentRunLength: 0
+        )
+
+        let restored = StreakMilestoneWrites.restoredStreakLength(
+            repairedGap: opportunity,
+            currentStreakStart: try start(month: 4, day: 28),
+            calendar: calendar
+        )
+
+        #expect(restored == 3)
+    }
+
     @Test func restoredStreakLengthIsCappedAtTheHeldDays() {
         let opportunity = gap(-3, brokenStreakLength: 7)
         func restored(startOffset: Int?) -> Int {

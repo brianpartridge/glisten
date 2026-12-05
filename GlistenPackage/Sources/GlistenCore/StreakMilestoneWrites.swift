@@ -91,12 +91,17 @@ public enum StreakMilestoneWrites {
         calendar: Calendar
     ) -> Int {
         guard let repairedGap, let currentStreakStart else { return 0 }
-        // Count calendar days by their day number, not by the time between two dates. A day
-        // that daylight saving time shortens is still one day.
-        guard let start = calendar.ordinality(of: .day, in: .era, for: currentStreakStart),
-              let gapDay = calendar.ordinality(of: .day, in: .era, for: repairedGap.gapDay),
-              start <= gapDay
-        else { return 0 }
-        return min(repairedGap.brokenStreakLength, gapDay - start)
+        // Step one calendar day at a time. A day that daylight saving time shortens is still one
+        // day, and an era change in the calendar does not reset the count. The loop stops at the
+        // broken streak length, so it is short.
+        let gapDay = calendar.startOfDay(for: repairedGap.gapDay)
+        var day = calendar.startOfDay(for: currentStreakStart)
+        var heldDays = 0
+        while day < gapDay, heldDays < repairedGap.brokenStreakLength,
+              let next = calendar.date(byAdding: .day, value: 1, to: day) {
+            day = calendar.startOfDay(for: next)
+            heldDays += 1
+        }
+        return day <= gapDay ? heldDays : 0
     }
 }
