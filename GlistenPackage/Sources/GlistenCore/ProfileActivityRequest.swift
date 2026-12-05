@@ -19,7 +19,7 @@ struct ProfileActivityRequest: FetchKeyRequest {
         var profile: Profile?
         /// The events of the profile, the newest first.
         var events: [BrushingEvent] = []
-        /// See `ProfileManager.balance(of:)`.
+        /// See `TokenLedger.balance(of:log:)`.
         var tokenBalance = 0
     }
 
@@ -29,17 +29,9 @@ struct ProfileActivityRequest: FetchKeyRequest {
         @Dependency(\.glistenLog) var log
         return try Value(
             profile: Profile.find(profileID).fetchOne(db),
-            events: BrushingEvent
-                .where { $0.profileID.eq(profileID) }
-                .order { $0.timestamp.desc() }
-                .fetchAll(db),
-            // Newest first, the same order as `ProfileManager.tokenBalance(for:)`. A sum that
-            // overflows on the way gives 0, so the order must match.
-            tokenBalance: ProfileManager.balance(
-                of: TokenLedgerEntry
-                    .where { $0.profileID.eq(profileID) }
-                    .order { $0.timestamp.desc() }
-                    .fetchAll(db),
+            events: BrushingEvent.forProfile(profileID).fetchAll(db),
+            tokenBalance: TokenLedger.balance(
+                of: TokenLedgerEntry.forProfile(profileID).fetchAll(db),
                 log: log
             )
         )

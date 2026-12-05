@@ -26,10 +26,7 @@ public struct BrushSave: Equatable, Sendable {
         }
         .execute(db)
 
-        let allEvents = try BrushingEvent
-            .where { $0.profileID.eq(event.profileID) }
-            .order { $0.timestamp.desc() }
-            .fetchAll(db)
+        let allEvents = try BrushingEvent.forProfile(event.profileID).fetchAll(db)
         let entries = TokenCalculations.entries(
             profileID: event.profileID,
             brushingEventID: event.id,

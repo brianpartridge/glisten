@@ -104,18 +104,7 @@ public final class ProfileManager {
     public func events(for profileID: UUID) -> [BrushingEvent] {
         log.withErrorLogging(.database, "The event read failed. Returns no events.") {
             try database.read { db in
-                try BrushingEvent
-                    .where { $0.profileID.eq(profileID) }
-                    .order { $0.timestamp.desc() }
-                    .fetchAll(db)
-            }
-        } ?? []
-    }
-
-    public func allEvents() -> [BrushingEvent] {
-        log.withErrorLogging(.database, "The read of all events failed. Returns no events.") {
-            try database.read { db in
-                try BrushingEvent.order { $0.timestamp.desc() }.fetchAll(db)
+                try BrushingEvent.forProfile(profileID).fetchAll(db)
             }
         } ?? []
     }
@@ -147,36 +136,13 @@ public final class ProfileManager {
     // MARK: - Token Ledger
 
     public func tokenBalance(for profileID: UUID) -> Int {
-        Self.balance(of: ledgerEntries(for: profileID), log: log)
-    }
-
-    /// The sum of the amounts, and at least 0. If a sum overflows `Int`, the ledger is bad:
-    /// this logs an error and gives 0, so nothing can be spent and the app does not stop. A bad
-    /// ledger can come from iCloud sync or a restore, so it is a runtime error.
-    nonisolated static func balance(of entries: [TokenLedgerEntry], log: GlistenLog) -> Int {
-        var sum = 0
-        for entry in entries {
-            let (next, overflow) = sum.addingReportingOverflow(entry.amount)
-            guard !overflow else {
-                log.error(
-                    .database,
-                    "Token ledger sum overflow. Using a balance of 0.",
-                    privateDetail: "profile \(entry.profileID)"
-                )
-                return 0
-            }
-            sum = next
-        }
-        return max(0, sum)
+        TokenLedger.balance(of: ledgerEntries(for: profileID), log: log)
     }
 
     public func ledgerEntries(for profileID: UUID) -> [TokenLedgerEntry] {
         log.withErrorLogging(.database, "The ledger read failed. Returns no entries.") {
             try database.read { db in
-                try TokenLedgerEntry
-                    .where { $0.profileID.eq(profileID) }
-                    .order { $0.timestamp.desc() }
-                    .fetchAll(db)
+                try TokenLedgerEntry.forProfile(profileID).fetchAll(db)
             }
         } ?? []
     }
@@ -220,9 +186,7 @@ public final class ProfileManager {
         let log = log
 
         return try database.write { db in
-            let allEvents = try BrushingEvent
-                .where { $0.profileID.eq(profileID) }
-                .fetchAll(db)
+            let allEvents = try BrushingEvent.forProfile(profileID).fetchAll(db)
 
             guard let opportunity = StreakKeeperCalculations.opportunity(
                 events: allEvents,
@@ -232,10 +196,8 @@ public final class ProfileManager {
                 throw RewardError.streakKeeperNotEligible
             }
 
-            let entries = try TokenLedgerEntry
-                .where { $0.profileID.eq(profileID) }
-                .fetchAll(db)
-            let balance = Self.balance(of: entries, log: log)
+            let entries = try TokenLedgerEntry.forProfile(profileID).fetchAll(db)
+            let balance = TokenLedger.balance(of: entries, log: log)
             guard balance >= cost else {
                 throw RewardError.insufficientTokens
             }
@@ -464,7 +426,7 @@ public final class ProfileManager {
     private func loadProfiles() {
         log.withErrorLogging(.database, "The profile load failed. The profile list does not change.") {
             profiles = try database.read { db in
-                try Profile.fetchAll(db)
+                try Profile.inListOrder.fetchAll(db)
             }
         }
     }

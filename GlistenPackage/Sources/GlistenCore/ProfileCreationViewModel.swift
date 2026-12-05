@@ -186,7 +186,7 @@ public final class ProfileCreationViewModel: Identifiable {
         Task {
             let granted = await notificationScheduler.requestPermissionIfNeeded()
             if granted {
-                notificationScheduler.rescheduleAll(profiles: profileManager.profiles, events: profileManager.allEvents())
+                notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
             }
         }
     }

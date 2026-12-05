@@ -16,7 +16,7 @@ public enum TestNotificationResult: Equatable, Sendable {
 
 @MainActor
 public protocol NotificationScheduler: AnyObject {
-    func rescheduleAll(profiles: [Profile], events: [BrushingEvent])
+    func rescheduleAll(profiles: [Profile])
     func removeNotifications(for profileId: UUID)
     func requestPermissionIfNeeded() async -> Bool
     /// Asks for permission, then shows one evening reminder for the profile a few seconds later.
@@ -48,7 +48,7 @@ public final class FakeNotificationScheduler: NotificationScheduler {
         self.permissionGranted = permissionGranted
     }
 
-    public func rescheduleAll(profiles: [Profile], events: [BrushingEvent]) {
+    public func rescheduleAll(profiles: [Profile]) {
         rescheduleAllCallCount += 1
     }
 
@@ -93,9 +93,9 @@ public final class RealNotificationScheduler {
 
     /// Replaces all pending reminders with one repeating request per enabled reminder.
     ///
-    /// `events` is not used. A reminder is always scheduled, because a repeating trigger
+    /// A reminder is always scheduled, because a repeating trigger
     /// that is not added does not come back until the next call.
-    public func rescheduleAll(profiles: [Profile], events: [BrushingEvent]) {
+    public func rescheduleAll(profiles: [Profile]) {
         center.removeAllPendingNotificationRequests()
         for profile in profiles {
             scheduleReminders(for: profile)

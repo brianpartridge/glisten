@@ -287,7 +287,7 @@ struct BackupPackageTests {
         try importBackup(manager, package, folders: folders)
 
         #expect(manager.profiles.map(\.name) == ["Emma"])
-        #expect(manager.allEvents().isEmpty)
+        #expect(try database.read { try BrushingEvent.fetchCount($0) } == 0)
     }
 
     // MARK: - T4 Newer schema

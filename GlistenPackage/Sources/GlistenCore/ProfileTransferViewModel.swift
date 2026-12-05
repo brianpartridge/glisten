@@ -253,7 +253,7 @@ public final class ProfileTransferViewModel {
     /// Runs the confirmed restore. The restore owns the folder of the picked copy: it takes
     /// the folder from `pickedDirectory`, so no other action can remove it while the sync
     /// before the restore runs, and the cleanup removes only that folder.
-    public func importConfirmed() async { // swiftlint:disable:this function_body_length
+    public func importConfirmed() async {
         guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil
         let restoreDirectory = pickedDirectory
@@ -297,10 +297,7 @@ public final class ProfileTransferViewModel {
                     appBuild: appBuild
                 )
             }
-            notificationScheduler.rescheduleAll(
-                profiles: profileManager.profiles,
-                events: profileManager.allEvents()
-            )
+            notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
             state.profileCount = profileManager.profiles.count
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "

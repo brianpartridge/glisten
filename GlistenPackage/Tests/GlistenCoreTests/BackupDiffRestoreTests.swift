@@ -126,7 +126,7 @@ struct BackupDiffRestoreTests {
         try importBackup(manager, package, in: directory)
 
         #expect(manager.profiles.map(\.name).sorted() == ["Emma", "Noah"])
-        #expect(manager.allEvents().map(\.id).sorted { $0.uuidString < $1.uuidString } == [event1ID, event2ID])
+        #expect(Set(try database.read { try BrushingEvent.fetchAll($0) }.map(\.id)) == [event1ID, event2ID])
         let entries = try database.read { try TokenLedgerEntry.fetchAll($0) }
         #expect(Set(entries.map(\.id)) == [entry1ID, entry2ID])
     }
