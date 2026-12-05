@@ -73,8 +73,8 @@ enum RestoreComparison {
     /// case as two rows, but they decode to one UUID, and the upserts would merge them.
     struct DuplicateAlbumSelectionID: Error {}
 
-    /// The album selections of a staged copy, in id order. Throws when an id is there more
-    /// than one time.
+    /// The album selections of a staged copy or the live database, in id order. Throws when an
+    /// id is there more than one time.
     static func albumSelections(in db: Database) throws -> [ProfileAlbumSelection] {
         let selections = try ProfileAlbumSelection.order(by: \.id).fetchAll(db)
         guard Set(selections.map(\.id)).count == selections.count else {
@@ -90,7 +90,9 @@ enum RestoreComparison {
     /// full-row upsert carries every column, as in `BackupPackage.replaceAll`. A selection of a
     /// profile that the restore deletes goes with that profile through the foreign key.
     static func restoreAlbumSelections(_ staged: [ProfileAlbumSelection], in db: Database) throws {
-        let live = Dictionary(uniqueKeysWithValues: try ProfileAlbumSelection.fetchAll(db).map { ($0.id, $0) })
+        // Read through the duplicate check: a repeated live id would trap in
+        // `Dictionary(uniqueKeysWithValues:)`. A throw rolls the restore back.
+        let live = Dictionary(uniqueKeysWithValues: try albumSelections(in: db).map { ($0.id, $0) })
         for selection in staged where live[selection.id] != selection {
             try ProfileAlbumSelection.upsert { selection }.execute(db)
         }

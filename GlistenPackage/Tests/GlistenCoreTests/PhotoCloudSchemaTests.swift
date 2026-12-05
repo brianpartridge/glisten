@@ -121,6 +121,27 @@ struct PhotoCloudSchemaTests {
         }
     }
 
+    /// A repeated live id throws, so the restore rolls back and does not trap.
+    @Test
+    func restoreOfAlbumSelectionsThrowsForARepeatedLiveID() throws {
+        try addProfile()
+        let id = UUID(-11).uuidString
+        let profile = profileID.uuidString.lowercased()
+        try database.write { db in
+            try #sql("""
+                INSERT INTO "profileAlbumSelections" ("id", "profileID", "localIdentifier")
+                VALUES (\(bind: id.lowercased()), \(bind: profile), 'album-1'),
+                       (\(bind: id.uppercased()), \(bind: profile), 'album-2')
+                """)
+                .execute(db)
+        }
+
+        #expect(throws: RestoreComparison.DuplicateAlbumSelectionID.self) {
+            try database.write { try RestoreComparison.restoreAlbumSelections([], in: $0) }
+        }
+        #expect(try database.read { try ProfileAlbumSelection.fetchCount($0) } == 2)
+    }
+
     @Test
     func stagedAlbumSelectionsAreInIDOrder() throws {
         try addProfile()
