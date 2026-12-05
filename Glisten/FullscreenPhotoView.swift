@@ -198,6 +198,11 @@ struct ZoomableImageView: View {
                     }
                 }
                 .accessibilityAction(.escape) {
+                    // Both dismiss paths close only at scale 1, so reset the zoom first.
+                    scale = 1.0
+                    lastScale = 1.0
+                    offset = .zero
+                    lastOffset = .zero
                     onDismiss()
                 }
         }
