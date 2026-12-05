@@ -119,13 +119,13 @@ struct GlistenApp: App {
             )
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active, let profileManager {
+            if newPhase == .active, profileManager != nil {
                 // ReminderSync asks for permission when a synced profile has a reminder, then
                 // reschedules all reminders.
                 if let reminderSync {
                     Task { await reminderSync.appBecameActive() }
                 }
-                writeAutomaticBackupIfDue(profileManager: profileManager)
+                writeAutomaticBackupIfDue()
             } else if newPhase == .background {
                 reminderSync?.appEnteredBackground()
             }
@@ -169,10 +169,10 @@ struct GlistenApp: App {
 
     /// A daily backup into Documents/Automatic Backups. It is the safety net if iCloud data
     /// is deleted. A failure changes no data, so the app only logs it.
-    private func writeAutomaticBackupIfDue(profileManager: ProfileManager) {
+    private func writeAutomaticBackupIfDue() {
         GlistenLog.live.withErrorLogging(.backup, "The automatic backup failed.") {
-            _ = try profileManager.writeAutomaticBackupIfDue(
-                in: ProfileManager.defaultAutomaticBackupDirectory,
+            _ = try AutomaticBackup.writeIfDue(
+                in: AutomaticBackup.defaultDirectory,
                 now: Date(),
                 appVersion: Self.appVersion,
                 appBuild: Self.appBuild

@@ -82,7 +82,7 @@ struct TokenLedgerOverflowTests {
         let before = try ledgerRows()
 
         #expect(throws: ExportImportError.ledgerAmountOutOfRange(Int.max)) {
-            try manager.importProfiles(from: exportFile(amounts: [Int.max, 1]))
+            try DataTransfer.importExport(exportFile(amounts: [Int.max, 1]))
         }
 
         #expect(try ledgerRows() == before)
@@ -98,13 +98,13 @@ struct TokenLedgerOverflowTests {
         let tooLarge = ExportV2.maximumLedgerAmount + 1
 
         #expect(throws: ExportImportError.ledgerAmountOutOfRange(tooLarge)) {
-            try manager.importProfiles(from: exportFile(amounts: [tooLarge]))
+            try DataTransfer.importExport(exportFile(amounts: [tooLarge]))
         }
         #expect(throws: ExportImportError.ledgerAmountOutOfRange(-tooLarge)) {
-            try manager.importProfiles(from: exportFile(amounts: [-tooLarge]))
+            try DataTransfer.importExport(exportFile(amounts: [-tooLarge]))
         }
         #expect(throws: ExportImportError.ledgerAmountOutOfRange(Int.min)) {
-            try manager.importProfiles(from: exportFile(amounts: [Int.min]))
+            try DataTransfer.importExport(exportFile(amounts: [Int.min]))
         }
         #expect(try ledgerRows() == before)
     }
@@ -114,7 +114,7 @@ struct TokenLedgerOverflowTests {
         let manager = ProfileManager()
         let limit = ExportV2.maximumLedgerAmount
 
-        try manager.importProfiles(from: exportFile(amounts: [limit, -limit, limit]))
+        try DataTransfer.importExport(exportFile(amounts: [limit, -limit, limit]))
 
         #expect(manager.tokenBalance(for: profileID) == limit)
     }

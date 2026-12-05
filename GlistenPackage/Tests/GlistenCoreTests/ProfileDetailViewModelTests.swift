@@ -419,7 +419,8 @@ struct ProfileDetailViewModelRewardsShopTests {
             BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
         events.forEach { manager.addEvent($0) }
-        let package = try manager.writeBackup(
+        let package = try DataTransfer.writeBackup(
+            of: currentDatabase,
             to: directory.url.appending(path: "Before.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
@@ -430,8 +431,9 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     private func restore(_ manager: ProfileManager, _ package: URL, in directory: TemporaryDirectory) throws {
-        try manager.importBackup(
+        try DataTransfer.importBackup(
             at: package,
+            into: currentDatabase,
             workDir: directory.url.appending(path: "Work"),
             safetyBackupDirectory: directory.url.appending(path: "Safety"),
             now: testNow,

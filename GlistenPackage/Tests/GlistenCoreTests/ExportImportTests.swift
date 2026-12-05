@@ -98,28 +98,28 @@ struct ExportImportTests {
         #expect(before.events.count == 4)
         #expect(before.entries.count == 4)
 
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
 
         // Change the database, so the import must replace everything.
         manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
         manager.deleteEvent(seeded.keeper)
         manager.setMilestoneRecord(.none, for: emmaID)
 
-        try manager.importProfiles(from: data)
+        try DataTransfer.importExport(data)
 
         let after = try DatabaseContents.read()
         #expect(after.profiles == before.profiles)
         #expect(after.events == before.events)
         #expect(after.entries == before.entries)
-        #expect(manager.profiles.map(\.name).sorted() == ["Emma", "Noah"])
+        #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
     }
 
     @Test
     func roundTripKeepsBalanceStreakKeeperAndMilestone() throws {
         let manager = ProfileManager()
         let seeded = seed(manager)
-        let data = try manager.exportData()
-        try manager.importProfiles(from: data)
+        let data = try DataTransfer.exportData(from: currentDatabase)
+        try DataTransfer.importExport(data)
 
         #expect(manager.tokenBalance(for: emmaID) == 3)
         #expect(manager.tokenBalance(for: noahID) == 3)
@@ -135,22 +135,35 @@ struct ExportImportTests {
     }
 
     @Test
+    func importGivesTheProfileCountOfTheFile() throws {
+        let manager = ProfileManager()
+        seed(manager)
+        let data = try DataTransfer.exportData(from: currentDatabase)
+        manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
+
+        let result = try DataTransfer.importExport(data)
+
+        #expect(result.profileCount == 2)
+        #expect(try storedProfiles().count == 2)
+    }
+
+    @Test
     func emptyDatabaseExportImportsToAnEmptyDatabase() throws {
         let manager = ProfileManager()
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
         seed(manager)
 
-        try manager.importProfiles(from: data)
+        try DataTransfer.importExport(data)
 
         #expect(try DatabaseContents.read() == DatabaseContents(profiles: [], events: [], entries: []))
-        #expect(manager.profiles.isEmpty)
+        #expect(try storedProfiles().isEmpty)
     }
 
     @Test
     func exportIsVersionTwoWithNestedRows() throws {
         let manager = ProfileManager()
         seed(manager)
-        let data = try manager.exportData()
+        let data = try DataTransfer.exportData(from: currentDatabase)
 
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["formatVersion"] as? Int == 2)
@@ -160,7 +173,7 @@ struct ExportImportTests {
         #expect((emma["tokenLedgerEntries"] as? [Any])?.count == 3)
         #expect(emma["lastCelebratedMilestone"] as? Int == 7)
         #expect(emma["celebratedStreakStart"] as? String == "2025-11-13T02:13:20.000Z")
-        #expect(try ProfileManager.exportProfileCount(in: data) == 2)
+        #expect(try DataTransfer.exportProfileCount(in: data) == 2)
     }
 
     @Test
@@ -196,9 +209,9 @@ struct ExportImportTests {
             )
         ]
         let data = try JSONEncoder().encode(legacy)
-        #expect(try ProfileManager.exportProfileCount(in: data) == 1)
+        #expect(try DataTransfer.exportProfileCount(in: data) == 1)
 
-        try manager.importProfiles(from: data)
+        try DataTransfer.importExport(data)
 
         let contents = try DatabaseContents.read()
         #expect(contents.entries.isEmpty)
@@ -235,10 +248,10 @@ struct ExportImportTests {
         let before = try DatabaseContents.read()
 
         #expect(throws: (any Error).self) {
-            try manager.importProfiles(from: Data("not json".utf8))
+            try DataTransfer.importExport(Data("not json".utf8))
         }
         #expect(throws: (any Error).self) {
-            try manager.importProfiles(from: Data(#"{"formatVersion": 2, "profiles": [{"id": 1}]}"#.utf8))
+            try DataTransfer.importExport(Data(#"{"formatVersion": 2, "profiles": [{"id": 1}]}"#.utf8))
         }
 
         #expect(try DatabaseContents.read() == before)
@@ -252,13 +265,13 @@ struct ExportImportTests {
         let before = try DatabaseContents.read()
 
         // The file decodes, but its ledger entry links to an event that does not exist.
-        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
         let missing = UUID(-5)
         file.profiles[0].tokenLedgerEntries[0].brushingEventID = missing
         let data = try ExportV2.encoder().encode(file)
 
         #expect(throws: ExportImportError.ledgerEventMissing(missing)) {
-            try manager.importProfiles(from: data)
+            try DataTransfer.importExport(data)
         }
         #expect(try DatabaseContents.read() == before)
     }
@@ -272,14 +285,14 @@ struct ExportImportTests {
         let seeded = seed(manager)
         let before = try DatabaseContents.read()
 
-        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
         let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
         file.profiles[emma].brushingEvents.removeAll { $0.id == seeded.keeper.id }
         #expect(file.profiles[emma].tokenLedgerEntries.contains { $0.brushingEventID == seeded.keeper.id })
         let data = try ExportV2.encoder().encode(file)
 
         #expect(throws: ExportImportError.ledgerEventMissing(seeded.keeper.id)) {
-            try manager.importProfiles(from: data)
+            try DataTransfer.importExport(data)
         }
         #expect(try DatabaseContents.read() == before)
     }
@@ -291,7 +304,7 @@ struct ExportImportTests {
         let manager = ProfileManager()
         seed(manager)
         let before = try DatabaseContents.read()
-        let file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        let file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
         let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
         let noah = try #require(file.profiles.firstIndex { $0.id == noahID })
 
@@ -305,13 +318,13 @@ struct ExportImportTests {
         entries.profiles[noah].tokenLedgerEntries.append(entry)
 
         #expect(throws: ExportImportError.duplicateProfileID(emmaID)) {
-            try manager.importProfiles(from: ExportV2.encoder().encode(profiles))
+            try DataTransfer.importExport(ExportV2.encoder().encode(profiles))
         }
         #expect(throws: ExportImportError.duplicateEventID(event.id)) {
-            try manager.importProfiles(from: ExportV2.encoder().encode(events))
+            try DataTransfer.importExport(ExportV2.encoder().encode(events))
         }
         #expect(throws: ExportImportError.duplicateLedgerEntryID(entry.id)) {
-            try manager.importProfiles(from: ExportV2.encoder().encode(entries))
+            try DataTransfer.importExport(ExportV2.encoder().encode(entries))
         }
         #expect(try DatabaseContents.read() == before)
     }
@@ -338,10 +351,10 @@ struct ExportImportTests {
         let event = LegacyBrushingEvent(id: seeded.brush.id, timestamp: Fixed.brush1, photoLocalIdentifier: nil)
 
         #expect(throws: ExportImportError.duplicateProfileID(emmaID)) {
-            try manager.importProfiles(from: JSONEncoder().encode([legacy(emma, events: []), legacy(emma, events: [])]))
+            try DataTransfer.importExport(JSONEncoder().encode([legacy(emma, events: []), legacy(emma, events: [])]))
         }
         #expect(throws: ExportImportError.duplicateEventID(seeded.brush.id)) {
-            try manager.importProfiles(from: JSONEncoder().encode([
+            try DataTransfer.importExport(JSONEncoder().encode([
                 legacy(emma, events: [event]), legacy(noah, events: [event])
             ]))
         }
@@ -354,12 +367,12 @@ struct ExportImportTests {
         seed(manager)
         let before = try DatabaseContents.read()
 
-        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: manager.exportData())
+        var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
         file.profiles[0].tokenLedgerEntries[0].reason = "futureReason"
         let data = try ExportV2.encoder().encode(file)
 
         #expect(throws: ExportImportError.unknownLedgerReason("futureReason")) {
-            try manager.importProfiles(from: data)
+            try DataTransfer.importExport(data)
         }
         #expect(try DatabaseContents.read() == before)
     }
@@ -372,13 +385,13 @@ struct ExportImportTests {
         let data = Data(#"{"formatVersion": 3, "somethingNew": []}"#.utf8)
 
         #expect(throws: ExportFile.FormatError.unsupportedVersion(3)) {
-            try ProfileManager.exportProfileCount(in: data)
+            try DataTransfer.exportProfileCount(in: data)
         }
         #expect(throws: ExportFile.FormatError.unsupportedVersion(3)) {
-            try manager.importProfiles(from: data)
+            try DataTransfer.importExport(data)
         }
         #expect(throws: ExportFile.FormatError.notAnExportFile) {
-            try ProfileManager.exportProfileCount(in: Data("42".utf8))
+            try DataTransfer.exportProfileCount(in: Data("42".utf8))
         }
         #expect(try DatabaseContents.read() == before)
     }
@@ -392,9 +405,8 @@ struct ExportImportTests {
 struct ExportReadFailureTests {
     @Test
     func failingReadMakesTheExportThrow() {
-        let manager = ProfileManager()
         #expect(throws: DatabaseError.self) {
-            try manager.exportData()
+            try DataTransfer.exportData(from: currentDatabase)
         }
     }
 }

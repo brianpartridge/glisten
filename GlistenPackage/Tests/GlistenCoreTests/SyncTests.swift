@@ -877,8 +877,9 @@ struct SyncPauseTests {
                     brushingEventID: eventID
                 )
             ])
-            data = try sourceManager.exportData()
-            package = try sourceManager.writeBackup(
+            data = try DataTransfer.exportData(from: source.database)
+            package = try DataTransfer.writeBackup(
+                of: source.database,
                 to: source.directory.url.appending(path: "Picked.glistenbackup"),
                 now: testNow,
                 appVersion: "1.0",
@@ -897,17 +898,21 @@ struct SyncPauseTests {
             ProfileManager()
         }
         let safety = synced.directory.url.appending(path: "Pre-Import Backups")
-        let vm = ProfileTransferViewModel(
-            profileManager: manager,
-            dismiss: {},
-            notificationScheduler: FakeNotificationScheduler(),
-            appVersion: "1.0",
-            appBuild: "1",
-            workDirectory: synced.directory.url.appending(path: "Work"),
-            safetyBackupDirectory: safety,
-            copyPickedItem: { try FileManager.default.copyItem(at: $0, to: $1) },
-            readFile: { _ in data }
-        )
+        let vm = withDependencies {
+            $0.defaultDatabase = synced.database
+        } operation: {
+            ProfileTransferViewModel(
+                profileManager: manager,
+                dismiss: {},
+                notificationScheduler: FakeNotificationScheduler(),
+                appVersion: "1.0",
+                appBuild: "1",
+                workDirectory: synced.directory.url.appending(path: "Work"),
+                safetyBackupDirectory: safety,
+                copyPickedItem: { try FileManager.default.copyItem(at: $0, to: $1) },
+                readFile: { _ in data }
+            )
+        }
         vm.fileImported(result: .success(json ? URL(filePath: "/nonexistent/Glisten.json") : package))
 
         await vm.importConfirmed()
@@ -1022,13 +1027,14 @@ struct RestoreSafetyBackupTests {
         let source = try SyncedDatabase()
         let manager = makeManager(source)
         manager.addProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday))
-        let package = try manager.writeBackup(
+        let package = try DataTransfer.writeBackup(
+            of: source.database,
             to: source.directory.url.appending(path: "Picked.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
             appBuild: "1"
         )
-        return (source, try manager.exportData(), package)
+        return (source, try DataTransfer.exportData(from: source.database), package)
     }
 
     private func importFile(
@@ -1040,22 +1046,24 @@ struct RestoreSafetyBackupTests {
     ) throws -> URL {
         let safety = synced.directory.url.appending(path: "Pre-Import Backups")
         if json {
-            return try manager.importProfiles(
-                from: data,
+            return try DataTransfer.importExport(
+                data,
+                into: synced.database,
                 safetyBackupDirectory: safety,
                 now: testNow,
                 appVersion: "1.0",
                 appBuild: "1"
-            )
+            ).safetyBackup
         }
-        return try manager.importBackup(
+        return try DataTransfer.importBackup(
             at: package,
+            into: synced.database,
             workDir: synced.directory.url.appending(path: "Work"),
             safetyBackupDirectory: safety,
             now: testNow,
             appVersion: "1.0",
             appBuild: "1"
-        )
+        ).safetyBackup
     }
 
     private func stagedProfileIDs(_ package: URL, in synced: SyncedDatabase) throws -> Set<UUID> {
@@ -1451,7 +1459,7 @@ struct OnboardingGuardTests {
 })
 struct AutomaticBackupTests {
     private func write(_ manager: ProfileManager, in directory: URL, at now: Date) throws -> URL? {
-        try manager.writeAutomaticBackupIfDue(in: directory, now: now, appVersion: "1.0", appBuild: "1")
+        try AutomaticBackup.writeIfDue(of: currentDatabase, in: directory, now: now, appVersion: "1.0", appBuild: "1")
     }
 
     @Test
