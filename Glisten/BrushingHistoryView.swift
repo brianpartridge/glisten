@@ -219,6 +219,8 @@ struct BrushingEventEditorView: View {
     }
 }
 
+// `EventWrites.insertForPreview` is DEBUG only.
+#if DEBUG
 #Preview {
     // A preview uses an in-memory database. A failure must stop the preview.
     // swiftlint:disable:next force_try
@@ -239,3 +241,4 @@ struct BrushingEventEditorView: View {
         ))
     }
 }
+#endif
