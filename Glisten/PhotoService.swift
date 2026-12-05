@@ -199,16 +199,30 @@ final class RealPhotoService: PhotoService {
                 }
             }
         }
+        let invalidCount = strings.count - stringsByCloudIdentifier.values.reduce(0) { $0 + $1.count }
+        if invalidCount > 0 {
+            GlistenLog.live.error(
+                .photos,
+                "A stored Photos cloud identifier is not valid.",
+                privateDetail: "count \(invalidCount)"
+            )
+        }
         // A string that is not a valid cloud identifier has no entry, so it gets `.failed`.
         return PhotoIdentifierMapping.complete(result, for: strings)
     }
 
+    /// A 3201 or 3202 error is a normal result and is not logged. Each other error is logged,
+    /// with its description private.
     nonisolated private static func mapping(for error: any Error) -> PhotoIdentifierMapping {
         let error = error as NSError
-        return PhotoIdentifierMapping.failure(
+        let mapping = PhotoIdentifierMapping.failure(
             photosErrorCode: error.domain == PHPhotosErrorDomain ? error.code : nil,
             localIdentifiers: error.userInfo[PHLocalIdentifiersErrorKey] as? [String] ?? []
         )
+        if mapping == .failed {
+            GlistenLog.live.error(.photos, "A Photos identifier mapping failed.", error: error)
+        }
+        return mapping
     }
 
     // MARK: - Internal UIImage helpers

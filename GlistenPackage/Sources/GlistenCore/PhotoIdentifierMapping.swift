@@ -9,9 +9,21 @@ import Foundation
 /// or from a cloud identifier to a local identifier (issue #96).
 ///
 /// A local identifier names a photo or an album on one device. A cloud identifier is the
-/// `archivalStringValue` of a `PHCloudIdentifier`. It is the same text on each device of
-/// the Apple Account, so it can sync. The values are plain strings, so `GlistenCore` does
-/// not import Photos.
+/// `archivalStringValue` of a `PHCloudIdentifier`. The values are plain strings, so
+/// `GlistenCore` does not import Photos.
+///
+/// A `.found` cloud identifier is not always portable. The #96 spike found:
+/// - With iCloud Photos on, a photo, a user album, and most shared albums have the same cloud
+///   identifier on each device of the Apple Account.
+/// - A smart album has no shared cloud identifier. Its cloud identifier is its local
+///   identifier, and it is different on each device. Store a smart album by its
+///   `PHAssetCollectionSubtype` and find it by the subtype on each device.
+/// - With iCloud Photos off, an album cannot match on another device. A photo can match only by
+///   its media content.
+/// - Some shared albums do not resolve on another device.
+///
+/// So a caller keeps the local identifier too, and treats `.notFound` on another device as a
+/// normal result.
 public enum PhotoIdentifierMapping: Equatable, Hashable, Sendable {
     /// The identifier maps to this identifier on this device.
     case found(String)

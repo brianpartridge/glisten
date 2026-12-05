@@ -26,6 +26,8 @@ public struct GlistenLog: Sendable {
         case database
         case sync
         case backup
+        /// A Photos call, for example a cloud identifier mapping.
+        case photos
     }
 
     /// One logged error.
