@@ -51,7 +51,7 @@ struct BrushingActivityView: View {
         ZStack {
             if viewModel.state.photoStatus == .unavailable {
                 // No photo to reveal: show the same background as the profile screen.
-                AmbientBackgroundView(accentColor: tintColor)
+                AmbientBackgroundView(accentColor: tintColor, isParallaxEnabled: false)
             } else {
                 Color(uiColor: .systemBackground)
                     .ignoresSafeArea()

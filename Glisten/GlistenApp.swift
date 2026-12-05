@@ -29,6 +29,8 @@ struct GlistenApp: App {
         Mute.shared.notify = callback
         Mute.shared.check()
     }
+    /// The one parallax tilt for all ambient backgrounds.
+    @State private var parallaxTiltSource = ParallaxTiltSource()
     #if DEBUG_MENU
     @State private var debugMenuPresenter = DebugMenuPresenter()
     #endif
@@ -84,6 +86,8 @@ struct GlistenApp: App {
                     }
                 }
             }
+            .background(ParallaxMotionReader(source: parallaxTiltSource))
+            .environment(\.parallaxTiltSource, parallaxTiltSource)
             #if DEBUG_MENU
             .background(DebugMenuGestureInstaller(presenter: debugMenuPresenter))
             #endif

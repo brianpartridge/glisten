@@ -235,6 +235,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
   AmbientBackgroundView.swift ← The ambient background: gradient, glow circles, and symbols. One TimelineView at 30 Hz. Positions from AmbientBackgroundLayout
+  ParallaxMotion.swift       ← Parallax tilt: ParallaxTiltSource (environment), ParallaxMotionReader, TiltReportingMotionEffect (a UIMotionEffect)
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
     RevealEffect.swift       ← RevealEffect protocol, RevealConfiguration, RevealCadence,
                                the ImageRevealStyle.effect registry, and RevealView
@@ -289,10 +290,11 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
 - `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
 - `BrushingControlStyle.swift` — `.legacy` or `.floating` playback controls on the brushing screen
-- `AmbientBackgroundLayout.swift` — Ambient background: the three glow circles and the six symbols, and the position and rotation of each for (size, time). With `animated` false (Reduce Motion), each element is at its base position
+- `AmbientBackgroundLayout.swift` — Ambient background: the three glow circles and the six symbols, and the position and rotation of each for (size, time, parallax tilt). With `animated` false (Reduce Motion), each element is at its base position and the tilt has no effect
 - `FloatingControlCalculations.swift` — Floating control layout: the center of each `FloatingControlCorner` in the safe area, the nearest corner to the predicted end of a drag, the countdown diameter, and the accessibility percent
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
+- `ParallaxCalculations.swift` — Parallax background (issue #66): `ParallaxTilt` (two values in -1...1, from the viewer offset of a `UIMotionEffect`), `ParallaxDepth` (the depth groups `far`, `middle`, `near`), `ParallaxConfiguration` (16 points at most for `near`, and a factor for each group), and the offset of a group for a tilt
 - `BubbleRevealLayout.swift` — Bubbles reveal: bubble positions, sizes, and pop order from (size, seed), and the pop phase of each bubble for (progress, duration)
 - `FlipRevealLayout.swift` — Flip reveal: a fixed grid near 120 tiles (`targetTileCount`, through `GridCalculations`) and a seeded reveal order from (aspect ratio, seed), the flip phase of each tile for (progress, duration), and the tile pose (rotation, face) for a phase. The tile count does not depend on the brush duration
 - `SlidingTileRevealLayout.swift` — Sliding Tiles reveal: a grid near 18 cells (3 x 6 on a phone, at least 3 x 3), a seeded solvable start with no tile at home and no home neighbors side by side, and the move list that solves it (breadth-first search one region at a time). Maps (progress, duration) to the board, the sliding tile, and the last-tile fade. The effect caches the layout, because the solver is too slow to run on each frame
@@ -531,6 +533,18 @@ Types that need UIKit or system services are injected into ViewModels as protoco
 - The brushing screen's view model: `ProfileDetailViewModel.startBrushingButtonTapped()` creates the `BrushingActivityViewModel` from the current profile, with the parent's `BrushingActivityServices`, `DeviceMuteMonitor`, `notificationScheduler`, and photo service. The navigation destination only shows it, and `brushingActivityDisappeared(_:)` releases it
 
 The scheduler default is a fake, so a missed argument fails silently in the app. When a parent ViewModel creates a child, pass `notificationScheduler`, `deviceMuteMonitor`, and the other injected services through explicitly.
+
+### Parallax background
+
+The ambient background moves with the tilt of the phone (issue #66).
+
+- The tilt comes from the system motion effects, not from Core Motion. `ParallaxMotionReader` adds `TiltReportingMotionEffect` to an invisible view. The effect changes no property. It writes the viewer offset to `ParallaxTiltSource.tilt` as a `ParallaxTilt`. So the app needs no usage key and shows no permission prompt. Do not add Core Motion for this effect.
+- `GlistenApp` makes one `ParallaxTiltSource`, adds the reader as a background of the root view, and puts the source in the environment (`\.parallaxTiltSource`). Sheets get it from the environment. With no source, for example in a preview, the tilt is zero.
+- The tilt is not observed. `AmbientBackgroundView` reads it one time for each frame of its 30 Hz `TimelineView`, so a new tilt causes no view update of its own.
+- `AmbientBackgroundLayout` moves each depth group by `ParallaxCalculations.offset`: the glow circles are `far`, the blurred symbols are `middle`, and the sharp symbols are `near`. The gradient and the foreground do not move. Do not add foreground movement or a new layer without a decision from Brian.
+- Screens: the profile list, the pager, and the Rewards Shop. The brush screen passes `isParallaxEnabled: false`. Welcome has its own background with no parallax.
+- Reduce Motion: the background draws one time with no timeline, so it does not move. UIKit also stops motion effects with Reduce Motion and in Low Power Mode. There is no app check and no app setting.
+- The simulator gives no motion. Use the "Parallax tilt sliders" preview in `AmbientBackgroundView.swift`, and check on a device.
 
 ### UIImage boundary
 
