@@ -109,7 +109,7 @@ struct ProfileDetailRemoteChangeTests {
         #expect(!model.state.showStreakMilestone)
         #expect(!model.state.showConfetti)
         #expect(model.state.streakMilestoneMessage == nil)
-        #expect(manager.milestoneRecord(for: emmaID) == .none)
+        #expect(milestoneRecord(for: emmaID) == .none)
     }
 
     @Test

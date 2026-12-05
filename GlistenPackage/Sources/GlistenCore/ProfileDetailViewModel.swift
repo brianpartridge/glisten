@@ -63,6 +63,17 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             }
         }
 
+        /// The values that the TipKit rules read.
+        public struct TipParameters: Equatable, Sendable {
+            public let brushingEventCount: Int
+            public let hasReminders: Bool
+
+            public init(brushingEventCount: Int, hasReminders: Bool) {
+                self.brushingEventCount = brushingEventCount
+                self.hasReminders = hasReminders
+            }
+        }
+
         public struct StreakKeeperPromptModel: Equatable, Sendable {
             public let title: String
             public let subtitle: String
@@ -107,6 +118,8 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         public var streakKeeperPrompt: StreakKeeperPromptModel?
         public var streakMilestoneMessage: String?
         public var showStreakMilestone: Bool = false
+        /// Nil until the profile is read.
+        public var tipParameters: TipParameters?
 
         public init() {}
     }
@@ -191,7 +204,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         refreshFromProfile()
         startRefreshListener()
         deviceMuteMonitor.start()
-        updateTipParameters()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.state.shouldLoadThumbnails = true
         }
@@ -279,22 +291,18 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
 
     /// Refreshes after a purchase and checks for a streak milestone.
     ///
-    /// The Streak Keeper gap comes from `purchase`, the value of the redeem transaction. A
-    /// snapshot from an earlier refresh can be stale, for example after a sync added events.
+    /// The Streak Keeper gap and the state of the gap day come from `purchase`, the value of the
+    /// redeem transaction. A snapshot from an earlier refresh can be stale, for example after a
+    /// sync added events.
     public func rewardPurchased(_ purchase: RewardPurchase) {
         refreshFromProfile()
-        updateTipParameters()
         // When the purchase repaired the gap, the broken streak before it already celebrated
         // each milestone up to its length.
         var restoredStreakLength = 0
         switch purchase {
-        case .streakKeeper(let opportunity):
-            if StreakCalculations.isDayComplete(
-                opportunity.gapDay,
-                events: profileManager.events(for: profileId),
-                calendar: calendar
-            ) {
-                restoredStreakLength = opportunity.brokenStreakLength
+        case .streakKeeper(let redemption):
+            if redemption.isGapDayComplete {
+                restoredStreakLength = redemption.opportunity.brokenStreakLength
             }
         }
         checkStreakMilestone(restoredStreakLength: restoredStreakLength)
@@ -302,8 +310,15 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
 
     public func brushingCompleted() {
         refreshFromProfile()
-        updateTipParameters()
         checkStreakMilestone()
+    }
+
+    /// Sends the tip parameters of this screen to the TipKit rules. The view calls it when
+    /// `state.tipParameters` changes, also after a change from iCloud sync. In the pager, only
+    /// the selected page sends.
+    public func tipParametersChanged() {
+        guard let tipParameters = state.tipParameters else { return }
+        onUpdateTipParameters?(tipParameters.brushingEventCount, tipParameters.hasReminders)
     }
 
     public func statusMessageTapped(_ message: ViewState.StatusMessageModel) {
@@ -323,7 +338,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         guard profileManager.getProfile(by: profileId) != nil else { return }
         database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }
         refreshFromProfile()
-        updateTipParameters()
     }
 
     public func fullscreenPhotoDismissed() {
@@ -424,32 +438,21 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         )
     }
 
-    private func updateTipParameters() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
-        let hasReminders = profile.brushingReminder.morningEnabled || profile.brushingReminder.eveningEnabled
-        onUpdateTipParameters?(profileManager.events(for: profileId).count, hasReminders)
-    }
-
+    /// Reads the events and the record, and stores the new record, in one write transaction
+    /// after the caller's own write. The fetch can still hold the value from before that write,
+    /// so this does not read it.
     private func checkStreakMilestone(restoredStreakLength: Int = 0) {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
-        let events = profileManager.events(for: profileId)
-        let now = self.now
-        let record = profileManager.milestoneRecord(for: profileId)
-        let evaluation = StreakMilestoneCalculations.evaluate(
-            currentStreak: StreakCalculations.currentStreak(from: events, referenceDate: now, calendar: calendar),
-            currentStreakStart: StreakMilestoneCalculations.streakStart(
-                events: events,
-                referenceDate: now,
-                calendar: calendar
-            ),
-            record: record,
-            restoredStreakLength: restoredStreakLength,
-            calendar: calendar
-        )
-        if evaluation.record != record {
-            profileManager.setMilestoneRecord(evaluation.record, for: profileId)
-        }
-        if let milestone = evaluation.milestone {
+        let (profileId, now, calendar) = (profileId, now, calendar)
+        let milestone = database.write(logging: log, "The streak milestone check failed.") { db in
+            try StreakMilestoneWrites.evaluate(
+                profileID: profileId,
+                now: now,
+                calendar: calendar,
+                restoredStreakLength: restoredStreakLength,
+                in: db
+            )
+        } ?? nil
+        if let milestone {
             state.streakMilestoneMessage = milestone.message
             withAnimation {
                 state.showStreakMilestone = true
@@ -548,8 +551,8 @@ extension ProfileDetailViewModel {
     /// A database change reaches the screen only through the fetch. It never checks for a
     /// streak milestone, so a brush that arrives from another device shows no celebration.
     /// Only `brushingCompleted()` and `rewardPurchased()` check for a milestone. They read the
-    /// events with `ProfileManager`, because the fetch can still hold the value from before
-    /// the write.
+    /// events in the write transaction of `StreakMilestoneWrites.evaluate`, because the fetch
+    /// can still hold the value from before the write.
     fileprivate func startRefreshListener() {
         guard refreshTask == nil else { return }
         let signals = refreshSignal.signals()
@@ -580,6 +583,7 @@ extension ProfileDetailViewModel {
         var statusMessages: [ViewState.StatusMessageModel]
         var todayPrompt: ViewState.TodayPromptModel
         var streakKeeperPrompt: ViewState.StreakKeeperPromptModel?
+        var tipParameters: ViewState.TipParameters
         var todayBrushingEvents: [BrushingEvent]
         var previousBrushingEvents: [BrushingEvent]
 
@@ -597,6 +601,7 @@ extension ProfileDetailViewModel {
             state.statusMessages = statusMessages
             state.todayPrompt = todayPrompt
             state.streakKeeperPrompt = streakKeeperPrompt
+            state.tipParameters = tipParameters
         }
     }
 
@@ -640,6 +645,10 @@ extension ProfileDetailViewModel {
                 tokenBalance: tokenBalance,
                 now: now,
                 calendar: calendar
+            ),
+            tipParameters: ViewState.TipParameters(
+                brushingEventCount: events.count,
+                hasReminders: profile.brushingReminder.morningEnabled || profile.brushingReminder.eveningEnabled
             ),
             todayBrushingEvents: todayEvents,
             previousBrushingEvents: Array(previousEvents)
