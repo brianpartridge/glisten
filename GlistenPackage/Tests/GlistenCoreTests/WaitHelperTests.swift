@@ -49,7 +49,9 @@ struct WaitHelperTests {
         try await waitUntil(
             timeout: .seconds(2),
             deadline: {
-                for await _ in checked.stream { break }
+                // A bounded wait. With no first read, the deadline ends with the flag false, and
+                // the test fails at once.
+                guard (try? await nextValue(of: checked.stream)) != nil else { return }
                 await MainActor.run { flag.isSet = true }
             },
             {
