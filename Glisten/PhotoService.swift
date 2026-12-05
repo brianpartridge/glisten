@@ -148,6 +148,83 @@ final class RealPhotoService: PhotoService {
         return image?.jpegData(compressionQuality: 0.8)
     }
 
+    // MARK: - Cloud Identifiers (issue #96)
+
+    // Photos says that the mapping calls "can be very expensive", so they run off the main actor.
+
+    func cloudIdentifiers(forLocalIdentifiers localIdentifiers: [String]) async -> [String: PhotoIdentifierMapping] {
+        guard !localIdentifiers.isEmpty else { return [:] }
+        return await Task.detached { Self.mapToCloud(localIdentifiers) }.value
+    }
+
+    /// Uses `localIdentifierMappings(for:)`, not `forSynced:`. The plain call also falls back to
+    /// media content matching, so a photo can match when iCloud Photos is off.
+    func localIdentifiers(forCloudIdentifiers cloudIdentifiers: [String]) async -> [String: PhotoIdentifierMapping] {
+        guard !cloudIdentifiers.isEmpty else { return [:] }
+        return await Task.detached { Self.mapToLocal(cloudIdentifiers) }.value
+    }
+
+    nonisolated private static func mapToCloud(_ localIdentifiers: [String]) -> [String: PhotoIdentifierMapping] {
+        let mappings = PHPhotoLibrary.shared().cloudIdentifierMappings(forLocalIdentifiers: localIdentifiers)
+        var result: [String: PhotoIdentifierMapping] = [:]
+        for (localIdentifier, mapping) in mappings {
+            switch mapping {
+            case .success(let cloudIdentifier): result[localIdentifier] = .found(cloudIdentifier.archivalStringValue)
+            case .failure(let error): result[localIdentifier] = Self.mapping(for: error)
+            }
+        }
+        return PhotoIdentifierMapping.complete(result, for: localIdentifiers)
+    }
+
+    nonisolated private static func mapToLocal(_ strings: [String]) -> [String: PhotoIdentifierMapping] {
+        // Key each result by the string that went in. A returned cloud identifier can archive
+        // to other text, and two strings can parse to one cloud identifier.
+        var stringsByCloudIdentifier: [PHCloudIdentifier: [String]] = [:]
+        for string in strings {
+            if let cloudIdentifier = PHCloudIdentifier(archivalStringValue: string) {
+                stringsByCloudIdentifier[cloudIdentifier, default: []].append(string)
+            }
+        }
+        var result: [String: PhotoIdentifierMapping] = [:]
+        if !stringsByCloudIdentifier.isEmpty {
+            let mappings = PHPhotoLibrary.shared().localIdentifierMappings(for: Array(stringsByCloudIdentifier.keys))
+            for (cloudIdentifier, mapping) in mappings {
+                let value: PhotoIdentifierMapping
+                switch mapping {
+                case .success(let localIdentifier): value = .found(localIdentifier)
+                case .failure(let error): value = Self.mapping(for: error)
+                }
+                for string in stringsByCloudIdentifier[cloudIdentifier] ?? [] {
+                    result[string] = value
+                }
+            }
+        }
+        let invalidCount = strings.count - stringsByCloudIdentifier.values.reduce(0) { $0 + $1.count }
+        if invalidCount > 0 {
+            GlistenLog.live.error(
+                .photos,
+                "A stored Photos cloud identifier is not valid.",
+                privateDetail: "count \(invalidCount)"
+            )
+        }
+        // A string that is not a valid cloud identifier has no entry, so it gets `.failed`.
+        return PhotoIdentifierMapping.complete(result, for: strings)
+    }
+
+    /// A 3201 or 3202 error is a normal result and is not logged. Each other error is logged,
+    /// with its description private.
+    nonisolated private static func mapping(for error: any Error) -> PhotoIdentifierMapping {
+        let error = error as NSError
+        let mapping = PhotoIdentifierMapping.failure(
+            photosErrorCode: error.domain == PHPhotosErrorDomain ? error.code : nil,
+            localIdentifiers: error.userInfo[PHLocalIdentifiersErrorKey] as? [String] ?? []
+        )
+        if mapping == .failed {
+            GlistenLog.live.error(.photos, "A Photos identifier mapping failed.", error: error)
+        }
+        return mapping
+    }
+
     // MARK: - Internal UIImage helpers
 
     private func loadUIImage(
