@@ -43,10 +43,19 @@ struct WaitHelperTests {
     /// actor, the job that delivers a change can wait in the queue past the deadline.
     @Test func waitUntilChecksTheConditionOneMoreTimeAtTheDeadline() async throws {
         let flag = PlainFlag()
+        // The deadline sets the flag only after `Observations` reads it as false. So the first
+        // value is false, and only the last check can see the change.
+        let checked = AsyncStream.makeStream(of: Void.self)
         try await waitUntil(
             timeout: .seconds(2),
-            deadline: { await MainActor.run { flag.isSet = true } },
-            { flag.isSet }
+            deadline: {
+                for await _ in checked.stream { break }
+                await MainActor.run { flag.isSet = true }
+            },
+            {
+                checked.continuation.yield()
+                return flag.isSet
+            }
         )
         #expect(flag.isSet)
     }
