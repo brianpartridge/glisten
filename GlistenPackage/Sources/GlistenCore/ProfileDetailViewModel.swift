@@ -297,15 +297,16 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     public func rewardPurchased(_ purchase: RewardPurchase) {
         refreshFromProfile()
         // When the purchase repaired the gap, the broken streak before it already celebrated
-        // each milestone up to its length.
-        var restoredStreakLength = 0
+        // each milestone up to its length. The check confirms the gap day again in its own
+        // transaction.
+        var repairedGap: StreakKeeperCalculations.Opportunity?
         switch purchase {
         case .streakKeeper(let redemption):
             if redemption.isGapDayComplete {
-                restoredStreakLength = redemption.opportunity.brokenStreakLength
+                repairedGap = redemption.opportunity
             }
         }
-        checkStreakMilestone(restoredStreakLength: restoredStreakLength)
+        checkStreakMilestone(repairedGap: repairedGap)
     }
 
     public func brushingCompleted() {
@@ -441,14 +442,14 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     /// Reads the events and the record, and stores the new record, in one write transaction
     /// after the caller's own write. The fetch can still hold the value from before that write,
     /// so this does not read it.
-    private func checkStreakMilestone(restoredStreakLength: Int = 0) {
+    private func checkStreakMilestone(repairedGap: StreakKeeperCalculations.Opportunity? = nil) {
         let (profileId, now, calendar) = (profileId, now, calendar)
         let milestone = database.write(logging: log, "The streak milestone check failed.") { db in
             try StreakMilestoneWrites.evaluate(
                 profileID: profileId,
                 now: now,
                 calendar: calendar,
-                restoredStreakLength: restoredStreakLength,
+                repairedGap: repairedGap,
                 in: db
             )
         } ?? nil

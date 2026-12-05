@@ -133,13 +133,16 @@ struct LastCelebratedMilestoneColumnTests {
 struct StreakMilestoneEvaluateTests {
     @Dependency(\.defaultDatabase) var database
 
-    private func evaluate(_ profileID: UUID, restoredStreakLength: Int = 0) throws -> StreakMilestoneCalculations.Milestone? {
+    private func evaluate(
+        _ profileID: UUID,
+        repairedGap: StreakKeeperCalculations.Opportunity? = nil
+    ) throws -> StreakMilestoneCalculations.Milestone? {
         try database.write { db in
             try StreakMilestoneWrites.evaluate(
                 profileID: profileID,
                 now: referenceNow,
                 calendar: utcCalendar,
-                restoredStreakLength: restoredStreakLength,
+                repairedGap: repairedGap,
                 in: db
             )
         }
@@ -159,14 +162,41 @@ struct StreakMilestoneEvaluateTests {
         #expect(milestoneRecord(for: profile.id) == record(3, -2))
     }
 
-    @Test func restoredStreakLengthHidesAnOldMilestoneAndStoresIt() throws {
+    /// A repaired gap on the given day offset after a broken streak of the given length.
+    private func gap(_ offset: Int, brokenStreakLength: Int) -> StreakKeeperCalculations.Opportunity {
+        StreakKeeperCalculations.Opportunity(
+            gapDay: day(offset, hour: 0),
+            existingBrushCount: 0,
+            syntheticEventsNeeded: 2,
+            brokenStreakLength: brokenStreakLength,
+            currentRunLength: 0
+        )
+    }
+
+    @Test func repairedGapHidesAnOldMilestoneAndStoresIt() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         addCompleteDays(-7 ... 0, to: profile.id, in: manager)
 
-        #expect(try evaluate(profile.id, restoredStreakLength: 7) == nil)
+        #expect(try evaluate(profile.id, repairedGap: gap(-1, brokenStreakLength: 7)) == nil)
         #expect(milestoneRecord(for: profile.id) == record(7, -7))
+    }
+
+    /// A sync delete after the purchase leaves the gap day incomplete again. The two runs are
+    /// apart, so the old streak does not count as celebrated for the new 3-day run.
+    @Test func repairedGapThatIsNoLongerCompleteRestoresNothing() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        addCompleteDays(-10 ... -4, to: profile.id, in: manager)
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
+        addCompleteDays(-2 ... 0, to: profile.id, in: manager)
+
+        let milestone = try evaluate(profile.id, repairedGap: gap(-3, brokenStreakLength: 7))
+
+        #expect(milestone?.days == 3)
+        #expect(milestoneRecord(for: profile.id) == record(3, -2))
     }
 
     @Test func unknownProfileReturnsNilAndWritesNothing() throws {
