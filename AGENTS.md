@@ -234,6 +234,7 @@ Glisten/                     ← Xcode app target (views + UIKit glue only)
   DebugMenu/                 ← DEBUG_MENU only: DebugMenuView and DebugMenuPresenter (window gesture)
   GlistenTips.swift          ← TipKit tips and their parameters
   Profile+UIKit.swift        ← avatarImage: UIImage? extension on Profile
+  AmbientBackgroundView.swift ← The ambient background: gradient, glow circles, and symbols. One TimelineView at 30 Hz. Positions from AmbientBackgroundLayout
   Reveals/                   ← One file per reveal effect, plus the shared pieces:
     RevealEffect.swift       ← RevealEffect protocol, RevealConfiguration, RevealCadence,
                                the ImageRevealStyle.effect registry, and RevealView
@@ -288,6 +289,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 - `BrushingState.swift` — `.none` → `.countdown` → `.brushing` → `.completed`
 - `BrushingCalculations.swift` — progress, time format, 25/50/75% milestones
 - `BrushingControlStyle.swift` — `.legacy` or `.floating` playback controls on the brushing screen
+- `AmbientBackgroundLayout.swift` — Ambient background: the three glow circles and the six symbols, and the position and rotation of each for (size, time). With `animated` false (Reduce Motion), each element is at its base position
 - `FloatingControlCalculations.swift` — Floating control layout: the center of each `FloatingControlCorner` in the safe area, the nearest corner to the predicted end of a drag, the countdown diameter, and the accessibility percent
 - `RevealEffectCalculations.swift`, `GridCalculations.swift` — reveal effect math
 - `SeededRandomNumberGenerator.swift` — SplitMix64 generator. One seed gives one sequence on every device. Use it for any reveal layout
