@@ -162,7 +162,7 @@ struct KeyValueStoreIsolationTests {
 
         let key = "streakMilestone.\(profile.id.uuidString)"
         #expect(viewModel.state.streakMilestoneMessage != nil)
-        #expect(manager.lastCelebratedMilestone(for: profile.id) == 3)
+        #expect(milestoneRecord(for: profile.id).milestone == 3)
         #expect(store.keys.isEmpty)
         #expect(UserDefaults.standard.object(forKey: key) == nil)
     }

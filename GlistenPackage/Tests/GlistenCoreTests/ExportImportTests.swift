@@ -60,7 +60,7 @@ struct ExportImportTests {
                 eveningEnabled: true, eveningHour: 20, eveningMinute: 15
             )
         ))
-        manager.setMilestoneRecord(
+        setMilestoneRecord(
             StreakMilestoneCalculations.Record(milestone: 7, streakStart: Fixed.streakStart),
             for: emmaID
         )
@@ -103,7 +103,7 @@ struct ExportImportTests {
         // Change the database, so the import must replace everything.
         manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
         deleteEvent(seeded.keeper)
-        manager.setMilestoneRecord(.none, for: emmaID)
+        setMilestoneRecord(.none, for: emmaID)
 
         try DataTransfer.importExport(data)
 
@@ -127,11 +127,11 @@ struct ExportImportTests {
         #expect(emmaEvents.filter(\.isStreakKeeper).map(\.id) == [seeded.keeper.id])
         let links = Set(manager.ledgerEntries(for: emmaID).compactMap(\.brushingEventID))
         #expect(links == [seeded.brush.id, seeded.keeper.id])
-        #expect(manager.milestoneRecord(for: emmaID) == StreakMilestoneCalculations.Record(
+        #expect(milestoneRecord(for: emmaID) == StreakMilestoneCalculations.Record(
             milestone: 7,
             streakStart: Fixed.streakStart
         ))
-        #expect(manager.milestoneRecord(for: noahID) == .none)
+        #expect(milestoneRecord(for: noahID) == .none)
     }
 
     @Test

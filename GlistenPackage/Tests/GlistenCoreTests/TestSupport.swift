@@ -160,6 +160,41 @@ func deleteEvent(
     }
 }
 
+/// The milestone record of a profile, read with `StreakMilestoneWrites.record`. A missing
+/// profile or a failed read records an issue at the caller and gives `.none`.
+func milestoneRecord(
+    for profileID: Profile.ID,
+    in database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> StreakMilestoneCalculations.Record {
+    do {
+        guard let record = try database.read({ db in try StreakMilestoneWrites.record(for: profileID, in: db) })
+        else {
+            Issue.record("The profile is not in the database.", sourceLocation: sourceLocation)
+            return .none
+        }
+        return record
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+        return .none
+    }
+}
+
+/// Stores a milestone record with `StreakMilestoneWrites.setRecord`. A failure records an
+/// issue at the caller.
+func setMilestoneRecord(
+    _ record: StreakMilestoneCalculations.Record,
+    for profileID: Profile.ID,
+    in database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    do {
+        try database.write { db in try StreakMilestoneWrites.setRecord(record, for: profileID, in: db) }
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+    }
+}
+
 /// Saves a brush in one write transaction, as `BrushingActivityViewModel` does.
 func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
     try currentDatabase.write { db in
@@ -174,7 +209,7 @@ func redeemStreakKeeper(
     now: Date,
     calendar: Calendar,
     log: GlistenLog = .none
-) throws -> StreakKeeperCalculations.Opportunity {
+) throws -> StreakKeeperWrites.Redemption {
     try currentDatabase.write { db in
         try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, log: log, in: db)
     }

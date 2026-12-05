@@ -117,17 +117,18 @@ struct ProfileDetailFetchTests {
         #expect(viewModel.state.streakMilestoneMessage == nil)
         #expect(!viewModel.state.showStreakMilestone)
         #expect(!viewModel.state.showConfetti)
-        #expect(manager.milestoneRecord(for: profile.id) == .none)
+        #expect(milestoneRecord(for: profile.id) == .none)
 
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
         viewModel.brushingCompleted()
 
         #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
-        #expect(manager.lastCelebratedMilestone(for: profile.id) == 3)
+        #expect(milestoneRecord(for: profile.id).milestone == 3)
     }
 
-    /// The milestone check reads the events with `ProfileManager`, so it sees the brush that
-    /// was just saved, also before the fetch value arrives.
+    /// The milestone check reads the events in its own write transaction
+    /// (`StreakMilestoneWrites.evaluate`), so it sees the brush that was just saved, also before
+    /// the fetch value arrives.
     @Test func brushingCompletedSeesTheNewBrushBeforeTheFetch() throws {
         let (_, profile, viewModel) = makeViewModel()
         for offset in -2 ... -1 {
@@ -165,5 +166,60 @@ struct ProfileDetailFetchTests {
         #expect(summary.todayBrushingEvents.map(\.id) == [events[0].id])
         #expect(summary.previousBrushingEvents.map(\.id) == [events[1].id, events[2].id])
         #expect(summary.statusMessages.isEmpty)
+        #expect(summary.tipParameters == .init(brushingEventCount: 3, hasReminders: false))
+    }
+
+    @Test func summaryTipParametersReadTheReminders() {
+        var profile = Profile(name: "Emma", birthday: testBirthday)
+        profile.brushingReminder.eveningEnabled = true
+        let summary = ProfileDetailViewModel.summary(
+            profile: profile,
+            events: [],
+            tokenBalance: 0,
+            albumAvailability: nil,
+            now: testNow,
+            calendar: testCalendar
+        )
+        #expect(summary.tipParameters == .init(brushingEventCount: 0, hasReminders: true))
+    }
+
+    /// The tip parameters come from the fetch, so a brush from another device also updates
+    /// them. The view sends them with `tipParametersChanged()`.
+    @Test func remoteBrushUpdatesTheTipParameters() async throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        var sent: [ProfileDetailViewModel.ViewState.TipParameters] = []
+        let viewModel = ProfileDetailViewModel(
+            profileManager: manager,
+            profileId: profile.id,
+            photoService: FakePhotoService(),
+            onUpdateTipParameters: { sent.append(.init(brushingEventCount: $0, hasReminders: $1)) }
+        )
+        #expect(viewModel.state.tipParameters == .init(brushingEventCount: 0, hasReminders: false))
+
+        viewModel.viewAppeared()
+        #expect(sent.isEmpty)
+
+        _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))
+        try await waitUntil { viewModel.state.tipParameters?.brushingEventCount == 1 }
+        viewModel.tipParametersChanged()
+
+        #expect(sent == [.init(brushingEventCount: 1, hasReminders: false)])
+    }
+
+    @Test func tipParametersChangedSendsNothingWithNoProfile() {
+        var sent = 0
+        let viewModel = ProfileDetailViewModel(
+            profileManager: ProfileManager(),
+            profileId: UUID(-1),
+            photoService: FakePhotoService(),
+            onUpdateTipParameters: { _, _ in sent += 1 }
+        )
+
+        viewModel.tipParametersChanged()
+
+        #expect(viewModel.state.tipParameters == nil)
+        #expect(sent == 0)
     }
 }

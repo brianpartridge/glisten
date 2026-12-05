@@ -77,7 +77,7 @@ struct BackupPackageTests {
                 eveningEnabled: true, eveningHour: 20, eveningMinute: 15
             )
         ))
-        manager.setMilestoneRecord(
+        setMilestoneRecord(
             StreakMilestoneCalculations.Record(milestone: 7, streakStart: Fixed.streakStart),
             for: emmaID
         )
@@ -281,7 +281,7 @@ struct BackupPackageTests {
 
         // Change the data, so the import must restore it.
         deleteEvent(try #require(manager.events(for: emmaID).first))
-        manager.setMilestoneRecord(.none, for: emmaID)
+        setMilestoneRecord(.none, for: emmaID)
         try database.write { db in
             try ProfileAlbumSelection.find(UUID(-31)).delete().execute(db)
             try ProfileAlbumSelection.find(UUID(-32)).update { $0.localIdentifier = #bind("other") }.execute(db)
