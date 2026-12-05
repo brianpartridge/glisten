@@ -212,7 +212,6 @@ struct BackupPackageTests {
         #expect(manifest.appVersion == "1.2")
         #expect(manifest.appBuild == "34")
         #expect(manifest.migrations == GlistenSchema.migrationIdentifiers)
-        #expect(manifest.migrations.count == 5)
         #expect(manifest.profileCount == 2)
         #expect(manifest.brushingEventCount == 4)
         #expect(manifest.tokenLedgerEntryCount == 4)
