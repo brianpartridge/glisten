@@ -26,6 +26,7 @@ struct NullProfileColumnsTests {
     private let setID = UUID(-2)
 
     private static let repairMigration = "Set NULL imageRevealStyle and tintColor in profiles to defaults"
+    private static let repairPredecessor = "Add lastCelebratedMilestone to profiles"
 
     /// Inserts a profile with only the id, name, and birthday, so both columns are NULL.
     private func insertNullProfile(id: UUID, in db: Database) throws {
@@ -45,20 +46,24 @@ struct NullProfileColumnsTests {
         return StoredValues(style: style ?? nil, color: color ?? nil)
     }
 
+    /// A database with all migrations up to the one before the repair, so a later migration
+    /// does not change this fixture.
     private func olderDatabase() throws -> DatabaseQueue {
-        let identifiers = GlistenSchema.migrationIdentifiers
         let older = try DatabaseQueue()
         try GlistenSchema.makeMigrator(
             keyValueStore: FakeKeyValueStore(),
             dependencies: DependencyValues._current,
             eraseOnSchemaChange: false
-        ).migrate(older, upTo: identifiers[identifiers.count - 2])
+        ).migrate(older, upTo: Self.repairPredecessor)
         return older
     }
 
     @Test
-    func repairMigrationIsTheLastMigration() {
-        #expect(GlistenSchema.migrationIdentifiers.last == Self.repairMigration)
+    func repairMigrationRunsRightAfterItsPredecessor() throws {
+        let identifiers = GlistenSchema.migrationIdentifiers
+        let predecessor = try #require(identifiers.firstIndex(of: Self.repairPredecessor))
+        let repair = try #require(identifiers.firstIndex(of: Self.repairMigration))
+        #expect(repair == predecessor + 1)
     }
 
     @Test
