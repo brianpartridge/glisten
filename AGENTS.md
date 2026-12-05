@@ -114,7 +114,7 @@ Xcode Cloud builds, signs, and uploads every TestFlight build. GitHub only start
 Warnings:
 
 - **A PR build installs over the real app.** It has the same bundle ID, so it uses the real data on the tester's phone. A branch with a new migration changes that database, and an older build that is installed later sees a newer schema.
-- **A TestFlight build uses the CloudKit Production environment.** Deploy each new record type and field to Production before testers get a build that writes a value to it, or sync fails for that record. A build that only adds a table or a column, with no write path, sends nothing new and needs no deploy yet. See "CloudKit schema deploy" in "iCloud sync". The PR comment warns when the PR changes `Schema.swift` or `SyncController.swift`.
+- **A TestFlight build uses the CloudKit Production environment.** Deploy each new field to Production before testers get a build that sends it, or sync fails for that record. A new column on a synced table sends a change time field with the next save of any row, also when the column is NULL. So a build that adds such a column needs the deploy first. A new table needs its record type only when a build writes its first row. See "CloudKit schema deploy" in "iCloud sync". The PR comment warns when the PR changes `Schema.swift` or `SyncController.swift`.
 - Each change to an Xcode Cloud workflow through the API replaces all its start conditions. Send every start condition in each update.
 
 ### Troubleshooting: `Invalid manifest`
@@ -439,15 +439,18 @@ Schema rules for sync (`SyncSchemaTests` checks them):
 
 CloudKit schema deploy:
 
-- CloudKit adds a record type or a field to the Development environment only when a save sends a value for it. SQLiteData 1.13.0 removes the key for a NULL column (`removeValue`), so a NULL creates no field. A Debug build with a new table or column but no write path adds nothing to Development.
-- SQLiteData writes each column value to `encryptedValues`, and a second Int64 field per column for its last change time (the `CKRecord.userModificationTimeKey` prefix). Never create a record type or a field by hand in the CloudKit Console. A wrong name or type breaks sync.
-- Deploy only after the write path for the new data is merged. The steps:
+- CloudKit adds a record type or a field to the Development environment only when a save sends it. A Production build cannot add one, and its save fails.
+- SQLiteData 1.13.0 writes each column value to `encryptedValues`, and a second Int64 field per column for its last change time, named `<sqliteDataCloudKitSchemaName>_userModificationTime_<column>`. For a NULL column it sends no value field, but it still sends the change time field the first time (`removeValue` in `CloudKit+StructuredQueries.swift`).
+- So a new column on a synced table (for example `brushingEvents.photoCloudIdentifier`) sends a new change time field with the next save of any row of that table, also with no write path for the column. Deploy that field to Production before testers get the build.
+- A new table sends nothing until a build writes its first row. Deploy its record type before testers get the build with that write path.
+- Never create a record type or a field by hand in the CloudKit Console. A wrong name or type breaks sync.
+- The steps:
   1. In Xcode, run a Debug build on a device or simulator that is signed in to iCloud. A Debug build uses Development.
-  2. Make data that gives each new column a value. A nullable column needs a row where it is not NULL.
+  2. Save at least one row of each changed table. For a new column, any new row sends its change time field. For a value field, make a row where the column is not NULL.
   3. Open the debug menu and tap "Sync Now".
-  4. In the CloudKit Console, open `iCloud.net.brianpartridge.Glisten`, Development, Record Types. Check that each new record type has each column and its change time field. If a field is missing, make more data that sets it.
+  4. In the CloudKit Console, open `iCloud.net.brianpartridge.Glisten`, Development, Record Types. Check each new field and record type. If one is missing, make more data that sends it.
   5. Click "Deploy Schema Changes…". Check that the list holds only the new record types and fields, then deploy.
-  6. Only then give testers a TestFlight build that writes the new data.
+  6. Only then give testers the TestFlight build.
 - A deploy to Production is permanent. A record type or a field cannot be removed from Production.
 
 Manual steps for the owner (not done in code):
