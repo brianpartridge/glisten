@@ -177,10 +177,11 @@ struct StreakMilestoneEvaluateTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
-        addCompleteDays(-7 ... 0, to: profile.id, in: manager)
+        // Days -8 to -2 are the broken 7-day streak. Day -1 is the repaired gap.
+        addCompleteDays(-8 ... 0, to: profile.id, in: manager)
 
         #expect(try evaluate(profile.id, repairedGap: gap(-1, brokenStreakLength: 7)) == nil)
-        #expect(milestoneRecord(for: profile.id) == record(7, -7))
+        #expect(milestoneRecord(for: profile.id) == record(7, -8))
     }
 
     /// A sync delete after the purchase leaves the gap day incomplete again. The two runs are
@@ -197,6 +198,43 @@ struct StreakMilestoneEvaluateTests {
 
         #expect(milestone?.days == 3)
         #expect(milestoneRecord(for: profile.id) == record(3, -2))
+    }
+
+    /// A sync delete after the purchase empties a day after the repaired gap. The gap day stays
+    /// complete, but the current 3-day run no longer holds it, so the run celebrates 3.
+    @Test func repairedGapThatTheCurrentStreakNoLongerHoldsRestoresNothing() throws {
+        let manager = ProfileManager()
+        let profile = Profile(name: "Emma", birthday: testBirthday)
+        manager.addProfile(profile)
+        addCompleteDays(-12 ... -5, to: profile.id, in: manager)
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
+        addCompleteDays(-2 ... 0, to: profile.id, in: manager)
+
+        let milestone = try evaluate(profile.id, repairedGap: gap(-5, brokenStreakLength: 7))
+
+        #expect(milestone?.days == 3)
+        #expect(milestoneRecord(for: profile.id) == record(3, -2))
+    }
+
+    @Test func restoredStreakLengthIsCappedAtTheHeldDays() {
+        let opportunity = gap(-3, brokenStreakLength: 7)
+        func restored(startOffset: Int?) -> Int {
+            StreakMilestoneWrites.restoredStreakLength(
+                repairedGap: opportunity,
+                currentStreakStart: startOffset.map { day($0, hour: 0) },
+                calendar: utcCalendar
+            )
+        }
+        #expect(restored(startOffset: -10) == 7)
+        #expect(restored(startOffset: -6) == 3)
+        #expect(restored(startOffset: -3) == 0)
+        #expect(restored(startOffset: -2) == 0)
+        #expect(restored(startOffset: nil) == 0)
+        #expect(StreakMilestoneWrites.restoredStreakLength(
+            repairedGap: nil,
+            currentStreakStart: day(-10, hour: 0),
+            calendar: utcCalendar
+        ) == 0)
     }
 
     @Test func unknownProfileReturnsNilAndWritesNothing() throws {

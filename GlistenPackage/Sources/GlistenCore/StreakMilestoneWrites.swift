@@ -45,9 +45,10 @@ public enum StreakMilestoneWrites {
     /// read and the write. It runs after the caller's own write commits, so it sees that write.
     ///
     /// - Parameter repairedGap: For the check right after a Streak Keeper purchase that
-    ///   completed the gap day, the gap that it repaired. Otherwise nil. The broken streak before
-    ///   the gap counts as celebrated only while the events of this transaction still complete
-    ///   the gap day. A sync delete after the purchase can split the two runs again.
+    ///   completed the gap day, the gap that it repaired. Otherwise nil. A sync delete after the
+    ///   purchase can split the streak again, so the events of this transaction decide: the
+    ///   broken streak counts as celebrated only for its days that the current streak still
+    ///   holds. See `restoredStreakLength(repairedGap:currentStreakStart:calendar:)`.
     /// - Returns: The milestone to celebrate, or nil. Nil when the profile is not in the database.
     public static func evaluate(
         profileID: Profile.ID,
@@ -58,25 +59,43 @@ public enum StreakMilestoneWrites {
     ) throws -> StreakMilestoneCalculations.Milestone? {
         guard let record = try record(for: profileID, in: db) else { return nil }
         let events = try BrushingEvent.forProfile(profileID).fetchAll(db)
-        var restoredStreakLength = 0
-        if let repairedGap,
-           StreakCalculations.isDayComplete(repairedGap.gapDay, events: events, calendar: calendar) {
-            restoredStreakLength = repairedGap.brokenStreakLength
-        }
+        let currentStreakStart = StreakMilestoneCalculations.streakStart(
+            events: events,
+            referenceDate: now,
+            calendar: calendar
+        )
         let evaluation = StreakMilestoneCalculations.evaluate(
             currentStreak: StreakCalculations.currentStreak(from: events, referenceDate: now, calendar: calendar),
-            currentStreakStart: StreakMilestoneCalculations.streakStart(
-                events: events,
-                referenceDate: now,
+            currentStreakStart: currentStreakStart,
+            record: record,
+            restoredStreakLength: restoredStreakLength(
+                repairedGap: repairedGap,
+                currentStreakStart: currentStreakStart,
                 calendar: calendar
             ),
-            record: record,
-            restoredStreakLength: restoredStreakLength,
             calendar: calendar
         )
         if evaluation.record != record {
             try setRecord(evaluation.record, for: profileID, in: db)
         }
         return evaluation.milestone
+    }
+
+    /// The days of the broken streak before the repaired gap that the current streak still
+    /// holds: the broken streak length, capped at the days from the current streak start to the
+    /// gap day. 0 when there is no gap, no current streak, or the current streak starts after
+    /// the gap day.
+    static func restoredStreakLength(
+        repairedGap: StreakKeeperCalculations.Opportunity?,
+        currentStreakStart: Date?,
+        calendar: Calendar
+    ) -> Int {
+        guard let repairedGap, let currentStreakStart else { return 0 }
+        let start = calendar.startOfDay(for: currentStreakStart)
+        let gapDay = calendar.startOfDay(for: repairedGap.gapDay)
+        guard start <= gapDay,
+              let heldDays = calendar.dateComponents([.day], from: start, to: gapDay).day
+        else { return 0 }
+        return min(repairedGap.brokenStreakLength, heldDays)
     }
 }
