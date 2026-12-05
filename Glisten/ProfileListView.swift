@@ -112,6 +112,7 @@ struct ProfileListView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Brusher")
             }
         }
     }

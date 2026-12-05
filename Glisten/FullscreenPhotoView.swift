@@ -50,6 +50,7 @@ struct FullscreenPhotoView: View {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.system(size: 60))
                         .foregroundColor(.white.opacity(0.6))
+                        .accessibilityHidden(true)
 
                     Text("Photo not available")
                         .font(.headline)
@@ -73,6 +74,7 @@ struct FullscreenPhotoView: View {
                     .shadow(color: .black.opacity(0.3), radius: 4)
                     .padding()
             }
+            .accessibilityLabel("Close")
         }
         .onAppear {
             AppDelegate.orientationLock = .all
@@ -176,6 +178,31 @@ struct ZoomableImageView: View {
                 }
                 .onTapGesture {
                     // Single tap to dismiss only if not zoomed
+                    onDismiss()
+                }
+                .accessibilityLabel("Photo")
+                .accessibilityAddTraits(.isImage)
+                // VoiceOver has no pinch. The zoom action gives the same zoom as a double tap.
+                .accessibilityZoomAction { action in
+                    withAnimation(.spring()) {
+                        switch action.direction {
+                        case .zoomIn:
+                            scale = 2.5
+                        case .zoomOut:
+                            scale = 1.0
+                            offset = .zero
+                            lastOffset = .zero
+                        @unknown default:
+                            break
+                        }
+                    }
+                }
+                .accessibilityAction(.escape) {
+                    // Both dismiss paths close only at scale 1, so reset the zoom first.
+                    scale = 1.0
+                    lastScale = 1.0
+                    offset = .zero
+                    lastOffset = .zero
                     onDismiss()
                 }
         }

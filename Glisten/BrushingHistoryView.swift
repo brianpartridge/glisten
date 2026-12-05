@@ -98,6 +98,7 @@ struct BrushingHistoryView: View {
                                             .font(.title2)
                                             .foregroundStyle(.red)
                                     }
+                                    .accessibilityLabel("Delete")
                                     .padding(.trailing, 16)
                                 }
                             }
@@ -120,6 +121,7 @@ struct BrushingHistoryView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .accessibilityLabel("Add Brush")
                         Button("Done") {
                             viewModel.doneEditingTapped()
                         }
@@ -131,6 +133,7 @@ struct BrushingHistoryView: View {
                     } label: {
                         Image(systemName: "pencil")
                     }
+                    .accessibilityLabel("Edit Activity")
                 }
             }
         }

@@ -49,6 +49,8 @@ struct AmbientBackgroundView: View {
             )
         }
         .ignoresSafeArea()
+        // Decoration only. VoiceOver must not stop on the floating symbols.
+        .accessibilityHidden(true)
     }
 }
 

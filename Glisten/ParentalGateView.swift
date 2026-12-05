@@ -26,6 +26,7 @@ struct ParentalGateView: View {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 40))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
 
                     Text("Grown-ups Only")
                         .font(.title2)
@@ -39,6 +40,10 @@ struct ParentalGateView: View {
                 Text(challenge.question)
                     .font(.system(size: 48, weight: .bold, design: .rounded))
                     .offset(x: shakeOffset)
+                    // VoiceOver does not always speak "÷" as "divided by".
+                    .accessibilityLabel(
+                        "What is \(challenge.question.replacingOccurrences(of: "÷", with: "divided by"))?"
+                    )
 
                 VStack(spacing: 8) {
                     TextField("Answer", text: $answer)
