@@ -7,6 +7,7 @@
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import SQLiteData
 import Testing
 @testable import GlistenCore
 
@@ -145,8 +146,8 @@ struct DebugMenuViewModelTests {
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
         let (manager, profile) = makeManagerWithProfile()
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo"))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo"))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
         let viewModel = makeViewModel(manager: manager)
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
@@ -161,6 +162,27 @@ struct DebugMenuViewModelTests {
         try await viewModel.$profiles.load()
         #expect(viewModel.profiles.map(\.name).sorted() == ["Emma", "Emma COPY"])
         #expect(viewModel.state.statusMessage == "Added Emma COPY.")
+    }
+
+    /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
+    @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
+        let (manager, profile) = makeManagerWithProfile()
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1)))
+        let viewModel = makeViewModel(manager: manager)
+        try currentDatabase.write { db in
+            try #sql("""
+                CREATE TEMP TRIGGER "failEventInsert" BEFORE INSERT ON "brushingEvents"
+                BEGIN
+                    SELECT RAISE(ABORT, 'test: event insert fails');
+                END
+                """).execute(db)
+        }
+
+        viewModel.duplicateProfileButtonTapped(id: profile.id)
+
+        #expect(manager.profiles.map(\.id) == [profile.id])
+        #expect(try currentDatabase.read { db in try Profile.fetchCount(db) } == 1)
+        #expect(viewModel.state.statusMessage == "The copy of Emma failed.")
     }
 
     /// A profile from another writer, for example iCloud sync, shows with no call to `load()`.

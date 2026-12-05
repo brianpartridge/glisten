@@ -119,7 +119,7 @@ struct ProfileDetailFetchTests {
         #expect(!viewModel.state.showConfetti)
         #expect(manager.milestoneRecord(for: profile.id) == .none)
 
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
         viewModel.brushingCompleted()
 
         #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
@@ -129,14 +129,14 @@ struct ProfileDetailFetchTests {
     /// The milestone check reads the events with `ProfileManager`, so it sees the brush that
     /// was just saved, also before the fetch value arrives.
     @Test func brushingCompletedSeesTheNewBrushBeforeTheFetch() throws {
-        let (manager, profile, viewModel) = makeViewModel()
+        let (_, profile, viewModel) = makeViewModel()
         for offset in -2 ... -1 {
             for hour in [8, 20] {
-                manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(offset, hour: hour)))
+                insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(offset, hour: hour)))
             }
         }
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 9)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 9)))
 
         viewModel.brushingCompleted()
 

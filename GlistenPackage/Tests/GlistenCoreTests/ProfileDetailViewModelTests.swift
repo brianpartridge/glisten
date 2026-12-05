@@ -27,7 +27,7 @@ struct ProfileDetailViewModelTests {
         let manager = ProfileManager()
         let profile = Profile(id: profileID, name: name, birthday: birthday, tintColor: tintColor)
         manager.addProfile(profile)
-        events.forEach { manager.addEvent($0) }
+        events.forEach { insertEvent($0) }
         return (manager, profile)
     }
 
@@ -84,7 +84,7 @@ struct ProfileDetailViewModelTests {
     @Test func tokenBalanceShownAfterBrushing() {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManagerWithProfile(events: [event])
-        manager.addLedgerEntries([
+        insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
         ])
         let vm = ProfileDetailViewModel(
@@ -103,7 +103,7 @@ struct ProfileDetailViewModelTests {
             profileId: profile.id,
             photoService: FakePhotoService()
         )
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
         vm.brushingCompleted()
         try await vm.$activity.load()
         #expect(vm.state.brushingEventCount == 1)
@@ -307,10 +307,10 @@ struct ProfileDetailViewModelRewardsShopTests {
         manager.addProfile(profile)
         for offset in -3 ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: now)!
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
-        manager.addLedgerEntries([TokenLedgerEntry(
+        insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
             reason: .brushSession,
@@ -338,8 +338,8 @@ struct ProfileDetailViewModelRewardsShopTests {
         let cal = testCalendar
         for offset in -(days + 1) ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: testNow)!
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
     }
 
@@ -356,7 +356,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, days: 4)
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
@@ -371,7 +371,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, days: 2)
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 30, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 30, reason: .brushSession, timestamp: testNow)])
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
@@ -394,7 +394,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         manager.addProfile(profile)
         seedBrokenStreak(manager, profile: profile, days: 2)
-        manager.addLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
         let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt != nil)
 
@@ -418,7 +418,7 @@ struct ProfileDetailViewModelRewardsShopTests {
             BrushingEvent(profileID: profileID, timestamp: testNow),
             BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
-        events.forEach { manager.addEvent($0) }
+        events.forEach { insertEvent($0) }
         let package = try DataTransfer.writeBackup(
             of: currentDatabase,
             to: directory.url.appending(path: "Before.glistenbackup"),
@@ -426,7 +426,7 @@ struct ProfileDetailViewModelRewardsShopTests {
             appVersion: "1.0",
             appBuild: "1"
         )
-        events.forEach { manager.deleteEvent($0) }
+        events.forEach { deleteEvent($0) }
         return package
     }
 

@@ -6,6 +6,7 @@
 import Clocks
 import Dependencies
 import Foundation
+import SQLiteData
 import SwiftUI
 
 @MainActor
@@ -186,6 +187,7 @@ public final class BrushingActivityViewModel {
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
     @ObservationIgnored @Dependency(\.glistenLog) private var log
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
 
     private var timerTask: Task<Void, Never>?
     private var milestonesReached: Set<Int> = []
@@ -305,7 +307,10 @@ public final class BrushingActivityViewModel {
         guard let albumId = profile.selectedAlbumIdentifier else { return nil }
         _ = await photoService.requestAuthorization()
 
-        let profileEvents = profileManager.events(for: profile.id)
+        let profileID = profile.id
+        let profileEvents = await log.withErrorLogging(.database, "The event read failed. Returns no events.") {
+            try await database.read { db in try BrushingEvent.forProfile(profileID).fetchAll(db) }
+        } ?? []
         let recentPhotoIdentifiers = profileEvents
             .sorted(by: { $0.timestamp < $1.timestamp })
             .compactMap { $0.photoLocalIdentifier }
@@ -403,7 +408,10 @@ public final class BrushingActivityViewModel {
         )
         let save: BrushSave
         do {
-            save = try profileManager.saveBrush(newEvent, now: date, calendar: calendar)
+            let calendar = calendar
+            save = try database.write { db in
+                try BrushSave.write(newEvent, now: date, calendar: calendar, in: db)
+            }
         } catch {
             log.error(.database, "The brush save failed. The brush was not saved.", error: error)
             state.saveFailed = true

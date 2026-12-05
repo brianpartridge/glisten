@@ -146,7 +146,7 @@ struct KeyValueStoreIsolationTests {
         for offset in -3 ... -1 {
             let day = calendar.date(byAdding: .day, value: offset, to: now)!
             for hour in [8, 20] {
-                manager.addEvent(BrushingEvent(
+                insertEvent(BrushingEvent(
                     profileID: profile.id,
                     timestamp: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
                 ))

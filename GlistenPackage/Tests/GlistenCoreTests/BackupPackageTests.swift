@@ -88,11 +88,11 @@ struct BackupPackageTests {
             photoLocalIdentifier: "photo-1", photoCloudIdentifier: "cloud-photo-1"
         )
         let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
-        manager.addEvent(brush)
-        manager.addEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
-        manager.addEvent(keeper)
-        manager.addEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
-        manager.addLedgerEntries([
+        insertEvent(brush)
+        insertEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(keeper)
+        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
+        insertLedgerEntries([
             TokenLedgerEntry(
                 profileID: emmaID, amount: 5, reason: .brushSession,
                 timestamp: Fixed.brush1, brushingEventID: brush.id
@@ -280,7 +280,7 @@ struct BackupPackageTests {
         let package = try writeBackup(manager, in: folders.root)
 
         // Change the data, so the import must restore it.
-        manager.deleteEvent(try #require(manager.events(for: emmaID).first))
+        deleteEvent(try #require(manager.events(for: emmaID).first))
         manager.setMilestoneRecord(.none, for: emmaID)
         try database.write { db in
             try ProfileAlbumSelection.find(UUID(-31)).delete().execute(db)
@@ -306,7 +306,7 @@ struct BackupPackageTests {
         let package = try writeBackup(manager, in: folders.root)
 
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        manager.addEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
 
         try importBackup(manager, package, folders: folders)
 
@@ -699,7 +699,7 @@ struct BackupPackageTests {
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        manager.addEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         let current = try dumpTables(database)
 
         let safetyBackup = try importBackup(manager, package, folders: folders)
@@ -780,7 +780,7 @@ struct BackupPackageTests {
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
         manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        manager.addEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         // A file where the folder must be, so the folder cannot be made.
         try Data("blocked".utf8).write(to: folders.safety)
         let before = try dumpTables(database)

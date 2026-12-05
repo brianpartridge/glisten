@@ -63,7 +63,7 @@ struct ProfileDetailDayChangeTests {
     private func addBrushes(_ offsets: ClosedRange<Int>, to profile: Profile, in manager: ProfileManager) {
         for offset in offsets {
             for hour in [8, 9] {
-                manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: day(offset, hour: hour)))
+                insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(offset, hour: hour)))
             }
         }
     }

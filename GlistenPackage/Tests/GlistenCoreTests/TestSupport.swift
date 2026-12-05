@@ -119,6 +119,67 @@ extension DataTransfer {
     }
 }
 
+// MARK: - Test rows
+
+/// Inserts an event with `EventWrites.insert`. A failure records an issue at the caller.
+func insertEvent(
+    _ event: BrushingEvent,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    do {
+        try database.write { db in try EventWrites.insert(event, in: db) }
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+    }
+}
+
+/// Inserts ledger entries with `LedgerWrites.insert`. A failure records an issue at the caller.
+func insertLedgerEntries(
+    _ entries: [TokenLedgerEntry],
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    do {
+        try database.write { db in try LedgerWrites.insert(entries, in: db) }
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+    }
+}
+
+/// Deletes an event with `EventWrites.delete`. A failure records an issue at the caller.
+func deleteEvent(
+    _ event: BrushingEvent,
+    from database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    do {
+        try database.write { db in try EventWrites.delete(event.id, in: db) }
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+    }
+}
+
+/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does.
+func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
+    try currentDatabase.write { db in
+        try BrushSave.write(event, now: now, calendar: calendar, in: db)
+    }
+}
+
+/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does.
+@discardableResult
+func redeemStreakKeeper(
+    for profileID: Profile.ID,
+    now: Date,
+    calendar: Calendar,
+    log: GlistenLog = .none
+) throws -> StreakKeeperCalculations.Opportunity {
+    try currentDatabase.write { db in
+        try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, log: log, in: db)
+    }
+}
+
 /// Records the runtime errors that a test logs, so a test does not read the system log.
 /// Create the object under test inside `withDependencies { $0.glistenLog = recorder.log }`,
 /// because a view model or a manager captures the log at init.

@@ -878,8 +878,8 @@ struct SyncPauseTests {
                 ProfileManager()
             }
             sourceManager.addProfile(Profile(id: profileID, name: "Restored", birthday: testBirthday))
-            sourceManager.addEvent(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow))
-            sourceManager.addLedgerEntries([
+            insertEvent(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow), into: source.database)
+            insertLedgerEntries([
                 TokenLedgerEntry(
                     id: entryID,
                     profileID: profileID,
@@ -888,7 +888,7 @@ struct SyncPauseTests {
                     timestamp: testNow,
                     brushingEventID: eventID
                 )
-            ])
+            ], into: source.database)
             data = try DataTransfer.exportData(from: source.database)
             package = try DataTransfer.writeBackup(
                 of: source.database,

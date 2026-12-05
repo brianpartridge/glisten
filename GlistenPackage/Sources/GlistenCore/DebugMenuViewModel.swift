@@ -154,6 +154,8 @@ public final class DebugMenuViewModel {
     private let safetyBackupDirectory: URL
     private let syncController: SyncController?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profiles that the duplicate and notification rows show. The fetch observes the
     /// table, so a profile from iCloud sync or an import shows at once.
     @ObservationIgnored @FetchAll(
@@ -335,16 +337,23 @@ public final class DebugMenuViewModel {
             tintColor: profile.tintColor,
             brushingReminder: profile.brushingReminder
         )
-        profileManager.addProfile(copy)
-        for event in profileManager.events(for: profile.id) {
-            profileManager.addEvent(BrushingEvent(
-                profileID: copy.id,
-                timestamp: event.timestamp,
-                photoLocalIdentifier: event.photoLocalIdentifier,
-                isStreakKeeper: event.isStreakKeeper
-            ))
+        // One transaction, so a failure leaves no copy with only some of its events.
+        let saved = database.write(logging: log, "The profile copy failed.") { db in
+            try Profile.insert { copy }.execute(db)
+            for event in try BrushingEvent.forProfile(profile.id).fetchAll(db) {
+                try EventWrites.insert(
+                    BrushingEvent(
+                        profileID: copy.id,
+                        timestamp: event.timestamp,
+                        photoLocalIdentifier: event.photoLocalIdentifier,
+                        isStreakKeeper: event.isStreakKeeper
+                    ),
+                    in: db
+                )
+            }
         }
-        state.statusMessage = "Added \(copy.name)."
+        profileManager.loadProfiles()
+        state.statusMessage = saved == nil ? "The copy of \(profile.name) failed." : "Added \(copy.name)."
     }
 
     /// Asks for notification permission, then schedules a notification that fires after 3 seconds.

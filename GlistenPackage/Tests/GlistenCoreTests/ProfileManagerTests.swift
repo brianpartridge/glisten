@@ -95,7 +95,7 @@ struct ProfileManagerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
-        manager.addEvent(event)
+        insertEvent(event)
         let events = manager.events(for: profile.id)
         #expect(events.count == 1)
         #expect(events.first?.id == event.id)
@@ -106,8 +106,8 @@ struct ProfileManagerTests {
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
-        manager.addEvent(event)
-        manager.deleteEvent(event)
+        insertEvent(event)
+        deleteEvent(event)
         #expect(manager.events(for: profile.id).isEmpty)
     }
 
@@ -115,7 +115,7 @@ struct ProfileManagerTests {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         manager.addProfile(profile)
-        manager.addEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
         manager.deleteProfile(profile)
         #expect(manager.events(for: profile.id).isEmpty)
     }

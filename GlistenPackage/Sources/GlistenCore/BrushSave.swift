@@ -8,7 +8,7 @@ import GRDB
 import SQLiteData
 
 /// The rows that a brush save wrote, and the events of the profile after the write.
-/// `ProfileManager.saveBrush(_:now:calendar:)` makes it.
+/// `BrushingActivityViewModel` makes it with `write(_:now:calendar:in:)`.
 public struct BrushSave: Equatable, Sendable {
     public var event: BrushingEvent
     public var ledgerEntries: [TokenLedgerEntry]
@@ -19,12 +19,7 @@ public struct BrushSave: Equatable, Sendable {
     /// ledger entries, and inserts them. Call it inside one write transaction, so an event with
     /// no tokens, or tokens with no event, cannot occur. The inserts name their columns.
     static func write(_ event: BrushingEvent, now: Date, calendar: Calendar, in db: Database) throws -> BrushSave {
-        try BrushingEvent.insert {
-            ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper)
-        } values: {
-            (event.id, event.profileID, event.timestamp, event.photoLocalIdentifier, event.isStreakKeeper)
-        }
-        .execute(db)
+        try EventWrites.insert(event, in: db)
 
         let allEvents = try BrushingEvent.forProfile(event.profileID).fetchAll(db)
         let entries = TokenCalculations.entries(
@@ -34,14 +29,7 @@ public struct BrushSave: Equatable, Sendable {
             now: now,
             calendar: calendar
         )
-        for entry in entries {
-            try TokenLedgerEntry.insert {
-                ($0.id, $0.profileID, $0.amount, $0.reason, $0.timestamp, $0.brushingEventID)
-            } values: {
-                (entry.id, entry.profileID, entry.amount, entry.reason, entry.timestamp, entry.brushingEventID)
-            }
-            .execute(db)
-        }
+        try LedgerWrites.insert(entries, in: db)
         return BrushSave(event: event, ledgerEntries: entries, allEvents: allEvents)
     }
 }

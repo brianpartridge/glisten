@@ -22,7 +22,7 @@ struct BrushingHistoryViewModelTests {
         let manager = ProfileManager()
         let profile = Profile(id: profileID, name: "Emma", birthday: testBirthday, tintColor: .pink)
         manager.addProfile(profile)
-        events.forEach { manager.addEvent($0) }
+        events.forEach { insertEvent($0) }
         return (manager, profile)
     }
 
@@ -155,6 +155,36 @@ struct BrushingHistoryViewModelTests {
         #expect(manager.events(for: profile.id).first?.isStreakKeeper == true)
     }
 
+    /// The edit names only the time column, so a photo that another write set stays.
+    @Test func saveEventKeepsAColumnThatAnotherWriteChanged() throws {
+        let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
+        let (manager, profile) = makeManager(events: [originalEvent])
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let staleOriginal = try #require(manager.events(for: profile.id).first)
+        try currentDatabase.write { db in
+            try BrushingEvent.find(originalEvent.id).update { $0.photoLocalIdentifier = #bind("photo-2") }.execute(db)
+        }
+
+        vm.saveEvent(timestamp: testNow, existingEvent: staleOriginal)
+
+        let saved = try #require(manager.events(for: profile.id).first)
+        #expect(saved.timestamp == testNow)
+        #expect(saved.photoLocalIdentifier == "photo-2")
+    }
+
+    /// An edit of an event that another device deleted does not create it again.
+    @Test func saveEventDoesNotCreateADeletedEvent() throws {
+        let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
+        let (manager, profile) = makeManager(events: [originalEvent])
+        let vm = BrushingHistoryViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let staleOriginal = try #require(manager.events(for: profile.id).first)
+        deleteEvent(originalEvent)
+
+        vm.saveEvent(timestamp: testNow, existingEvent: staleOriginal)
+
+        #expect(manager.events(for: profile.id).isEmpty)
+    }
+
     @Test func deleteEventCallsOnEventsChanged() {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
         let (manager, profile) = makeManager(events: [event])
@@ -241,7 +271,7 @@ struct BrushingHistoryViewModelTests {
             BrushingEvent(profileID: profileID, timestamp: testNow),
             BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
-        events.forEach { manager.addEvent($0) }
+        events.forEach { insertEvent($0) }
         let package = try DataTransfer.writeBackup(
             of: currentDatabase,
             to: directory.url.appending(path: "Before.glistenbackup"),
@@ -249,7 +279,7 @@ struct BrushingHistoryViewModelTests {
             appVersion: "1.0",
             appBuild: "1"
         )
-        events.forEach { manager.deleteEvent($0) }
+        events.forEach { deleteEvent($0) }
         return package
     }
 
