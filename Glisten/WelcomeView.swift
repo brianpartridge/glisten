@@ -136,6 +136,8 @@ private struct WelcomeHeroSymbol: View {
             }
         }
         .frame(width: 140, height: 140)
+        // The headline below says the same thing.
+        .accessibilityHidden(true)
     }
 
     private func heroSymbol(time: TimeInterval) -> some View {
@@ -188,6 +190,8 @@ private struct WelcomeAmbientBackground: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.45), value: page.headline)
+        // Decoration only. VoiceOver must not stop on the floating symbols.
+        .accessibilityHidden(true)
     }
 }
 

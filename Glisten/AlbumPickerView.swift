@@ -49,6 +49,7 @@ struct AlbumPickerView: View {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
+                .accessibilityHidden(true)
 
             Text("Photo Access Required")
                 .font(.title2)
@@ -81,6 +82,7 @@ struct AlbumPickerView: View {
             Image(systemName: "photo.stack")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
+                .accessibilityHidden(true)
 
             Text("No Albums Found")
                 .font(.title2)
@@ -120,11 +122,13 @@ struct AlbumPickerView: View {
     private var albumList: some View {
         List {
             ForEach(albums, id: \.localIdentifier) { album in
-                AlbumRow(album: album)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectAlbum(album)
-                    }
+                Button {
+                    selectAlbum(album)
+                } label: {
+                    AlbumRow(album: album)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -165,6 +169,7 @@ struct AlbumRow: View {
             }
             .frame(width: 60, height: 60)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .accessibilityHidden(true)
 
             // Album info
             VStack(alignment: .leading, spacing: 4) {
@@ -179,6 +184,8 @@ struct AlbumRow: View {
             Spacer()
         }
         .padding(.vertical, 4)
+        // VoiceOver reads the name and the photo count as one row.
+        .accessibilityElement(children: .combine)
         .task {
             await loadThumbnail()
         }

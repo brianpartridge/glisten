@@ -233,6 +233,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
                     .stroke(tintColor, lineWidth: 4)
                     .frame(width: 128, height: 128)
             }
+            // The name below says who this is. The avatar adds nothing for VoiceOver.
+            .accessibilityHidden(true)
 
             Text(viewModel.state.profileName)
                 .font(.title)
@@ -542,16 +544,19 @@ struct BrushingEventRow: View {
                 }
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
             } else if event.isStreakKeeper {
                 Image(systemName: "shield.fill")
                     .font(.system(size: 44))
                     .foregroundColor(.blue)
                     .frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
                     .foregroundColor(.green)
                     .frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -569,6 +574,7 @@ struct BrushingEventRow: View {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 16)
@@ -607,12 +613,14 @@ struct ProfileDetailToolbarItems: ToolbarContent {
             Button(action: onShowProfiles) {
                 Image(systemName: "person.2.fill")
             }
+            .accessibilityLabel("Brushers")
         }
         MuteWarningToolbarItem(viewModel: muteWarningViewModel, isFollowedBySpacer: true)
         ToolbarItem(placement: .navigationBarTrailing) {
             Button(action: onEdit) {
                 Image(systemName: "pencil")
             }
+            .accessibilityLabel("Edit Profile")
         }
     }
 }

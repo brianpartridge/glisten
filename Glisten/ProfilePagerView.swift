@@ -102,11 +102,27 @@ struct ProfilePagerView: View {
         .padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(pageIndicatorLabel)
+        .accessibilityLabel("Brusher")
+        .accessibilityValue(pageIndicatorValue)
+        // VoiceOver users swipe up or down on the dots to change the profile.
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: selectAdjacentProfile(offset: 1)
+            case .decrement: selectAdjacentProfile(offset: -1)
+            @unknown default: break
+            }
+        }
     }
 
-    private var pageIndicatorLabel: String {
+    private var pageIndicatorValue: String {
         guard let index = profiles.firstIndex(where: { $0.id == selection }) else { return "" }
-        return "Profile \(index + 1) of \(profiles.count). Swipe left or right to switch profiles."
+        return "\(profiles[index].name), \(index + 1) of \(profiles.count)"
+    }
+
+    private func selectAdjacentProfile(offset: Int) {
+        guard let index = profiles.firstIndex(where: { $0.id == selection }) else { return }
+        let newIndex = index + offset
+        guard profiles.indices.contains(newIndex) else { return }
+        selection = profiles[newIndex].id
     }
 }
