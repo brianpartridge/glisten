@@ -84,7 +84,8 @@ Rule for agents: before each push to a PR branch, commit all changes and run `sc
 The `tests` workflow:
 
 - Runs on a PR that is not a draft (opened, new push, reopened, or ready for review), and on each push to `main`. A draft PR runs nothing. Mark the PR ready for review to start it.
-- Runs only when `GlistenPackage/**`, the workspace `Package.resolved`, or the workflow file changes. A PR with only docs or app-target views runs nothing.
+- Runs for each change, with no paths filter. `tests` is a required check on `main` (the ruleset "Copilot review for default branch"), and a required check that never runs blocks the PR. Do not add a paths filter to the workflow trigger.
+- A draft PR gets a skipped `tests` job. A skip counts as a pass, but a draft cannot merge. Auto-merge is allowed on the repository. The branch does not need to be up to date with `main` before it merges.
 - Stops the run of an older commit when a new commit arrives.
 - Caches `GlistenPackage/.build` and the SwiftPM manifest cache (`~/Library/Caches/org.swift.swiftpm/manifests`), keyed by `GlistenPackage/Package.resolved` and the Xcode version. A dependency update gives one cold run. The cache is about 660 MB. GitHub keeps 10 GB for each repository and removes a cache that no run used for 7 days. With no manifest cache, a fresh runner compiles each dependency manifest again. A warm run then took 4 min 25 s.
 - A cache saved by a PR is only for that PR. Other PRs restore the cache of `main`. A push to `main` that changes the package saves it.
@@ -92,7 +93,7 @@ The `tests` workflow:
 
 Measured on 2026-12-03: a cold run takes 6 min 37 s and bills 7 macOS minutes. A warm run takes 2 min 17 s and bills 3. In a warm run, the restore takes 18 s, the resolve 17 s, the build 46 s, and the tests 44 s.
 
-Minute budget: GitHub Free gives 2,000 Actions minutes each month for a private repository. A macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
+Minute budget: the repository is public, so the standard GitHub-hosted runners, macOS included, cost no minutes. If the repository becomes private, GitHub Free gives 2,000 Actions minutes each month, and a macOS minute counts as 10, so the budget is about 200 macOS minutes. The workflow does not use the Xcode Cloud hours, which are for TestFlight builds only. If the repository is private and the macOS minutes run out in a normal month, move the job to a self-hosted runner on Brian's Mac. Only the `runs-on` line changes. To change the Xcode version, change `DEVELOPER_DIR`, the cache key, and the runner label together.
 
 ### CI and TestFlight
 

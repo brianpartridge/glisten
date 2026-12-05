@@ -1,20 +1,13 @@
 # Runs the package tests on macOS for each ready PR and each push to main.
 # See the "CI" section of AGENTS.md for what this check proves and the minute budget.
+# "tests" is a required check on main, so the workflow has no paths filter: each PR must get a result.
 name: Tests
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "GlistenPackage/**"
-      - "Glisten.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-      - ".github/workflows/tests.yml"
   push:
     branches: [main]
-    paths:
-      - "GlistenPackage/**"
-      - "Glisten.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-      - ".github/workflows/tests.yml"
 
 # A new push stops the run of the older commit.
 concurrency:
