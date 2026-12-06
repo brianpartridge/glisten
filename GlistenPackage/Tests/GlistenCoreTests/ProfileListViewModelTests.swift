@@ -44,13 +44,15 @@ struct ProfileListViewModelTests {
         #expect(vm.navigationStore.selectedProfileId == profile.id)
     }
 
-    @Test func navigateToProfileReplacesSelectedProfile() {
+    @Test func navigateToProfileReplacesSelectedProfile() async throws {
         let manager = ProfileManager()
         let firstProfile = Profile(name: "Emma", birthday: testBirthday)
         let secondProfile = Profile(name: "Liam", birthday: testBirthday)
         insertProfile(firstProfile)
         insertProfile(secondProfile)
         let vm = makeVM(manager: manager)
+        // The first fetch value can come after the init on a busy CI machine.
+        try await vm.$profiles.load()
         vm.navigateToProfile(id: firstProfile.id)
         #expect(vm.navigationStore.selectedProfileId == firstProfile.id)
         vm.navigateToProfile(id: secondProfile.id)
@@ -73,6 +75,8 @@ struct ProfileListViewModelTests {
         let profile = Profile(name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(manager: manager)
+        // The first fetch value can come after the init on a busy CI machine.
+        try await vm.$profiles.load()
         #expect(vm.profiles.count == 1)
         deleteProfile(profile)
         try await waitUntil { vm.profiles.isEmpty }
@@ -180,13 +184,15 @@ struct ProfileListViewModelTests {
 
     // MARK: - Paging
 
-    @Test func pageSelectedUpdatesNavigationStore() {
+    @Test func pageSelectedUpdatesNavigationStore() async throws {
         let manager = ProfileManager()
         let a = Profile(name: "A", birthday: testBirthday)
         let b = Profile(name: "B", birthday: testBirthday)
         insertProfile(a)
         insertProfile(b)
         let vm = makeVM(manager: manager)
+        // The first fetch value can come after the init on a busy CI machine.
+        try await vm.$profiles.load()
         vm.profileSelected(a)
 
         vm.pageSelected(id: b.id)
