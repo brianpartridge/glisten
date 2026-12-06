@@ -93,7 +93,7 @@ struct GlistenApp: App {
             #endif
             .onAppear {
                 guard let profileManager else { return }
-                appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
+                appRouter.connect(navigationStore: navigationStore)
                 appDelegate.appRouter = appRouter
                 connectDebugMenu(profileManager: profileManager)
             }
@@ -139,10 +139,10 @@ struct GlistenApp: App {
                 navigationStore.onboardingCompleted(hasProfiles: !(profileManager?.profiles.isEmpty ?? true))
             }
         }
-        // The onboarding checks read `ProfileManager.profiles`, not a fetch. The app makes
-        // its state before `bootstrapGlisten` opens the database, so a fetch wrapper here
-        // would read no database. The manager exists only after a good bootstrap, and it
-        // follows each profile change, also from iCloud sync.
+        // The onboarding checks read `ProfileManager.profiles`. The app makes its state before
+        // `bootstrapGlisten` opens the database, so a fetch wrapper here would read no
+        // database. The manager exists only after a good bootstrap, and its fetch follows each
+        // profile change, also from iCloud sync. Issue #93 phase 6 moves this to an app model.
         .onChange(of: profileManager?.profiles.isEmpty ?? true, initial: true) { _, isEmpty in
             // Profiles from iCloud sync skip the welcome screen and the create sheet.
             if NavigationStore.shouldCompleteOnboarding(
@@ -196,7 +196,7 @@ struct GlistenApp: App {
         let profileManager = ProfileManager()
         self.profileManager = profileManager
         reminderSync = Self.makeReminderSync(profileManager: profileManager)
-        appRouter.connect(profileManager: profileManager, navigationStore: navigationStore)
+        appRouter.connect(navigationStore: navigationStore)
         appDelegate.appRouter = appRouter
         connectDebugMenu(profileManager: profileManager)
         databaseErrorDescription = nil

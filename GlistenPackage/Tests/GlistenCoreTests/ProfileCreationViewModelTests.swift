@@ -28,7 +28,7 @@ struct ProfileCreationViewModelTests {
     @Test func editModePopulatesFromProfile() {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
         #expect(vm.state.tintColor == .pink)
@@ -43,27 +43,27 @@ struct ProfileCreationViewModelTests {
         vm.imageSelected(Data("avatar".utf8))
         #expect(vm.canSave == true)
         await vm.saveButtonTapped()
-        #expect(manager.profiles.count == 1)
-        #expect(manager.profiles.first?.name == "New Kid")
+        #expect(allProfiles().count == 1)
+        #expect(allProfiles().first?.name == "New Kid")
         #expect(dismissed == true)
     }
 
     @Test func saveUpdatesExistingProfile() async {
         let manager = ProfileManager()
         let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
-        manager.addProfile(profile)
+        insertProfile(profile)
         var dismissed = false
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: { dismissed = true })
         vm.state.name = "New Name"
         await vm.saveButtonTapped()
-        #expect(manager.profiles.first?.name == "New Name")
+        #expect(allProfiles().first?.name == "New Name")
         #expect(dismissed == true)
     }
 
     @Test func deleteCallsProfileManagerAndDismisses() {
         let manager = ProfileManager()
         let profile = Profile(name: "ToDelete", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         var dismissed = false
         var deleteCalled = false
         let vm = ProfileCreationViewModel(
@@ -73,7 +73,7 @@ struct ProfileCreationViewModelTests {
             onProfileDeleted: { deleteCalled = true }
         )
         vm.deleteConfirmed()
-        #expect(manager.profiles.isEmpty)
+        #expect(allProfiles().isEmpty)
         #expect(dismissed == true)
         #expect(deleteCalled == true)
     }
@@ -124,7 +124,7 @@ struct ProfileCreationViewModelTests {
             vm.imageSelected(Data("avatar".utf8))
             await vm.saveButtonTapped()
 
-            let saved = try #require(manager.profiles.first)
+            let saved = try #require(allProfiles().first)
             #expect(saved.birthday == calendar.date(from: DateComponents(year: 2000, month: 1, day: 1)))
 
             // Edit mode reads the month and day back with the same calendar.

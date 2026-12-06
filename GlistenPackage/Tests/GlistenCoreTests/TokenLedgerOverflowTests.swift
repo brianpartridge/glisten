@@ -17,15 +17,6 @@ struct TokenLedgerOverflowTests {
     private let fixedDate = Date(timeIntervalSince1970: 1_763_100_000)
     private let recorder = LogRecorder()
 
-    /// A manager that logs to `recorder`.
-    private func makeLoggingManager() -> ProfileManager {
-        withDependencies {
-            $0.glistenLog = recorder.log
-        } operation: {
-            ProfileManager()
-        }
-    }
-
     /// The overflow entries that the recorder holds. The profile ID is private.
     private var overflowEntries: [GlistenLog.Entry] {
         recorder.entries.filter { $0.message == "Token ledger sum overflow. Using a balance of 0." }
@@ -67,7 +58,7 @@ struct TokenLedgerOverflowTests {
     }
 
     private func seedExistingData(_ manager: ProfileManager) {
-        manager.addProfile(Profile(id: profileID, name: "Existing", birthday: fixedDate))
+        insertProfile(Profile(id: profileID, name: "Existing", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: 4, reason: .brushSession, timestamp: fixedDate)
         ])
@@ -86,8 +77,8 @@ struct TokenLedgerOverflowTests {
         }
 
         #expect(try ledgerRows() == before)
-        #expect(manager.profiles.map(\.name) == ["Existing"])
-        #expect(manager.tokenBalance(for: profileID) == 4)
+        #expect(allProfiles().map(\.name) == ["Existing"])
+        #expect(storedTokenBalance(for: profileID) == 4)
     }
 
     @Test
@@ -111,20 +102,18 @@ struct TokenLedgerOverflowTests {
 
     @Test
     func importAtTheLimitSucceeds() throws {
-        let manager = ProfileManager()
         let limit = ExportV2.maximumLedgerAmount
 
         try DataTransfer.importExport(exportFile(amounts: [limit, -limit, limit]))
 
-        #expect(manager.tokenBalance(for: profileID) == limit)
+        #expect(storedTokenBalance(for: profileID) == limit)
     }
 
-    /// The fetch reads the ledger newest first, like the manager. With this ledger, the
-    /// insert order overflows, but newest first does not.
+    /// The fetch reads the ledger newest first, like each balance reader. With this ledger,
+    /// the insert order overflows, but newest first does not.
     @Test
-    func fetchedBalanceUsesTheSameOrderAsTheManager() throws {
-        let manager = ProfileManager()
-        manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
+    func fetchedBalanceUsesTheNewestFirstOrder() throws {
+        insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(1)),
@@ -135,7 +124,7 @@ struct TokenLedgerOverflowTests {
         let fetched = try database.read { db in
             try ProfileActivityRequest(profileID: profileID).fetch(db)
         }
-        #expect(manager.tokenBalance(for: profileID) == Int.max)
+        #expect(storedTokenBalance(for: profileID) == Int.max)
         #expect(fetched.tokenBalance == Int.max)
     }
 
@@ -143,14 +132,13 @@ struct TokenLedgerOverflowTests {
 
     @Test
     func tokenBalanceOfAnOverflowingLedgerLogsAnErrorAndIsZero() {
-        let manager = makeLoggingManager()
-        manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
+        insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
 
-        #expect(manager.tokenBalance(for: profileID) == 0)
+        #expect(storedTokenBalance(for: profileID, log: recorder.log) == 0)
         #expect(overflowEntries == [GlistenLog.Entry(
             category: .database,
             message: "Token ledger sum overflow. Using a balance of 0.",
@@ -160,21 +148,19 @@ struct TokenLedgerOverflowTests {
 
     @Test
     func tokenBalanceOfAnUnderflowingLedgerLogsAnErrorAndIsZero() {
-        let manager = makeLoggingManager()
-        manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
+        insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.min, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate)
         ])
 
-        #expect(manager.tokenBalance(for: profileID) == 0)
+        #expect(storedTokenBalance(for: profileID, log: recorder.log) == 0)
         #expect(overflowEntries.count == 1)
     }
 
     @Test
     func redeemWithAnOverflowingLedgerThrowsInsufficientTokens() {
-        let manager = makeLoggingManager()
-        manager.addProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
+        insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
             TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)

@@ -40,22 +40,22 @@ struct ProfileEditSaveTests {
 
     @Test func editKeepsTheMilestoneRecord() async throws {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 7, streakStart: streakStart)
         setMilestoneRecord(record, for: storedProfile.id)
-        let opened = try #require(manager.getProfile(by: storedProfile.id))
+        let opened = try #require(storedProfile(storedProfile.id))
 
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: opened, dismiss: {})
         vm.state.name = "Emma Rose"
         await vm.saveButtonTapped()
 
-        #expect(manager.getProfile(by: storedProfile.id)?.name == "Emma Rose")
+        #expect(storedProfile(storedProfile.id)?.name == "Emma Rose")
         #expect(milestoneRecord(for: storedProfile.id) == record)
     }
 
     @Test func editKeepsAMilestoneThatChangedWhileTheFormWasOpen() async {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         var saved: Profile?
         let vm = ProfileCreationViewModel(
             profileManager: manager,
@@ -77,7 +77,7 @@ struct ProfileEditSaveTests {
 
     @Test func eachFormFieldSaves() async {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         var dismissed = false
         var saved: Profile?
         let vm = ProfileCreationViewModel(
@@ -115,7 +115,7 @@ struct ProfileEditSaveTests {
             tintColor: .orange,
             brushingReminder: reminder
         )
-        #expect(manager.profiles == [expected])
+        #expect(allProfiles() == [expected])
         #expect(ProfileManager().profiles == [expected])
         #expect(saved == expected)
         #expect(dismissed)
@@ -123,18 +123,18 @@ struct ProfileEditSaveTests {
 
     @Test func clearingTheAlbumSavesNil() async {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: storedProfile, dismiss: {})
 
         vm.state.selectedAlbumIdentifier = nil
         await vm.saveButtonTapped()
 
-        #expect(manager.getProfile(by: storedProfile.id)?.selectedAlbumIdentifier == nil)
+        #expect(storedProfile(storedProfile.id)?.selectedAlbumIdentifier == nil)
     }
 
     @Test func createPathInsertsANewProfile() async throws {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         var dismissed = false
         var created: Profile?
         let vm = ProfileCreationViewModel(
@@ -151,20 +151,20 @@ struct ProfileEditSaveTests {
         await vm.saveButtonTapped()
 
         let liam = try #require(created)
-        #expect(manager.profiles.count == 2)
+        #expect(allProfiles().count == 2)
         #expect(liam.name == "Liam")
         #expect(liam.birthday == birthday(month: 2, day: 29))
         #expect(liam.tintColor == .purple)
         #expect(liam.lastCelebratedMilestone == 0)
         #expect(liam.celebratedStreakStart == nil)
-        #expect(manager.profiles.contains { $0 == liam })
-        #expect(manager.getProfile(by: storedProfile.id) == storedProfile)
+        #expect(allProfiles().contains { $0 == liam })
+        #expect(storedProfile(storedProfile.id) == storedProfile)
         #expect(dismissed)
     }
 
     @Test func savingAProfileThatWasDeletedWhileTheFormWasOpenDoesNotCreateIt() async {
         let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         var dismissed = false
         var callbackCalled = false
         let vm = ProfileCreationViewModel(
@@ -174,41 +174,39 @@ struct ProfileEditSaveTests {
             onProfileCreated: { _ in callbackCalled = true }
         )
 
-        manager.deleteProfile(storedProfile)
+        deleteProfile(storedProfile)
         vm.state.name = "Emma Rose"
         await vm.saveButtonTapped()
 
-        #expect(manager.profiles.isEmpty)
+        #expect(allProfiles().isEmpty)
         #expect(ProfileManager().profiles.isEmpty)
         #expect(callbackCalled == false)
         #expect(dismissed)
     }
 
     @Test func updateProfileWithAnEditWritesOnlyTheFormColumns() {
-        let manager = ProfileManager()
-        manager.addProfile(storedProfile)
+        insertProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 30, streakStart: streakStart)
         setMilestoneRecord(record, for: storedProfile.id)
 
         var edit = ProfileEdit(storedProfile)
         edit.name = "Em"
-        let updated = manager.updateProfile(id: storedProfile.id, with: edit)
+        let updated = updateProfile(id: storedProfile.id, with: edit)
 
         var expected = storedProfile
         expected.name = "Em"
         expected.lastCelebratedMilestone = 30
         expected.celebratedStreakStart = streakStart
         #expect(updated == expected)
-        #expect(manager.profiles == [expected])
+        #expect(allProfiles() == [expected])
     }
 
     @Test func updateProfileOfAnUnknownProfileReturnsNilAndCreatesNothing() {
-        let manager = ProfileManager()
 
-        let updated = manager.updateProfile(id: storedProfile.id, with: ProfileEdit(storedProfile))
-        manager.updateProfile(storedProfile)
+        let updated = updateProfile(id: storedProfile.id, with: ProfileEdit(storedProfile))
+        updateProfile(storedProfile)
 
         #expect(updated == nil)
-        #expect(manager.profiles.isEmpty)
+        #expect(allProfiles().isEmpty)
     }
 }

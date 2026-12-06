@@ -311,7 +311,6 @@ public final class DebugMenuViewModel {
             syncBeforeRestore = { try await syncController.syncNow() }
         }
         profileTransferViewModel = ProfileTransferViewModel(
-            profileManager: profileManager,
             dismiss: { [weak self] in
                 self?.transferSheetDismissed()
             },
@@ -327,20 +326,22 @@ public final class DebugMenuViewModel {
 
     /// Copies the profile, its album entries, and its brushing events into a new profile named
     /// "<name> COPY".
+    /// The profile is read in the write transaction, so the copy has its stored values.
     public func duplicateProfileButtonTapped(id: UUID) {
-        guard let profile = profileManager.getProfile(by: id) else { return }
-        let copy = Profile(
-            name: "\(profile.name) COPY",
-            birthday: profile.birthday,
-            avatarImageData: profile.avatarImageData,
-            selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-            imageRevealStyle: profile.imageRevealStyle,
-            tintColor: profile.tintColor,
-            brushingReminder: profile.brushingReminder
-        )
+        guard let row = profiles.first(where: { $0.id == id }) else { return }
         // One transaction, so a failure leaves no copy with only some of its rows.
-        let saved = database.write(logging: log, "The profile copy failed.") { db in
-            try Profile.insert { copy }.execute(db)
+        let result = database.write(logging: log, "The profile copy failed.") { db -> Profile? in
+            guard let profile = try Profile.find(id).fetchOne(db) else { return nil }
+            let copy = Profile(
+                name: "\(profile.name) COPY",
+                birthday: profile.birthday,
+                avatarImageData: profile.avatarImageData,
+                selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+                imageRevealStyle: profile.imageRevealStyle,
+                tintColor: profile.tintColor,
+                brushingReminder: profile.brushingReminder
+            )
+            try ProfileWrites.insert(copy, in: db)
             for selection in try ProfileAlbumSelection.forProfile(profile.id).fetchAll(db) {
                 try AlbumSelectionWrites.apply(
                     AlbumSelectionChange(
@@ -368,14 +369,21 @@ public final class DebugMenuViewModel {
                     in: db
                 )
             }
+            return copy
         }
-        profileManager.loadProfiles()
-        state.statusMessage = saved == nil ? "The copy of \(profile.name) failed." : "Added \(copy.name)."
+        guard let result else {
+            state.statusMessage = "The copy of \(row.name) failed."
+            return
+        }
+        // nil when the profile was deleted after its row showed.
+        if let copy = result {
+            state.statusMessage = "Added \(copy.name)."
+        }
     }
 
     /// Asks for notification permission, then schedules a notification that fires after 3 seconds.
     public func testNotificationButtonTapped(id: UUID) async {
-        guard let profile = profileManager.getProfile(by: id) else { return }
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
         let result = await notificationScheduler.scheduleTestNotification(
             profileId: profile.id,
             profileName: profile.name
@@ -396,11 +404,17 @@ public final class DebugMenuViewModel {
 
     /// Runs when the transfer sheet closes, from Done or from a swipe down.
     /// An import can remove the profile that is open, so go back to the profile list.
+    ///
+    /// The check reads the database one time. The fetch value can be from before the import.
+    /// The function stays synchronous, so the sheet state is nil before the view reads it again.
     public func transferSheetDismissed() {
         state.activeSheet = nil
         profileTransferViewModel = nil
-        if let selectedProfileId = navigationStore.selectedProfileId,
-           profileManager.getProfile(by: selectedProfileId) == nil {
+        guard let selectedProfileId = navigationStore.selectedProfileId else { return }
+        let exists = log.withErrorLogging(.database, "The profile read after a transfer failed.") {
+            try database.read { db in try Profile.find(selectedProfileId).fetchCount(db) > 0 }
+        }
+        if exists == false {
             navigationStore.clearNavigation()
         }
     }

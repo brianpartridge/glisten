@@ -41,7 +41,7 @@ struct MuteWarningTests {
     ) -> ProfileListViewModel {
         let manager = ProfileManager()
         for profile in profiles {
-            manager.addProfile(profile)
+            insertProfile(profile)
         }
         return ProfileListViewModel(
             profileManager: manager,

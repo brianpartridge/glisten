@@ -176,7 +176,7 @@ private struct RewardItemRow: View {
         try! bootstrapGlisten()
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: Date(), tintColor: .pink)
-        manager.addProfile(profile)
+        ProfileWrites.insertForPreview(profile)
         return (manager, profile)
     }()
     RewardsShopView(
