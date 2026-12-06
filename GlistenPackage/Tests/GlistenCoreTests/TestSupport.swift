@@ -95,10 +95,111 @@ var currentDatabase: any DatabaseWriter {
     return database
 }
 
-/// The profiles in `currentDatabase`, in list order. A test reads them after an import, because
-/// `ProfileManager.profiles` reloads later.
+/// The profiles in `currentDatabase`, in list order. A test reads them after a write, because
+/// a fetch value arrives later.
 func storedProfiles() throws -> [Profile] {
     try currentDatabase.read { db in try Profile.inListOrder.fetchAll(db) }
+}
+
+/// The profiles in `currentDatabase`, in list order. A failure records an issue at the caller
+/// and gives no profiles.
+func allProfiles(sourceLocation: SourceLocation = #_sourceLocation) -> [Profile] {
+    recordingIssue(sourceLocation) { try storedProfiles() } ?? []
+}
+
+/// One profile in `currentDatabase`, or nil when it is not there.
+func storedProfile(_ id: Profile.ID, sourceLocation: SourceLocation = #_sourceLocation) -> Profile? {
+    recordingIssue(sourceLocation) {
+        try currentDatabase.read { db in try Profile.find(id).fetchOne(db) }
+    } ?? nil
+}
+
+/// Inserts a profile with `ProfileWrites.insert`. A failure records an issue at the caller.
+func insertProfile(
+    _ profile: Profile,
+    albumSelection: AlbumSelectionChange? = nil,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db) }
+    }
+}
+
+/// Updates a profile with `ProfileWrites.update`. Returns the stored profile, or nil when it is
+/// not in the database. A failure records an issue at the caller.
+@discardableResult
+func updateProfile(
+    id: Profile.ID,
+    with edit: ProfileEdit,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> Profile? {
+    recordingIssue(sourceLocation) {
+        try currentDatabase.write { db in try ProfileWrites.update(id: id, with: edit, in: db) }
+    } ?? nil
+}
+
+/// Writes the fields of `profile` that the edit screen owns.
+@discardableResult
+func updateProfile(_ profile: Profile, sourceLocation: SourceLocation = #_sourceLocation) -> Profile? {
+    updateProfile(id: profile.id, with: ProfileEdit(profile), sourceLocation: sourceLocation)
+}
+
+/// Deletes a profile with `ProfileWrites.delete`. A failure records an issue at the caller.
+func deleteProfile(_ profile: Profile, sourceLocation: SourceLocation = #_sourceLocation) {
+    recordingIssue(sourceLocation) {
+        try currentDatabase.write { db in try ProfileWrites.delete(profile.id, in: db) }
+    }
+}
+
+/// The events of one profile in `currentDatabase`, the newest first.
+func storedEvents(for profileID: Profile.ID, sourceLocation: SourceLocation = #_sourceLocation) -> [BrushingEvent] {
+    recordingIssue(sourceLocation) {
+        try currentDatabase.read { db in try BrushingEvent.forProfile(profileID).fetchAll(db) }
+    } ?? []
+}
+
+/// The ledger entries of one profile in `currentDatabase`, the newest first.
+func storedLedgerEntries(
+    for profileID: Profile.ID,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> [TokenLedgerEntry] {
+    recordingIssue(sourceLocation) {
+        try currentDatabase.read { db in try TokenLedgerEntry.forProfile(profileID).fetchAll(db) }
+    } ?? []
+}
+
+/// The token balance of one profile in `currentDatabase`. `log` gets the overflow error.
+func storedTokenBalance(
+    for profileID: Profile.ID,
+    log: GlistenLog = .none,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> Int {
+    TokenLedger.balance(of: storedLedgerEntries(for: profileID, sourceLocation: sourceLocation), log: log)
+}
+
+/// The most recent broken streak of one profile that a Streak Keeper could repair, if any.
+func streakKeeperOpportunity(
+    for profileID: Profile.ID,
+    now: Date,
+    calendar: Calendar,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> StreakKeeperCalculations.Opportunity? {
+    StreakKeeperCalculations.opportunity(
+        events: storedEvents(for: profileID, sourceLocation: sourceLocation),
+        referenceDate: now,
+        calendar: calendar
+    )
+}
+
+/// Runs `operation`. A thrown error records an issue at `sourceLocation` and gives nil.
+private func recordingIssue<T>(_ sourceLocation: SourceLocation, _ operation: () throws -> T) -> T? {
+    do {
+        return try operation()
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+        return nil
+    }
 }
 
 extension DataTransfer {

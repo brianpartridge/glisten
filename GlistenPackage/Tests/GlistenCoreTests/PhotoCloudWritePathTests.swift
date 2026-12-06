@@ -37,7 +37,7 @@ struct PhotoCloudWritePathTests {
     private func addEmma(album: String?) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
         let profile = Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: album)
-        manager.addProfile(profile)
+        insertProfile(profile)
         return (manager, profile)
     }
 
@@ -54,7 +54,7 @@ struct PhotoCloudWritePathTests {
 
         await model.saveButtonTapped()
 
-        let profile = try #require(manager.profiles.first)
+        let profile = try #require(allProfiles().first)
         #expect(profile.selectedAlbumIdentifier == "album-here")
         let selection = try #require(try storedSelections().first)
         #expect(try storedSelections().count == 1)
@@ -89,7 +89,7 @@ struct PhotoCloudWritePathTests {
         let selections = try storedSelections()
         #expect(selections.map(\.localIdentifier) == ["album-new", "album-other-library"])
         #expect(selections.first?.cloudIdentifier == "cloud-new")
-        #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == "album-new")
+        #expect(storedProfile(emmaID)?.selectedAlbumIdentifier == "album-new")
     }
 
     @Test
@@ -106,7 +106,7 @@ struct PhotoCloudWritePathTests {
         await model.saveButtonTapped()
 
         #expect(try storedSelections().isEmpty)
-        #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == "album-here")
+        #expect(storedProfile(emmaID)?.selectedAlbumIdentifier == "album-here")
     }
 
     @Test
@@ -118,13 +118,13 @@ struct PhotoCloudWritePathTests {
             dismiss: {},
             photoService: FakePhotoService()
         )
-        manager.deleteProfile(profile)
+        deleteProfile(profile)
 
         model.albumSelected(identifier: "album-new", title: "Beach")
         await model.saveButtonTapped()
 
         #expect(try storedSelections().isEmpty)
-        #expect(manager.getProfile(by: emmaID) == nil)
+        #expect(storedProfile(emmaID) == nil)
     }
 
     @Test

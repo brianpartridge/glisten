@@ -148,7 +148,7 @@ struct DebugMenuView: View {
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
     let profileManager = ProfileManager()
-    profileManager.addProfile(Profile(name: "Ada", birthday: Date()))
+    ProfileWrites.insertForPreview(Profile(name: "Ada", birthday: Date()))
     return DebugMenuView(viewModel: DebugMenuViewModel(
         profileManager: profileManager,
         navigationStore: NavigationStore(),

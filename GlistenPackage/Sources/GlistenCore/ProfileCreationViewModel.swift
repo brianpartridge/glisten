@@ -46,7 +46,7 @@ public final class ProfileCreationViewModel: Identifiable {
     private let profileManager: ProfileManager
     private let existingProfile: Profile?
     private let dismiss: () -> Void
-    private let onProfileCreated: ((Profile) -> Void)?
+    private let onProfileCreated: ((Profile) async -> Void)?
     private let onProfileDeleted: (() -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
     private let albumAvailabilityProvider: ((String) -> AlbumAvailability)?
@@ -71,7 +71,7 @@ public final class ProfileCreationViewModel: Identifiable {
         profileManager: ProfileManager,
         existingProfile: Profile? = nil,
         dismiss: @escaping () -> Void,
-        onProfileCreated: ((Profile) -> Void)? = nil,
+        onProfileCreated: ((Profile) async -> Void)? = nil,
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
         albumAvailabilityProvider: ((String) -> AlbumAvailability)? = nil,
@@ -170,11 +170,16 @@ public final class ProfileCreationViewModel: Identifiable {
                 brushingReminder: form.brushingReminder,
                 albumSelection: albumSelection
             )
-            guard let updatedProfile = profileManager.updateProfile(id: existing.id, with: edit) else {
+            let updated = database.write(logging: log, "The profile update failed.") { db in
+                try ProfileWrites.update(id: existing.id, with: edit, in: db)
+            }
+            // nil when the write failed or the profile was deleted. A deleted profile is not
+            // created again.
+            guard let updatedProfile = updated ?? nil else {
                 dismiss()
                 return
             }
-            onProfileCreated?(updatedProfile)
+            await onProfileCreated?(updatedProfile)
         } else {
             let profile = Profile(
                 id: profileID,
@@ -186,8 +191,10 @@ public final class ProfileCreationViewModel: Identifiable {
                 tintColor: form.tintColor,
                 brushingReminder: form.brushingReminder
             )
-            profileManager.addProfile(profile, albumSelection: albumSelection)
-            onProfileCreated?(profile)
+            database.write(logging: log, "The profile insert failed.") { db in
+                try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db)
+            }
+            await onProfileCreated?(profile)
         }
 
         scheduleNotificationsIfNeeded()
@@ -207,7 +214,9 @@ public final class ProfileCreationViewModel: Identifiable {
     public func deleteConfirmed() {
         guard let profile = existingProfile else { return }
         notificationScheduler.removeNotifications(for: profile.id)
-        profileManager.deleteProfile(profile)
+        database.write(logging: log, "The profile delete failed.") { db in
+            try ProfileWrites.delete(profile.id, in: db)
+        }
         dismiss()
         onProfileDeleted?()
     }
@@ -268,13 +277,15 @@ public final class ProfileCreationViewModel: Identifiable {
 
     // MARK: - Notifications
 
+    /// Asks for permission, then reschedules all reminders. It reads the profiles one time after
+    /// the save, so the list has the saved profile.
     private func scheduleNotificationsIfNeeded() {
         let reminder = state.brushingReminder
         guard reminder.morningEnabled || reminder.eveningEnabled else { return }
         Task {
             let granted = await notificationScheduler.requestPermissionIfNeeded()
             if granted {
-                notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
+                notificationScheduler.rescheduleAll(readingFrom: database, log: log)
             }
         }
     }

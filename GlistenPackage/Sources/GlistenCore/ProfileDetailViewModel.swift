@@ -218,7 +218,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     }
 
     public func editButtonTapped() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        guard let profile = activity.profile else { return }
         state.activeSheet = .editProfile
         editProfileViewModel = ProfileCreationViewModel(
             profileManager: profileManager,
@@ -228,7 +228,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
                 self?.editProfileViewModel = nil
             },
             onProfileCreated: { [weak self] _ in
-                self?.refreshFromProfile()
+                await self?.profileEdited()
             },
             onProfileDeleted: { [weak self] in
                 self?.state.activeSheet = nil
@@ -247,7 +247,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
 
     /// Creates the brushing screen's view model from the current profile, then pushes the screen.
     public func startBrushingButtonTapped() {
-        guard let profile = profileManager.getProfile(by: profileId) else { return }
+        guard let profile = activity.profile else { return }
         let services = brushingActivityServices
         brushingActivityViewModel = BrushingActivityViewModel(
             profileManager: profileManager,
@@ -279,7 +279,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     }
 
     public func tokensTapped() {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
+        guard activity.profile != nil else { return }
         rewardsShopViewModel = RewardsShopViewModel(
             profileManager: profileManager,
             profileId: profileId,
@@ -318,6 +318,16 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         checkStreakMilestone(repairedGap: repairedGap)
     }
 
+    /// Loads the screen fetch again after the edit sheet saves, before the sheet closes. So a
+    /// brush right after the edit uses the new values, for example the reveal style. A failed
+    /// load is logged, and the fetch then updates later.
+    func profileEdited() async {
+        await log.withErrorLogging(.database, "The profile load after an edit failed.") {
+            try await $activity.load()
+        }
+        refreshFromProfile()
+    }
+
     public func brushingCompleted() {
         refreshFromProfile()
         checkStreakMilestone()
@@ -341,7 +351,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     }
 
     public func deleteEvent(_ event: BrushingEvent) {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
+        guard activity.profile != nil else { return }
         database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }
         refreshFromProfile()
     }
@@ -354,12 +364,13 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         state.showConfetti = false
     }
 
+    /// The profile from the screen fetch. Nil after a delete.
     public func currentProfile() -> Profile? {
-        profileManager.getProfile(by: profileId)
+        activity.profile
     }
 
     public func makeBrushingHistoryViewModel() -> BrushingHistoryViewModel? {
-        guard profileManager.getProfile(by: profileId) != nil else {
+        guard activity.profile != nil else {
             return nil
         }
         return BrushingHistoryViewModel(

@@ -69,7 +69,7 @@ struct DebugMenuViewModelTests {
     private func makeManagerWithProfile() -> (ProfileManager, Profile) {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         return (manager, profile)
     }
 
@@ -154,10 +154,10 @@ struct DebugMenuViewModelTests {
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
 
-        try #require(manager.profiles.count == 2)
-        let copy = try #require(manager.profiles.first { $0.id != profile.id })
+        try #require(allProfiles().count == 2)
+        let copy = try #require(allProfiles().first { $0.id != profile.id })
         #expect(copy.name == "Emma COPY")
-        let events = manager.events(for: copy.id)
+        let events = storedEvents(for: copy.id)
         #expect(events.count == 2)
         #expect(events.contains { $0.photoLocalIdentifier == "photo" && $0.photoCloudIdentifier == "cloud-photo" })
         #expect(events.contains { $0.isStreakKeeper })
@@ -180,7 +180,7 @@ struct DebugMenuViewModelTests {
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
 
-        let copy = try #require(manager.profiles.first { $0.id != profile.id })
+        let copy = try #require(allProfiles().first { $0.id != profile.id })
         let copied = try currentDatabase.read { db in try ProfileAlbumSelection.forProfile(copy.id).fetchAll(db) }
         let entry = try #require(copied.first)
         #expect(copied.count == 1)
@@ -206,7 +206,7 @@ struct DebugMenuViewModelTests {
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
 
-        #expect(manager.profiles.map(\.id) == [profile.id])
+        #expect(allProfiles().map(\.id) == [profile.id])
         #expect(try currentDatabase.read { db in try Profile.fetchCount(db) } == 1)
         #expect(viewModel.state.statusMessage == "The copy of Emma failed.")
     }
@@ -217,7 +217,7 @@ struct DebugMenuViewModelTests {
         #expect(viewModel.profiles.isEmpty)
         let profile = Profile(name: "Ada", birthday: testBirthday)
 
-        ProfileManager().addProfile(profile)
+        insertProfile(profile)
 
         try await waitUntil { !viewModel.profiles.isEmpty }
         #expect(viewModel.profiles == [.init(id: profile.id, name: "Ada")])
@@ -228,7 +228,7 @@ struct DebugMenuViewModelTests {
         let viewModel = makeViewModel(manager: manager)
         #expect(viewModel.profiles.count == 1)
 
-        manager.deleteProfile(profile)
+        deleteProfile(profile)
         try await viewModel.$profiles.load()
 
         #expect(viewModel.profiles.isEmpty)
@@ -240,7 +240,7 @@ struct DebugMenuViewModelTests {
 
         viewModel.duplicateProfileButtonTapped(id: UUID(-1))
 
-        #expect(manager.profiles.count == 1)
+        #expect(allProfiles().count == 1)
         #expect(viewModel.state.statusMessage == nil)
     }
 

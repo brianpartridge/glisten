@@ -1,9 +1,9 @@
 //
-//  ProfileManagerObservationTests.swift
+//  RemoteProfileChangeTests.swift
 //  GlistenCoreTests
 //
-//  A write that does not go through ProfileManager, for example a change from iCloud sync,
-//  reloads the profiles and reaches each screen. Side effects follow only real changes.
+//  A write from outside the screens, for example a change from iCloud sync, reaches each
+//  screen through its fetch. Side effects follow only real changes.
 //
 
 import Dependencies
@@ -13,7 +13,7 @@ import SQLiteData
 import Testing
 @testable import GlistenCore
 
-/// Writes a change outside `ProfileManager`, as the sync engine does.
+/// Writes a change outside the screens, as the sync engine does.
 @MainActor
 private func writeOutside(_ change: (Database) throws -> Void) throws {
     @Dependency(\.defaultDatabase) var database
@@ -23,7 +23,7 @@ private func writeOutside(_ change: (Database) throws -> Void) throws {
 private let emmaID = UUID(-1)
 private let noahID = UUID(-2)
 
-// MARK: - ProfileManager
+// MARK: - Profile list
 
 @MainActor
 @Suite(.dependencies {
@@ -31,44 +31,66 @@ private let noahID = UUID(-2)
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
 })
-struct ProfileManagerObservationTests {
+struct ProfileListRemoteChangeTests {
+    private func makeList() -> ProfileListViewModel {
+        ProfileListViewModel(
+            profileManager: ProfileManager(),
+            navigationStore: NavigationStore(),
+            makePhotoService: { FakePhotoService() }
+        )
+    }
+
     @Test
-    func outsideInsertReloadsProfiles() async throws {
-        let manager = ProfileManager()
+    func outsideInsertShowsInTheProfiles() async throws {
+        let list = makeList()
 
         try writeOutside { db in
             try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
         }
 
-        try await waitUntil { manager.profiles.map(\.id) == [emmaID] }
-        #expect(manager.profiles.map(\.id) == [emmaID])
+        try await waitUntil { list.profiles.map(\.id) == [emmaID] }
+        #expect(list.profiles.map(\.id) == [emmaID])
     }
 
     @Test
-    func outsideDeleteReloadsProfiles() async throws {
-        let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        #expect(manager.profiles.count == 1)
+    func outsideDeleteRemovesTheProfile() async throws {
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        let list = makeList()
+        #expect(list.profiles.count == 1)
 
         try writeOutside { db in
             try Profile.find(emmaID).delete().execute(db)
         }
 
-        try await waitUntil { manager.profiles.isEmpty }
-        #expect(manager.profiles.isEmpty)
+        try await waitUntil { list.profiles.isEmpty }
+        #expect(list.profiles.isEmpty)
     }
 
-    /// The observation starts before the first load. GRDB sends no initial value, so a sync
-    /// commit just after the first load must still reach the observation.
+    /// The fetch reads its first value and starts to observe in one step. A sync commit right
+    /// after the first read, before any change arrives, must still reach the profiles.
     @Test
-    func aCommitDuringInitIsObserved() async throws {
-        let manager = try ProfileManager(afterObservationStart: {
-            try writeOutside { db in
-                try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
-            }
-        })
+    func aCommitRightAfterTheFirstReadIsObserved() async throws {
+        let list = makeList()
+        #expect(list.profiles.isEmpty)
+        try writeOutside { db in
+            try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
+        }
 
-        try await waitUntil { manager.observedChangeCount >= 1 }
+        try await waitUntil { list.profiles.map(\.id) == [emmaID] }
+        #expect(list.profiles.map(\.id) == [emmaID])
+    }
+
+    /// The onboarding checks of the app read `ProfileManager.profiles`.
+    @Test
+    func managerProfilesFollowAnOutsideInsert() async throws {
+        let manager = ProfileManager()
+        #expect(manager.profiles.isEmpty)
+
+        try writeOutside { db in
+            try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
+        }
+
+        try await waitUntil { !manager.profiles.isEmpty }
         #expect(manager.profiles.map(\.id) == [emmaID])
     }
 }
@@ -85,7 +107,7 @@ struct ProfileDetailRemoteChangeTests {
     @Test
     func outsideEventsUpdateCountsAndStreakWithNoCelebration() async throws {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
         model.viewAppeared()
         #expect(model.state.brushingEventCount == 0)
@@ -115,7 +137,7 @@ struct ProfileDetailRemoteChangeTests {
     @Test
     func outsideProfileEditUpdatesTheName() async throws {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
         model.viewAppeared()
 
@@ -130,7 +152,7 @@ struct ProfileDetailRemoteChangeTests {
     @Test
     func historyAndShopRefreshOnAnOutsideChange() async throws {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let history = BrushingHistoryViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
         let shop = RewardsShopViewModel(profileManager: manager, profileId: emmaID)
 
@@ -160,8 +182,8 @@ struct ProfileDetailRemoteChangeTests {
 struct ReminderSyncTests {
     private func makeSync() async -> (ProfileManager, FakeNotificationScheduler, ReminderSync) {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: testBirthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: testBirthday))
         let scheduler = FakeNotificationScheduler()
         let sync = ReminderSync(profileManager: manager, notificationScheduler: scheduler)
         sync.start()

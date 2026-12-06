@@ -46,7 +46,7 @@ struct ProfileDetailFetchTests {
     private func makeViewModel() -> (ProfileManager, Profile, ProfileDetailViewModel) {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let viewModel = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
@@ -57,14 +57,14 @@ struct ProfileDetailFetchTests {
     }
 
     @Test func brushWithoutProfileChangeUpdatesTheState() async throws {
-        let (manager, profile, viewModel) = makeViewModel()
-        let profilesBefore = manager.profiles
+        let (_, profile, viewModel) = makeViewModel()
+        let profilesBefore = allProfiles()
         #expect(viewModel.state.brushingEventCount == 0)
 
         _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))
         try await viewModel.$activity.load()
 
-        #expect(manager.profiles == profilesBefore)
+        #expect(allProfiles() == profilesBefore)
         #expect(viewModel.state.brushingEventCount == 1)
         #expect(viewModel.state.todayBrushCount == 1)
         #expect(viewModel.state.todayPrompt?.title == "Brush again today to start a streak")
@@ -99,7 +99,7 @@ struct ProfileDetailFetchTests {
     /// A remote change shows the new streak, but it never checks for a milestone. Only
     /// `brushingCompleted()` and `rewardPurchased()` check.
     @Test func remoteStreakShowsNoCelebrationUntilALocalBrush() async throws {
-        let (manager, profile, viewModel) = makeViewModel()
+        let (_, profile, viewModel) = makeViewModel()
 
         for offset in -3 ... -1 {
             for hour in [8, 20] {
@@ -188,7 +188,7 @@ struct ProfileDetailFetchTests {
     @Test func remoteBrushUpdatesTheTipParameters() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         var sent: [ProfileDetailViewModel.ViewState.TipParameters] = []
         let viewModel = ProfileDetailViewModel(
             profileManager: manager,

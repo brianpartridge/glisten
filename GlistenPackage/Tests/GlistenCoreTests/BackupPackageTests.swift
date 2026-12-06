@@ -64,7 +64,7 @@ struct BackupPackageTests {
     /// Two profiles with each kind of data: an avatar, a milestone record, a Streak Keeper
     /// event, and ledger entries that link to events.
     private func seed(_ manager: ProfileManager) {
-        manager.addProfile(Profile(
+        insertProfile(Profile(
             id: emmaID,
             name: "Emma",
             birthday: Fixed.birthday,
@@ -81,7 +81,7 @@ struct BackupPackageTests {
             StreakMilestoneCalculations.Record(milestone: 7, streakStart: Fixed.streakStart),
             for: emmaID
         )
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
         let brush = BrushingEvent(
             profileID: emmaID, timestamp: Fixed.brush1,
@@ -280,7 +280,7 @@ struct BackupPackageTests {
         let package = try writeBackup(manager, in: folders.root)
 
         // Change the data, so the import must restore it.
-        deleteEvent(try #require(manager.events(for: emmaID).first))
+        deleteEvent(try #require(storedEvents(for: emmaID).first))
         setMilestoneRecord(.none, for: emmaID)
         try database.write { db in
             try ProfileAlbumSelection.find(UUID(-31)).delete().execute(db)
@@ -291,7 +291,7 @@ struct BackupPackageTests {
 
         #expect(try dumpTables(database) == before)
         #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
-        #expect(manager.tokenBalance(for: emmaID) == 3)
+        #expect(storedTokenBalance(for: emmaID) == 3)
         #expect(try storedProfiles().first { $0.id == emmaID }?.lastCelebratedMilestone == 7)
     }
 
@@ -302,10 +302,10 @@ struct BackupPackageTests {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
 
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
 
         try importBackup(manager, package, folders: folders)
@@ -512,7 +512,7 @@ struct BackupPackageTests {
         #expect(profile.name == "Old")
         #expect(profile.lastCelebratedMilestone == 0)
         #expect(profile.celebratedStreakStart == nil)
-        #expect(manager.events(for: oldID).count == 1)
+        #expect(storedEvents(for: oldID).count == 1)
     }
 
     // MARK: - T8 Bad data
@@ -571,7 +571,7 @@ struct BackupPackageTests {
             manager: manager,
             folders: folders
         )
-        let links = manager.ledgerEntries(for: emmaID).compactMap(\.brushingEventID)
+        let links = storedLedgerEntries(for: emmaID).compactMap(\.brushingEventID)
         #expect(links.count == 2)
     }
 
@@ -671,9 +671,9 @@ struct BackupPackageTests {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
         let result = try DataTransfer.importBackup(
             at: package,
@@ -696,9 +696,9 @@ struct BackupPackageTests {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         let current = try dumpTables(database)
 
@@ -777,9 +777,9 @@ struct BackupPackageTests {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(manager, in: folders.root)
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         // A file where the folder must be, so the folder cannot be made.
         try Data("blocked".utf8).write(to: folders.safety)
@@ -840,7 +840,7 @@ struct BackupPackageTests {
         seed(manager)
         let data = try DataTransfer.exportData(from: currentDatabase)
         let current = try dumpTables(database)
-        manager.addProfile(Profile(name: "Extra", birthday: Fixed.birthday))
+        insertProfile(Profile(name: "Extra", birthday: Fixed.birthday))
 
         let safetyBackup = try DataTransfer.importExport(
             data,

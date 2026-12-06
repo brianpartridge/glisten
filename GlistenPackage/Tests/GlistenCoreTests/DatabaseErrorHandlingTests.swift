@@ -94,58 +94,28 @@ struct BootstrapFailureTests {
 /// result.
 @MainActor
 @Suite(.dependencies { $0.defaultDatabase = try DatabaseQueue() })
-struct ProfileManagerReadFailureTests {
+struct ProfileReadFailureTests {
     let recorder = LogRecorder()
 
-    /// The initial profile load fails too, and logs one entry.
-    private func makeManager() -> ProfileManager {
+    /// The deep link reads the profiles one time. A failed read logs one entry and opens nothing.
+    @Test
+    func deepLinkReadLogsAnErrorAndOpensNothing() throws {
+        let navigationStore = NavigationStore()
+        let router = AppRouter()
+        router.connect(navigationStore: navigationStore)
+
         withDependencies {
             $0.glistenLog = recorder.log
         } operation: {
-            ProfileManager()
+            router.handle(.profileDetail(identifier: "Emma"))
         }
-    }
 
-    /// The entries after the initial load.
-    private func entriesAfterLoad() -> ArraySlice<GlistenLog.Entry> {
-        recorder.entries.dropFirst()
-    }
-
-    @Test
-    func loadProfilesLogsAnErrorAndKeepsProfilesEmpty() throws {
-        let manager = makeManager()
-        #expect(manager.profiles == [])
+        #expect(navigationStore.selectedProfileId == nil)
         let entry = try #require(recorder.entries.only)
         #expect(entry.category == .database)
-        #expect(entry.message == "The profile load failed. The profile list does not change.")
+        #expect(entry.message == "The deep link profile read failed. The link does nothing.")
         #expect(entry.errorType == "GRDB.DatabaseError")
         #expect(entry.privateDetail?.contains("no such table: profiles") == true)
-    }
-
-    @Test
-    func eventsLogsAnErrorAndReturnsEmpty() throws {
-        let manager = makeManager()
-        #expect(manager.events(for: UUID(-1)) == [])
-        let entry = try #require(entriesAfterLoad().only)
-        #expect(entry.message == "The event read failed. Returns no events.")
-        #expect(entry.privateDetail?.contains("no such table: brushingEvents") == true)
-    }
-
-    @Test
-    func ledgerEntriesLogsAnErrorAndReturnsEmpty() throws {
-        let manager = makeManager()
-        #expect(manager.ledgerEntries(for: UUID(-1)) == [])
-        let entry = try #require(entriesAfterLoad().only)
-        #expect(entry.message == "The ledger read failed. Returns no entries.")
-        #expect(entry.privateDetail?.contains("no such table: tokenLedgerEntries") == true)
-    }
-
-    @Test
-    func tokenBalanceLogsAnErrorAndReturnsZero() throws {
-        let manager = makeManager()
-        #expect(manager.tokenBalance(for: UUID(-1)) == 0)
-        let entry = try #require(entriesAfterLoad().only)
-        #expect(entry.message == "The ledger read failed. Returns no entries.")
     }
 }
 

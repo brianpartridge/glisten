@@ -59,9 +59,8 @@ struct BrushSaveTests {
     // MARK: - BrushSave.write in one transaction
 
     @Test func saveBrushWritesTheEventAndItsTokens() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
 
         let save = try saveBrush(event, now: testNow, calendar: testCalendar)
@@ -70,14 +69,13 @@ struct BrushSaveTests {
         #expect(save.allEvents == [event])
         #expect(save.ledgerEntries.map(\.reason) == [.brushSession])
         #expect(save.ledgerEntries.allSatisfy { $0.brushingEventID == event.id })
-        #expect(manager.events(for: profile.id) == [event])
-        #expect(manager.ledgerEntries(for: profile.id) == save.ledgerEntries)
+        #expect(storedEvents(for: profile.id) == [event])
+        #expect(storedLedgerEntries(for: profile.id) == save.ledgerEntries)
     }
 
     @Test func saveBrushCountsTheNewEventForTheDailyGoal() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let earlier = BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60))
         insertEvent(earlier)
         let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
@@ -86,13 +84,12 @@ struct BrushSaveTests {
 
         #expect(save.allEvents.map(\.id) == [event.id, earlier.id])
         #expect(save.ledgerEntries.map(\.reason) == [.brushSession, .dailyGoalBonus])
-        #expect(manager.tokenBalance(for: profile.id) == 2)
+        #expect(storedTokenBalance(for: profile.id) == 2)
     }
 
     @Test func saveBrushWritesNothingWhenTheLedgerInsertFails() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         try failLedgerInserts()
 
         #expect(throws: DatabaseError.self) {
@@ -127,7 +124,7 @@ struct BrushSaveTests {
     @Test func completionAfterAFailedSaveShowsNoSuccess() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // The first brush of today is in the database, so a saved brush would complete the day.
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         try failLedgerInserts()
@@ -153,7 +150,7 @@ struct BrushSaveTests {
     @Test func aFailedSaveIsLogged() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         try failLedgerInserts()
         let recorder = LogRecorder()
         let vm = withDependencies {
@@ -174,7 +171,7 @@ struct BrushSaveTests {
     @Test func noConfettiAfterAFailedSave() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         try failLedgerInserts()
         let vm = makeVM(manager: manager, profile: profile)
 
@@ -188,7 +185,7 @@ struct BrushSaveTests {
     @Test func completionAfterASuccessfulSaveShowsTheSavedTokens() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         var completedCount = 0
         let vm = makeVM(manager: manager, profile: profile, onBrushingCompleted: { completedCount += 1 })
 
@@ -196,7 +193,7 @@ struct BrushSaveTests {
 
         #expect(vm.state.saveFailed == false)
         #expect(vm.state.completionSummaryItems.map(\.id) == ["tokens"])
-        #expect(vm.state.tokensEarnedThisSession == manager.tokenBalance(for: profile.id))
+        #expect(vm.state.tokensEarnedThisSession == storedTokenBalance(for: profile.id))
         #expect(completedCount == 1)
         let counts = try rowCounts()
         #expect(counts.events == 1)
