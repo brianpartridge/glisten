@@ -409,3 +409,62 @@ struct ProfileListCreateTests {
         #expect(scheduler.rescheduledProfileIds.count == 2)
     }
 }
+
+// MARK: - First appearance
+
+/// The app makes the list view model one time, before onboarding ends. A profile from iCloud
+/// sync can arrive after the init, so the first appearance selects the only profile.
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+@MainActor
+struct ProfileListViewModelFirstAppearanceTests {
+    private func makeVM() -> ProfileListViewModel {
+        ProfileListViewModel(navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+    }
+
+    @Test func aSingleProfileThatArrivesAfterTheInitIsSelected() async {
+        let vm = makeVM()
+        let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
+        insertProfile(profile)
+
+        await vm.firstAppearance()
+
+        #expect(vm.navigationStore.selectedProfileId == profile.id)
+    }
+
+    @Test func aDeepLinkSelectionStays() async {
+        let vm = makeVM()
+        insertProfile(Profile(id: UUID(-1), name: "Emma", birthday: testBirthday))
+        vm.navigationStore.navigateToProfile(id: UUID(-2))
+
+        await vm.firstAppearance()
+
+        #expect(vm.navigationStore.selectedProfileId == UUID(-2))
+    }
+
+    @Test func twoProfilesSelectNothing() async {
+        let vm = makeVM()
+        insertProfile(Profile(id: UUID(-1), name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-2), name: "Liam", birthday: testBirthday))
+
+        await vm.firstAppearance()
+
+        #expect(vm.navigationStore.selectedProfileId == nil)
+    }
+
+    /// The user goes back to the list. A later appearance does not open the profile again.
+    @Test func onlyTheFirstAppearanceSelects() async {
+        let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
+        insertProfile(profile)
+        let vm = makeVM()
+        await vm.firstAppearance()
+        vm.navigationStore.clearNavigation()
+
+        await vm.firstAppearance()
+
+        #expect(vm.navigationStore.selectedProfileId == nil)
+    }
+}

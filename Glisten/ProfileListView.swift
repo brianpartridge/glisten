@@ -56,6 +56,9 @@ struct ProfileListView: View {
                 viewModel.viewAppeared()
                 viewModel.checkOnboardingCreate()
             }
+            .task {
+                await viewModel.firstAppearance()
+            }
         }
     }
 
