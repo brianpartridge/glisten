@@ -14,7 +14,8 @@ public enum AlbumResolution: Equatable, Sendable {
     case resolved(localIdentifier: String, selectionID: ProfileAlbumSelection.ID?)
     /// Full photo access is on, and no stored album is on this device.
     case notFound
-    /// The app cannot read the album list, so it cannot tell if the album is on this device.
+    /// The app cannot tell if the album is on this device: it cannot read the album list, or a
+    /// cloud identifier mapping failed for a reason that a later mapping can fix.
     case noAccess
 
     /// The local identifier of the album on this device, or `nil`.
@@ -107,6 +108,15 @@ public enum AlbumResolver {
         of selections: [ProfileAlbumSelection],
         photoService: any PhotoService
     ) async -> [Match] {
+        await lookUp(selections, photoService: photoService).matches
+    }
+
+    /// The matches, and whether a cloud identifier mapping failed with `.failed`.
+    @MainActor
+    static func lookUp(
+        _ selections: [ProfileAlbumSelection],
+        photoService: any PhotoService
+    ) async -> (matches: [Match], mappingFailed: Bool) {
         var smartAlbums: [Int: String] = [:]
         var availableAlbums: Set<String> = []
         var cloudIdentifiers: [String] = []
@@ -120,12 +130,13 @@ public enum AlbumResolver {
             }
         }
         let cloudMappings = await photoService.localIdentifiers(forCloudIdentifiers: Array(Set(cloudIdentifiers)).sorted())
-        return matches(
+        let matches = matches(
             of: selections,
             smartAlbums: smartAlbums,
             availableAlbums: availableAlbums,
             cloudMappings: cloudMappings
         )
+        return (matches, cloudMappings.values.contains(.failed))
     }
 
     /// The album of a profile on this device.
@@ -138,7 +149,8 @@ public enum AlbumResolver {
         legacyIdentifier: String?,
         photoService: any PhotoService
     ) async -> AlbumResolution {
-        if let match = await matches(of: selections, photoService: photoService).first {
+        let lookUp = await lookUp(selections, photoService: photoService)
+        if let match = lookUp.matches.first {
             return .resolved(localIdentifier: match.localIdentifier, selectionID: match.selectionID)
         }
         var checked: [String] = []
@@ -150,6 +162,8 @@ public enum AlbumResolver {
         }
         checked += selections.map(\.localIdentifier)
         guard let probe = checked.first else { return .none }
+        // A failed mapping says nothing about the album, so the screen asks for no new album.
+        if lookUp.mappingFailed { return .noAccess }
         // `.notFound` needs full photo access. With limited or no access, the album list can
         // be incomplete, so the answer is `.noAccess`.
         return photoService.albumAvailability(for: probe) == .noAccess ? .noAccess : .notFound

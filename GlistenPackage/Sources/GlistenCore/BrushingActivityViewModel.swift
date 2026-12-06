@@ -303,6 +303,11 @@ public final class BrushingActivityViewModel {
         let data = await loadPhotoData()
         backgroundImageData = data
         state.photoStatus = data == nil ? .unavailable : .loaded
+        // The cloud mapping runs after the photo shows, so it cannot delay the reveal.
+        if let localIdentifier = selectedPhotoLocalIdentifier {
+            selectedPhotoCloudIdentifier = await photoService
+                .cloudIdentifiers(forLocalIdentifiers: [localIdentifier])[localIdentifier]?.identifier
+        }
     }
 
     /// Picks a photo with `BrushPhotoPicker`, and loads it. The cloud identifier of the picked
@@ -330,11 +335,9 @@ public final class BrushingActivityViewModel {
             events: profileEvents,
             photoService: photoService
         ) else { return nil }
-        // Store the local identifier first. A brush that ends during the cloud mapping still
-        // saves its photo, with no cloud identifier.
+        // `loadPhoto()` maps the cloud identifier later. A brush that ends before that saves
+        // its photo with no cloud identifier.
         selectedPhotoLocalIdentifier = localIdentifier
-        selectedPhotoCloudIdentifier = await photoService
-            .cloudIdentifiers(forLocalIdentifiers: [localIdentifier])[localIdentifier]?.identifier
 
         return await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800)
     }

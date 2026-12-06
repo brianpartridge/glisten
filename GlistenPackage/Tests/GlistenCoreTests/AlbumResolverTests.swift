@@ -143,6 +143,22 @@ struct AlbumResolverTests {
         #expect(resolution.localIdentifier == nil)
     }
 
+    @Test
+    func aFailedCloudMappingDoesNotSayNotFound() async {
+        let photos = FakePhotoService(
+            albumAvailabilities: ["album-on-other-iphone": .notFound],
+            failedMappings: ["cloud-1": .failed]
+        )
+
+        let resolution = await AlbumResolver.resolve(
+            selections: [selection(1, local: "album-on-other-iphone", cloud: "cloud-1")],
+            legacyIdentifier: "album-on-other-iphone",
+            photoService: photos
+        )
+
+        #expect(resolution == .noAccess)
+    }
+
     // MARK: - Album change
 
     @Test
