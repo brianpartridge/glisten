@@ -64,14 +64,14 @@ struct DebugMenuViewModelTests {
         )
     }
 
-    private func makeManagerWithProfile() -> Profile {
+    private func seedProfile() -> Profile {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         return profile
     }
 
     @Test func showsVersionAndProfiles() throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let viewModel = makeViewModel()
 
         #expect(viewModel.state.versionText == "v1.0 (7)")
@@ -142,7 +142,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
             photoCloudIdentifier: "cloud-photo"
         ))
@@ -164,7 +164,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileCopiesTheAlbumEntriesWithNewIDs() throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let source = ProfileAlbumSelection(
             id: UUID(-30),
             profileID: profile.id,
@@ -189,7 +189,7 @@ struct DebugMenuViewModelTests {
 
     /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
     @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1)))
         let viewModel = makeViewModel()
         try currentDatabase.write { db in
@@ -221,7 +221,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func profilesUpdateAfterADelete() async throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let viewModel = makeViewModel()
         #expect(viewModel.profiles.count == 1)
 
@@ -232,7 +232,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileDoesNothingForAMissingProfile() {
-        let _ = makeManagerWithProfile()
+        let _ = seedProfile()
         let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: UUID(-1))
@@ -242,7 +242,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func testNotificationUsesTheInjectedScheduler() async {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let scheduler = FakeNotificationScheduler()
         let viewModel = makeViewModel(scheduler: scheduler)
 
@@ -259,7 +259,7 @@ struct DebugMenuViewModelTests {
         (.failed("Oops"), "The notification for Emma failed: Oops")
     ])
     func testNotificationReportsAFailure(result: TestNotificationResult, expected: String) async {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let scheduler = FakeNotificationScheduler()
         scheduler.testNotificationResult = result
         let viewModel = makeViewModel(scheduler: scheduler)
@@ -283,7 +283,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func testNotificationDoesNothingForAMissingProfile() async {
-        let _ = makeManagerWithProfile()
+        let _ = seedProfile()
         let scheduler = FakeNotificationScheduler()
         let viewModel = makeViewModel(scheduler: scheduler)
 
@@ -302,7 +302,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func closingTheTransferSheetKeepsAProfileThatStillExists() throws {
-        let profile = makeManagerWithProfile()
+        let profile = seedProfile()
         let navigationStore = NavigationStore()
         navigationStore.navigateToProfile(id: profile.id)
         let viewModel = makeViewModel(navigationStore: navigationStore)

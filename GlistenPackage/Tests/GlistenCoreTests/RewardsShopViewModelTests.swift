@@ -23,7 +23,7 @@ struct RewardsShopViewModelTests {
     private let calendar = testCalendar
     private let now = shopNow
 
-    private func makeManager(
+    private func seedProfile(
         completedDayOffsets: [Int] = [],
         tokens: Int = 0
     ) -> Profile {
@@ -62,7 +62,7 @@ struct RewardsShopViewModelTests {
     // MARK: - State
 
     @Test func stateReflectsProfileAndCatalog() {
-        let profile = makeManager(tokens: 7)
+        let profile = seedProfile(tokens: 7)
         let vm = makeVM(profile)
         #expect(vm.state.profileName == "Emma")
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
@@ -71,7 +71,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func streakKeeperUnavailableWithoutBrokenStreak() throws {
-        let profile = makeManager(completedDayOffsets: [-2, -1], tokens: 100)
+        let profile = seedProfile(completedDayOffsets: [-2, -1], tokens: 100)
         let vm = makeVM(profile)
         let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable == false)
@@ -79,7 +79,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func streakKeeperUnavailableWithInsufficientTokensMentionsShortfall() throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 30)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 30)
         let vm = makeVM(profile)
         let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable == false)
@@ -87,7 +87,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func streakKeeperAvailableDescribesOpportunity() throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 50)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let vm = makeVM(profile)
         let item = try #require(vm.state.items.first)
         #expect(item.isPurchasable)
@@ -100,7 +100,7 @@ struct RewardsShopViewModelTests {
 
     @Test func summaryNamesAnOlderGapDayWithItsDate() throws {
         // Today and yesterday count, so the current run is 2 days and the gap is 2 days ago.
-        let profile = makeManager(completedDayOffsets: [-5, -4, -3, -1, 0], tokens: 50)
+        let profile = seedProfile(completedDayOffsets: [-5, -4, -3, -1, 0], tokens: 50)
         let vm = makeVM(profile)
         guard case .available(let summary) = try #require(vm.state.items.first).availability else {
             Issue.record("Expected available")
@@ -110,7 +110,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func summaryUsesSingularForOneBrush() throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 50)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
         insertEvent(BrushingEvent(
             profileID: profile.id,
@@ -127,14 +127,14 @@ struct RewardsShopViewModelTests {
     // MARK: - Confirmation
 
     @Test func itemTappedWhenUnavailableDoesNothing() {
-        let profile = makeManager(tokens: 100)
+        let profile = seedProfile(tokens: 100)
         let vm = makeVM(profile)
         vm.itemTapped(.streakKeeper)
         #expect(vm.state.confirmation == nil)
     }
 
     @Test func itemTappedWhenAvailableShowsConfirmation() throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         vm.itemTapped(.streakKeeper)
         let confirmation = try #require(vm.state.confirmation)
@@ -148,7 +148,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func cancelConfirmationClearsIt() {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         vm.itemTapped(.streakKeeper)
         vm.cancelConfirmation()
@@ -159,7 +159,7 @@ struct RewardsShopViewModelTests {
     // MARK: - Purchase
 
     @Test func confirmPurchaseRedeemsAndReportsResult() async throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
         let vm = makeVM(profile, onPurchaseCompleted: { purchased.append($0.item) })
 
@@ -178,7 +178,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func confirmPurchaseWithoutConfirmationDoesNothing() {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         vm.confirmPurchase()
         #expect(vm.state.purchaseResult == nil)
@@ -186,7 +186,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func purchaseFailsGracefullyWhenTokensSpentElsewhere() async throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         var purchased: [RewardItem] = []
         let vm = makeVM(profile, onPurchaseCompleted: { purchased.append($0.item) })
         vm.itemTapped(.streakKeeper)
@@ -210,7 +210,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func purchaseFailsGracefullyWhenStreakNoLongerBroken() throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         vm.itemTapped(.streakKeeper)
         // Yesterday gets filled in by hand before confirming.
@@ -231,7 +231,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func purchaseResultDismissedClearsIt() {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         vm.itemTapped(.streakKeeper)
         vm.confirmPurchase()
@@ -240,7 +240,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func doneTappedCallsDismiss() {
-        let profile = makeManager()
+        let profile = seedProfile()
         var dismissed = false
         let vm = makeVM(profile, onDismiss: { dismissed = true })
         vm.doneTapped()
@@ -252,7 +252,7 @@ struct RewardsShopViewModelTests {
     /// A brush from another writer fills the gap day, so the Streak Keeper is no longer
     /// available. The profile does not change.
     @Test func brushWithoutProfileChangeUpdatesTheAvailability() async throws {
-        let profile = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
+        let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(profile)
         let profilesBefore = allProfiles()
         #expect(vm.state.items.first?.isPurchasable == true)
@@ -276,7 +276,7 @@ struct RewardsShopViewModelTests {
     }
 
     @Test func ledgerDeleteUpdatesTheBalance() async throws {
-        let profile = makeManager(tokens: 7)
+        let profile = seedProfile(tokens: 7)
         let vm = makeVM(profile)
         #expect(vm.state.tokenBalance == 7)
 
@@ -291,7 +291,7 @@ struct RewardsShopViewModelTests {
 
     /// The balance updates with no call to `load()`. This is the path that a view uses.
     @Test func balanceObservesALedgerEntryFromAnotherWriter() async throws {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = makeVM(profile)
 
         @Dependency(\.defaultDatabase) var database

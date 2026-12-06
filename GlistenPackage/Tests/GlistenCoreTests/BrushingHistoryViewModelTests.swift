@@ -18,7 +18,7 @@ import SQLiteData
 struct BrushingHistoryViewModelTests {
     private let profileID = UUID(-1)
 
-    private func makeManager(events: [BrushingEvent] = []) -> Profile {
+    private func seedProfile(events: [BrushingEvent] = []) -> Profile {
         let profile = Profile(id: profileID, name: "Emma", birthday: testBirthday, tintColor: .pink)
         insertProfile(profile)
         events.forEach { insertEvent($0) }
@@ -30,7 +30,7 @@ struct BrushingHistoryViewModelTests {
             BrushingEvent(profileID: profileID, timestamp: testNow),
             BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
-        let profile = makeManager(events: events)
+        let profile = seedProfile(events: events)
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 2)
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
@@ -39,7 +39,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func emptyProfileHasNoEvents() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 0)
         #expect(vm.state.hasEvents == false)
@@ -47,7 +47,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func viewAppearedSetsShouldLoadThumbnails() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.shouldLoadThumbnails == false)
         vm.viewAppeared()
@@ -55,7 +55,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func photoTappedSetsIdentifier() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.photoTapped(identifier: "photo-123")
         #expect(vm.state.fullscreenPhotoIdentifier == "photo-123")
@@ -69,19 +69,19 @@ struct BrushingHistoryViewModelTests {
             events.append(BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
             events.append(BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
         }
-        let profile = makeManager(events: events)
+        let profile = seedProfile(events: events)
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.longestStreak == 3)
     }
 
     @Test func longestStreakZeroWithNoCompleteDays() {
-        let profile = makeManager(events: [BrushingEvent(profileID: profileID, timestamp: testNow)])
+        let profile = seedProfile(events: [BrushingEvent(profileID: profileID, timestamp: testNow)])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.longestStreak == 0)
     }
 
     @Test func fullscreenPhotoDismissedClearsState() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.photoTapped(identifier: "photo-123")
         vm.fullscreenPhotoDismissed()
@@ -89,21 +89,21 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func editButtonTappedShowsParentalGate() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.editButtonTapped()
         #expect(vm.state.activeSheet == .parentalGate)
     }
 
     @Test func parentalGateSucceededEnablesEditing() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.parentalGateSucceeded()
         #expect(vm.state.isEditing == true)
     }
 
     @Test func doneEditingDisablesEditing() {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.parentalGateSucceeded()
         vm.doneEditingTapped()
@@ -112,7 +112,7 @@ struct BrushingHistoryViewModelTests {
 
     @Test func deleteEventRemovesFromProfile() async throws {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
-        let profile = makeManager(events: [event])
+        let profile = seedProfile(events: [event])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 1)
         vm.deleteEvent(storedEvents(for: profile.id).first!)
@@ -122,7 +122,7 @@ struct BrushingHistoryViewModelTests {
     }
 
     @Test func saveEventAddsNewEventWithCorrectProfileID() async throws {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.saveEvent(timestamp: testNow, existingEvent: nil)
         try await vm.$activity.load()
@@ -134,7 +134,7 @@ struct BrushingHistoryViewModelTests {
 
     @Test func saveEventReplacesExistingEvent() {
         let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
-        let profile = makeManager(events: [originalEvent])
+        let profile = seedProfile(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = storedEvents(for: profile.id).first!
         // `testNow` is a whole second, which avoids sub-millisecond precision loss through ISO 8601 encoding
@@ -146,7 +146,7 @@ struct BrushingHistoryViewModelTests {
 
     @Test func saveEventPreservesStreakKeeperFlagOnEdit() {
         let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600), isStreakKeeper: true)
-        let profile = makeManager(events: [originalEvent])
+        let profile = seedProfile(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let savedOriginal = storedEvents(for: profile.id).first!
         let updatedTimestamp = testNow
@@ -157,7 +157,7 @@ struct BrushingHistoryViewModelTests {
     /// The edit names only the time column, so a photo that another write set stays.
     @Test func saveEventKeepsAColumnThatAnotherWriteChanged() throws {
         let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
-        let profile = makeManager(events: [originalEvent])
+        let profile = seedProfile(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let staleOriginal = try #require(storedEvents(for: profile.id).first)
         try currentDatabase.write { db in
@@ -174,7 +174,7 @@ struct BrushingHistoryViewModelTests {
     /// An edit of an event that another device deleted does not create it again.
     @Test func saveEventDoesNotCreateADeletedEvent() throws {
         let originalEvent = BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
-        let profile = makeManager(events: [originalEvent])
+        let profile = seedProfile(events: [originalEvent])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let staleOriginal = try #require(storedEvents(for: profile.id).first)
         deleteEvent(originalEvent)
@@ -186,7 +186,7 @@ struct BrushingHistoryViewModelTests {
 
     @Test func deleteEventCallsOnEventsChanged() {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
-        let profile = makeManager(events: [event])
+        let profile = seedProfile(events: [event])
         var callbackCalled = false
         let vm = BrushingHistoryViewModel(
             profileId: profile.id,
@@ -200,7 +200,7 @@ struct BrushingHistoryViewModelTests {
     // MARK: - Fetch
 
     @Test func brushWithoutProfileChangeUpdatesTheHistory() async throws {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let profilesBefore = allProfiles()
         #expect(vm.state.hasEvents == false)
@@ -224,7 +224,7 @@ struct BrushingHistoryViewModelTests {
 
     @Test func deleteFromAnotherWriterUpdatesTheHistory() async throws {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
-        let profile = makeManager(events: [event])
+        let profile = seedProfile(events: [event])
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         let saved = try #require(storedEvents(for: profile.id).first)
         #expect(vm.state.totalCount == 1)
@@ -242,7 +242,7 @@ struct BrushingHistoryViewModelTests {
 
     /// The history updates with no call to `load()`. This is the path that a view uses.
     @Test func historyObservesABrushFromAnotherWriter() async throws {
-        let profile = makeManager()
+        let profile = seedProfile()
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         @Dependency(\.defaultDatabase) var database
@@ -295,7 +295,7 @@ struct BrushingHistoryViewModelTests {
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let profile = makeManager()
+        let profile = seedProfile()
         let package = try backupWithTwoEvents(profileID: profile.id, in: directory)
         let vm = BrushingHistoryViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.totalCount == 0)
