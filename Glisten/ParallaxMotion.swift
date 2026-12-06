@@ -52,9 +52,9 @@ struct ParallaxMotionReader: UIViewRepresentable {
 
 /// A motion effect that changes no property. It only reports the viewer offset.
 final class TiltReportingMotionEffect: UIMotionEffect {
-    private let onViewerOffsetChange: @MainActor (UIOffset) -> Void
+    private let onViewerOffsetChange: @MainActor @Sendable (UIOffset) -> Void
 
-    init(onViewerOffsetChange: @escaping @MainActor (UIOffset) -> Void) {
+    init(onViewerOffsetChange: @escaping @MainActor @Sendable (UIOffset) -> Void) {
         self.onViewerOffsetChange = onViewerOffsetChange
         super.init()
     }
@@ -69,9 +69,16 @@ final class TiltReportingMotionEffect: UIMotionEffect {
     }
 
     override func keyPathsAndRelativeValues(forViewerOffset viewerOffset: UIOffset) -> [String: Any]? {
-        // UIKit calls this on the main thread.
-        MainActor.assumeIsolated {
-            onViewerOffsetChange(viewerOffset)
+        // UIKit can call this on a background thread. Then send the value to the main queue.
+        let report = onViewerOffsetChange
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                report(viewerOffset)
+            }
+        } else {
+            DispatchQueue.main.async {
+                report(viewerOffset)
+            }
         }
         return [:]
     }
