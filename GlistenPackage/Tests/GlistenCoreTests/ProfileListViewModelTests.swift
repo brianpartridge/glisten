@@ -57,22 +57,25 @@ struct ProfileListViewModelTests {
         #expect(vm.navigationStore.selectedProfileId == secondProfile.id)
     }
 
-    @Test func profilesRefreshAfterCreation() {
+    /// The fetch updates after the commit, so the test waits for the new value.
+    @Test func profilesRefreshAfterCreation() async throws {
         let manager = ProfileManager()
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.isEmpty)
         insertProfile(Profile(name: "New Kid", birthday: testBirthday))
+        try await waitUntil { vm.profiles.count == 1 }
         #expect(vm.profiles.count == 1)
         #expect(vm.profiles.first?.name == "New Kid")
     }
 
-    @Test func profilesRefreshAfterDeletion() {
+    @Test func profilesRefreshAfterDeletion() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(manager: manager)
         #expect(vm.profiles.count == 1)
         deleteProfile(profile)
+        try await waitUntil { vm.profiles.isEmpty }
         #expect(vm.profiles.isEmpty)
     }
 
@@ -358,8 +361,9 @@ struct ProfileListViewModelRowTapTests {
         #expect(vm.navigationStore.selectedProfileId == profile.id)
     }
 
-    /// The fetch can still show a row after the manager removed its profile.
-    @Test func aTapOnARowOfADeletedProfileDoesNothing() throws {
+    /// A row can still show after its profile is gone from `profiles`. The test loads `profiles`
+    /// again after the delete, so the tap sees the new list.
+    @Test func aTapOnARowOfADeletedProfileDoesNothing() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
@@ -367,6 +371,7 @@ struct ProfileListViewModelRowTapTests {
         let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
         let staleRow = try #require(vm.rows.first { $0.profile.id == profile.id })
         deleteProfile(profile)
+        try await vm.$profiles.load()
         vm.rowTapped(staleRow)
         #expect(vm.navigationStore.selectedProfileId == nil)
     }
