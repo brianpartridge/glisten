@@ -162,12 +162,19 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
     /// The profile, its events, and its token balance. The fetch observes the three tables.
     @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
+    /// The album entries of the profile (issue #96). The album check reads them.
+    @ObservationIgnored @FetchAll var albumSelections: [ProfileAlbumSelection]
+    /// The result of the last album check, with the input that it checked.
+    var checkedAlbum: (input: AlbumCheckKey.Input, availability: AlbumAvailability?)?
     private var storedState = ViewState()
     /// The "now" of the day-based state. A refresh sets it: the init, `viewAppeared()`, a
     /// refresh signal, and each action of this screen. A database change does not set it.
     private var refreshedAt = Date.distantPast
-    /// Counts the refreshes, so a refresh also computes the album availability again.
-    private var refreshGeneration = 0
+    /// Counts the refreshes, so a refresh also checks the album again (`albumCheckKey`).
+    private(set) var refreshGeneration = 0
+    /// Counts the photo taps and dismissals. An async photo open publishes only when no newer
+    /// tap or dismissal came while Photos mapped its identifier.
+    @ObservationIgnored var photoRequest = 0
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
     public init(
         profileManager: ProfileManager,
@@ -191,6 +198,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         self.notificationScheduler = notificationScheduler
         self.brushingActivityServices = brushingActivityServices
         _activity = Fetch(wrappedValue: ProfileActivityRequest.Value(), ProfileActivityRequest(profileID: profileId))
+        _albumSelections = FetchAll(ProfileAlbumSelection.forProfile(profileId))
         refreshFromProfile()
     }
 
@@ -232,6 +240,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             },
             albumTitleProvider: albumTitleProvider,
             albumAvailabilityProvider: { [photoService] in photoService.albumAvailability(for: $0) },
+            photoService: photoService,
             notificationScheduler: notificationScheduler
         )
     }
@@ -331,18 +340,10 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         }
     }
 
-    public func photoTapped(identifier: String) {
-        state.fullscreenPhotoIdentifier = identifier
-    }
-
     public func deleteEvent(_ event: BrushingEvent) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
         database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }
         refreshFromProfile()
-    }
-
-    public func fullscreenPhotoDismissed() {
-        state.fullscreenPhotoIdentifier = nil
     }
 
     public func birthdayConfettiShown() {
@@ -384,13 +385,13 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     private struct SummaryKey: Equatable {
         let activity: ProfileActivityRequest.Value
         let refreshedAt: Date
-        let refreshGeneration: Int
+        let albumAvailability: AlbumAvailability?
     }
 
     /// The summary of the fetched value at the last refresh date. When the profile is not in
     /// the database, it keeps the last summary, so a deleted profile keeps its last state.
     private var summary: Summary? {
-        let key = SummaryKey(activity: activity, refreshedAt: refreshedAt, refreshGeneration: refreshGeneration)
+        let key = SummaryKey(activity: activity, refreshedAt: refreshedAt, albumAvailability: currentAlbumAvailability)
         if let summaryCache, summaryCache.key == key {
             return summaryCache.summary
         }
@@ -399,7 +400,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             profile: profile,
             events: key.activity.events,
             tokenBalance: key.activity.tokenBalance,
-            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) },
+            albumAvailability: key.albumAvailability,
             now: key.refreshedAt,
             calendar: calendar
         )
@@ -463,42 +464,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
                 self?.state.showConfetti = false
             }
         }
-    }
-
-    /// - Parameter albumAvailability: Nil when the profile has no album.
-    nonisolated static func makeStatusMessages(
-        profileName: String,
-        isBirthday: Bool,
-        albumAvailability: AlbumAvailability?
-    ) -> [ViewState.StatusMessageModel] {
-        var messages: [ViewState.StatusMessageModel] = []
-
-        // The album identifier came from another device by iCloud sync. Keep it, because the
-        // album is still on that device. Ask for an album on this device.
-        if albumAvailability == .notFound {
-            messages.append(
-                ViewState.StatusMessageModel(
-                    id: "albumNotFound",
-                    text: "Choose \(profileName)'s album on this iPhone",
-                    systemImage: "photo.on.rectangle.angled",
-                    tone: .warning,
-                    action: .chooseAlbum
-                )
-            )
-        }
-
-        if isBirthday {
-            messages.append(
-                ViewState.StatusMessageModel(
-                    id: "birthday",
-                    text: "Happy Birthday, \(profileName)!",
-                    systemImage: "birthday.cake",
-                    tone: .success
-                )
-            )
-        }
-
-        return messages
     }
 
     nonisolated static func makeTodayPrompt(

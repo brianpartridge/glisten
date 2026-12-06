@@ -225,6 +225,31 @@ final class RealPhotoService: PhotoService {
         return mapping
     }
 
+    // MARK: - Smart Albums and Photos (issue #96)
+
+    func smartAlbumSubtype(forAlbum localIdentifier: String) -> Int? {
+        guard let collection = PHAssetCollection.fetchAssetCollections(
+            withLocalIdentifiers: [localIdentifier],
+            options: nil
+        ).firstObject, collection.assetCollectionType == .smartAlbum else {
+            return nil
+        }
+        return collection.assetCollectionSubtype.rawValue
+    }
+
+    func smartAlbumLocalIdentifier(forSubtype subtype: Int) -> String? {
+        guard let collectionSubtype = PHAssetCollectionSubtype(rawValue: subtype) else { return nil }
+        return PHAssetCollection.fetchAssetCollections(
+            with: .smartAlbum,
+            subtype: collectionSubtype,
+            options: nil
+        ).firstObject?.localIdentifier
+    }
+
+    func photoExists(localIdentifier: String) -> Bool {
+        PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject != nil
+    }
+
     // MARK: - Internal UIImage helpers
 
     private func loadUIImage(

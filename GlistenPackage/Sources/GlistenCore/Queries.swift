@@ -26,6 +26,15 @@ extension BrushingEvent {
     }
 }
 
+extension ProfileAlbumSelection {
+    /// The album entries of one profile. `AlbumResolver` sorts them, the newest first.
+    public static func forProfile(_ profileID: Profile.ID) -> SelectOf<ProfileAlbumSelection> {
+        ProfileAlbumSelection
+            .where { $0.profileID.eq(profileID) }
+            .order { $0.id }
+    }
+}
+
 extension TokenLedgerEntry {
     /// The ledger entries of one profile, the newest first. `TokenLedger.balance(of:log:)` stops
     /// at the first overflow, so each reader of a balance uses this order.

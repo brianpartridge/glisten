@@ -131,9 +131,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
         )) { wrapper in
             FullscreenPhotoView(photoIdentifier: wrapper.id)
         }
-        .onAppear {
-            viewModel.viewAppeared()
-        }
+        .onAppear(perform: viewModel.viewAppeared)
+        .albumCheck(viewModel)
         .onChange(of: viewModel.state.tipParameters, initial: true) {
             // In the pager, only the selected page sends. A page next to it can stay alive.
             guard !isEmbeddedInPager else { return }
@@ -360,8 +359,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if let identifier = event.photoLocalIdentifier {
-                        viewModel.photoTapped(identifier: identifier)
+                    if event.hasPhoto {
+                        Task { await viewModel.photoTapped(event) }
                     }
                 }
                 .listRowInsets(EdgeInsets())
@@ -467,8 +466,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if let identifier = event.photoLocalIdentifier {
-                            viewModel.photoTapped(identifier: identifier)
+                        if event.hasPhoto {
+                            Task { await viewModel.photoTapped(event) }
                         }
                     }
                     .listRowInsets(EdgeInsets())
@@ -495,113 +494,6 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
 
 struct PhotoIdentifierWrapper: Identifiable {
     let id: String
-}
-
-// MARK: - Brushing Event Row
-
-struct BrushingEventRow: View {
-    let event: BrushingEvent
-    let photoService: any PhotoService
-    let onPhotoTapped: ((String) -> Void)?
-    let onDebugDelete: (() -> Void)?
-    let shouldLoadThumbnail: Bool
-    var timeOnly: Bool = false
-
-    @State private var thumbnailImage: UIImage?
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
-
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
-    private var formattedDate: String {
-        if timeOnly {
-            return Self.timeFormatter.string(from: event.timestamp)
-        }
-        return Self.dateFormatter.string(from: event.timestamp)
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if event.photoLocalIdentifier != nil {
-                Group {
-                    if let thumbnail = thumbnailImage {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.2))
-                            .overlay(
-                                ProgressView()
-                            )
-                    }
-                }
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .accessibilityHidden(true)
-            } else if event.isStreakKeeper {
-                Image(systemName: "shield.fill")
-                    .font(.system(size: 44))
-                    .foregroundColor(.blue)
-                    .frame(width: 52, height: 52)
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundColor(.green)
-                    .frame(width: 52, height: 52)
-                    .accessibilityHidden(true)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(event.isStreakKeeper ? "Streak Keeper" : "Brushed")
-                    .font(.headline)
-
-                Text(formattedDate)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            if event.photoLocalIdentifier != nil {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-#if DEBUG
-        .onLongPressGesture(minimumDuration: 0.8) {
-            onDebugDelete?()
-        }
-#endif
-        .task(id: shouldLoadThumbnail) {
-            if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
-                await loadThumbnail(identifier: identifier)
-            }
-        }
-    }
-
-    private func loadThumbnail(identifier: String) async {
-        _ = await photoService.requestAuthorization()
-        if let data = await photoService.loadThumbnailData(for: identifier) {
-            thumbnailImage = UIImage(data: data)
-        }
-    }
 }
 
 // MARK: - Toolbar

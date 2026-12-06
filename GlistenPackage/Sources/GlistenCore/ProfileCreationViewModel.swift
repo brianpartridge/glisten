@@ -33,6 +33,8 @@ public final class ProfileCreationViewModel: Identifiable {
         public var activeSheet: ActiveSheet?
         public var showingDeleteConfirmation: Bool = false
         public var brushingReminder: BrushingReminder = .default
+        /// True from a tap on Save until the save ends. A second tap does nothing.
+        public var isSaving: Bool = false
 
         public init() {}
     }
@@ -48,10 +50,18 @@ public final class ProfileCreationViewModel: Identifiable {
     private let onProfileDeleted: (() -> Void)?
     private let albumTitleProvider: ((String) -> String?)?
     private let albumAvailabilityProvider: ((String) -> AlbumAvailability)?
+    /// Resolves the album entries and makes a new entry with its cloud identifier (issue #96).
+    /// With no service, a save writes no album entry.
+    private let photoService: (any PhotoService)?
     private let notificationScheduler: any NotificationScheduler
+    /// The album that the user picked on this screen, or `nil`. Only a picked album writes a new
+    /// album entry.
+    private var pickedAlbumIdentifier: String?
 
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     public var canSave: Bool {
         !state.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && avatarImageData != nil
@@ -65,6 +75,7 @@ public final class ProfileCreationViewModel: Identifiable {
         onProfileDeleted: (() -> Void)? = nil,
         albumTitleProvider: ((String) -> String?)? = nil,
         albumAvailabilityProvider: ((String) -> AlbumAvailability)? = nil,
+        photoService: (any PhotoService)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
         self.profileManager = profileManager
@@ -74,6 +85,7 @@ public final class ProfileCreationViewModel: Identifiable {
         self.onProfileDeleted = onProfileDeleted
         self.albumTitleProvider = albumTitleProvider
         self.albumAvailabilityProvider = albumAvailabilityProvider
+        self.photoService = photoService
         self.notificationScheduler = notificationScheduler
 
         if let profile = existingProfile {
@@ -101,20 +113,62 @@ public final class ProfileCreationViewModel: Identifiable {
 
     // MARK: - Actions
 
-    public func saveButtonTapped() {
-        let trimmedName = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Shows the title of the album of the profile on this device. The album entries can name
+    /// an album that the old album column does not, for example after a choice on another device
+    /// with iCloud Photos on (issue #96). It does not change `selectedAlbumIdentifier`, so a save
+    /// with no picked album keeps the column that older app versions read. A picked album is
+    /// not changed.
+    public func viewAppeared() async {
+        guard let existing = existingProfile, let photoService else { return }
+        let profileID = existing.id
+        let selections = await log.withErrorLogging(.database, "The album entry read failed. Uses the album column.") {
+            try await database.read { db in try ProfileAlbumSelection.forProfile(profileID).fetchAll(db) }
+        } ?? []
+        let resolution = await AlbumResolver.resolve(
+            selections: selections,
+            legacyIdentifier: existing.selectedAlbumIdentifier,
+            photoService: photoService
+        )
+        guard pickedAlbumIdentifier == nil else { return }
+        switch resolution {
+        case .resolved(let localIdentifier, _):
+            state.selectedAlbumTitle = photoService.getAlbumTitle(for: localIdentifier)
+            state.albumNotOnThisDevice = false
+        case .notFound:
+            state.selectedAlbumTitle = nil
+            state.albumNotOnThisDevice = true
+        case .none, .noAccess:
+            state.albumNotOnThisDevice = false
+        }
+    }
+
+    /// Saves the profile. When the user picked an album, it first asks Photos for the cloud
+    /// identifier of the album and for the entries that resolve on this device. Then it writes
+    /// the profile and the new album entry in one write transaction.
+    public func saveButtonTapped() async {
+        guard !state.isSaving else { return }
+        state.isSaving = true
+        defer { state.isSaving = false }
+
+        // The form values before the Photos calls. The view turns off the form while
+        // `isSaving` is true, and the save writes only these values.
+        let form = state
+        let trimmedName = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = avatarImageData
         let birthday = birthdayDate()
+        let profileID = existingProfile?.id ?? UUID()
+        let albumSelection = await makeAlbumSelectionChange(albumIdentifier: pickedAlbumIdentifier, profileID: profileID)
 
         if let existing = existingProfile {
             let edit = ProfileEdit(
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
-                selectedAlbumIdentifier: state.selectedAlbumIdentifier,
-                imageRevealStyle: state.imageRevealStyle,
-                tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder
+                selectedAlbumIdentifier: form.selectedAlbumIdentifier,
+                imageRevealStyle: form.imageRevealStyle,
+                tintColor: form.tintColor,
+                brushingReminder: form.brushingReminder,
+                albumSelection: albumSelection
             )
             guard let updatedProfile = profileManager.updateProfile(id: existing.id, with: edit) else {
                 dismiss()
@@ -123,15 +177,16 @@ public final class ProfileCreationViewModel: Identifiable {
             onProfileCreated?(updatedProfile)
         } else {
             let profile = Profile(
+                id: profileID,
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
-                selectedAlbumIdentifier: state.selectedAlbumIdentifier,
-                imageRevealStyle: state.imageRevealStyle,
-                tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder
+                selectedAlbumIdentifier: form.selectedAlbumIdentifier,
+                imageRevealStyle: form.imageRevealStyle,
+                tintColor: form.tintColor,
+                brushingReminder: form.brushingReminder
             )
-            profileManager.addProfile(profile)
+            profileManager.addProfile(profile, albumSelection: albumSelection)
             onProfileCreated?(profile)
         }
 
@@ -139,7 +194,9 @@ public final class ProfileCreationViewModel: Identifiable {
         dismiss()
     }
 
+    /// Does nothing while a save runs, so the save cannot write after the form closes.
     public func cancelButtonTapped() {
+        guard !state.isSaving else { return }
         dismiss()
     }
 
@@ -160,10 +217,41 @@ public final class ProfileCreationViewModel: Identifiable {
         state.avatarImageData = imageData
     }
 
+    /// Does nothing while a save runs, so the album entry and the album column stay the same.
     public func albumSelected(identifier: String, title: String) {
+        guard !state.isSaving else { return }
+        pickedAlbumIdentifier = identifier
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
         state.albumNotOnThisDevice = false
+    }
+
+    // MARK: - Album
+
+    /// The new album entry for a picked album, or `nil` when no album was picked or there is no
+    /// photo service.
+    private func makeAlbumSelectionChange(
+        albumIdentifier: String?,
+        profileID: Profile.ID
+    ) async -> AlbumSelectionChange? {
+        guard let albumIdentifier, let photoService else { return nil }
+        var existingSelections: [ProfileAlbumSelection] = []
+        if existingProfile != nil {
+            existingSelections = await log.withErrorLogging(
+                .database,
+                "The album entry read failed. The save replaces no album entry."
+            ) {
+                try await database.read { db in try ProfileAlbumSelection.forProfile(profileID).fetchAll(db) }
+            } ?? []
+        }
+        return await AlbumSelectionChange.make(
+            profileID: profileID,
+            albumIdentifier: albumIdentifier,
+            existingSelections: existingSelections,
+            photoService: photoService,
+            id: UUID(),
+            now: now
+        )
     }
 
     // MARK: - Birthday

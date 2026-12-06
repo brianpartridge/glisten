@@ -158,6 +158,7 @@ public final class ProfileListViewModel {
                 self?.profileCreated(profile)
             },
             albumTitleProvider: albumTitleProvider,
+            photoService: makePhotoService(),
             notificationScheduler: notificationScheduler
         )
     }

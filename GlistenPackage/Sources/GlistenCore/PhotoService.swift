@@ -43,6 +43,17 @@ public protocol PhotoService {
     /// call Photos. Never use a `.notFound` result to clear a stored identifier, because the item
     /// can be on another device.
     func localIdentifiers(forCloudIdentifiers cloudIdentifiers: [String]) async -> [String: PhotoIdentifierMapping]
+
+    /// The `PHAssetCollectionSubtype` raw value of a smart album on this device, for example
+    /// Favorites. `nil` for an album that is not a smart album, or that is not on this device.
+    func smartAlbumSubtype(forAlbum localIdentifier: String) -> Int?
+
+    /// The local identifier of the smart album with this subtype on this device, or `nil`.
+    /// A smart album has no shared cloud identifier, so each device finds it by its subtype.
+    func smartAlbumLocalIdentifier(forSubtype subtype: Int) -> String?
+
+    /// Whether a photo with this local identifier is on this device.
+    func photoExists(localIdentifier: String) -> Bool
 }
 
 public struct FakePhotoService: PhotoService {
@@ -59,6 +70,13 @@ public struct FakePhotoService: PhotoService {
     public var cloudIdentifiersByLocalIdentifier: [String: String]
     /// Mappings that fail, for each identifier, local or cloud. An entry here wins over the table.
     public var failedMappings: [String: PhotoIdentifierMapping]
+    /// The smart album subtype of each smart album on this fake device, by local identifier.
+    public var smartAlbumSubtypesByLocalIdentifier: [String: Int]
+    /// The photos of each album, by album local identifier. For an album in this table,
+    /// `getRandomPhotoIdentifier` gives the first photo that was not viewed, then the first
+    /// photo that was not recently used, then the first photo. For other albums it gives
+    /// `photoIdentifier`.
+    public var photosByAlbum: [String: [String]]
 
     public init(
         authorizationGranted: Bool = true,
@@ -66,7 +84,9 @@ public struct FakePhotoService: PhotoService {
         imageData: Data? = nil,
         albumAvailabilities: [String: AlbumAvailability] = [:],
         cloudIdentifiersByLocalIdentifier: [String: String] = [:],
-        failedMappings: [String: PhotoIdentifierMapping] = [:]
+        failedMappings: [String: PhotoIdentifierMapping] = [:],
+        smartAlbumSubtypesByLocalIdentifier: [String: Int] = [:],
+        photosByAlbum: [String: [String]] = [:]
     ) {
         self.authorizationGranted = authorizationGranted
         self.photoIdentifier = photoIdentifier
@@ -74,6 +94,8 @@ public struct FakePhotoService: PhotoService {
         self.albumAvailabilities = albumAvailabilities
         self.cloudIdentifiersByLocalIdentifier = cloudIdentifiersByLocalIdentifier
         self.failedMappings = failedMappings
+        self.smartAlbumSubtypesByLocalIdentifier = smartAlbumSubtypesByLocalIdentifier
+        self.photosByAlbum = photosByAlbum
     }
 
     public func requestAuthorization() async -> Bool { authorizationGranted }
@@ -88,7 +110,14 @@ public struct FakePhotoService: PhotoService {
         from albumIdentifier: String,
         viewedIdentifiers: [String],
         recentlyUsedIdentifiers: [String]
-    ) -> String? { photoIdentifier }
+    ) -> String? {
+        guard let photos = photosByAlbum[albumIdentifier] else { return photoIdentifier }
+        let viewed = Set(viewedIdentifiers)
+        let recent = Set(recentlyUsedIdentifiers.suffix(max(1, photos.count / 2)))
+        return photos.first { !viewed.contains($0) }
+            ?? photos.first { !recent.contains($0) }
+            ?? photos.first
+    }
     public func loadImageData(for localIdentifier: String, targetWidth: Double, targetHeight: Double) async -> Data? { imageData }
     public func loadThumbnailData(for localIdentifier: String) async -> Data? { nil }
 
@@ -120,5 +149,23 @@ public struct FakePhotoService: PhotoService {
             }
         }
         return result
+    }
+
+    public func smartAlbumSubtype(forAlbum localIdentifier: String) -> Int? {
+        smartAlbumSubtypesByLocalIdentifier[localIdentifier]
+    }
+
+    /// The first local identifier in sorted order, so the result does not depend on the
+    /// dictionary order.
+    public func smartAlbumLocalIdentifier(forSubtype subtype: Int) -> String? {
+        smartAlbumSubtypesByLocalIdentifier.filter { $0.value == subtype }.keys.sorted().first
+    }
+
+    /// A photo exists when it is `photoIdentifier`, a photo of an album in `photosByAlbum`, or
+    /// a local identifier in the mapping table.
+    public func photoExists(localIdentifier: String) -> Bool {
+        localIdentifier == photoIdentifier
+            || photosByAlbum.values.contains { $0.contains(localIdentifier) }
+            || cloudIdentifiersByLocalIdentifier[localIdentifier] != nil
     }
 }

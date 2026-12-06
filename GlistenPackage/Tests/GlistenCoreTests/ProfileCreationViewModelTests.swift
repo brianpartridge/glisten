@@ -35,27 +35,27 @@ struct ProfileCreationViewModelTests {
         #expect(vm.state.isEditMode == true)
     }
 
-    @Test func saveCreatesNewProfile() {
+    @Test func saveCreatesNewProfile() async {
         let manager = ProfileManager()
         var dismissed = false
         let vm = ProfileCreationViewModel(profileManager: manager, dismiss: { dismissed = true })
         vm.state.name = "New Kid"
         vm.imageSelected(Data("avatar".utf8))
         #expect(vm.canSave == true)
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
         #expect(manager.profiles.count == 1)
         #expect(manager.profiles.first?.name == "New Kid")
         #expect(dismissed == true)
     }
 
-    @Test func saveUpdatesExistingProfile() {
+    @Test func saveUpdatesExistingProfile() async {
         let manager = ProfileManager()
         let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
         manager.addProfile(profile)
         var dismissed = false
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: { dismissed = true })
         vm.state.name = "New Name"
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
         #expect(manager.profiles.first?.name == "New Name")
         #expect(dismissed == true)
     }
@@ -109,11 +109,11 @@ struct ProfileCreationViewModelTests {
     // MARK: - Time and calendar
 
     @Test(arguments: ["Pacific/Honolulu", "Asia/Tokyo"])
-    func birthdayUsesCalendarDependency(timeZone: String) throws {
+    func birthdayUsesCalendarDependency(timeZone: String) async throws {
         let calendar = Calendar.fixed(timeZone)
         // The whole body runs in the scope, because a value that the suite trait sets
         // at the time of access wins over a value captured when the model was created.
-        try withDependencies {
+        try await withDependencies {
             $0.calendar = calendar
         } operation: {
             let manager = ProfileManager()
@@ -122,7 +122,7 @@ struct ProfileCreationViewModelTests {
             vm.state.birthdayMonth = 1
             vm.state.birthdayDay = 1
             vm.imageSelected(Data("avatar".utf8))
-            vm.saveButtonTapped()
+            await vm.saveButtonTapped()
 
             let saved = try #require(manager.profiles.first)
             #expect(saved.birthday == calendar.date(from: DateComponents(year: 2000, month: 1, day: 1)))
