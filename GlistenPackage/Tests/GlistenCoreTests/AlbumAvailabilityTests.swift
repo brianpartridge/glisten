@@ -22,24 +22,22 @@ struct AlbumAvailabilityTests {
     private let emmaID = UUID(-1)
     private let albumID = "album-from-other-iphone"
 
-    private func makeDetail(_ availability: AlbumAvailability) -> (ProfileManager, ProfileDetailViewModel) {
-        let manager = ProfileManager()
+    private func makeDetail(_ availability: AlbumAvailability) -> ProfileDetailViewModel {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumID))
         let photos = FakePhotoService(albumAvailabilities: [albumID: availability])
         let model = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: emmaID,
             photoService: photos,
             albumTitleProvider: { photos.getAlbumTitle(for: $0) }
         )
-        return (manager, model)
+        return model
     }
 
     // MARK: - Detail
 
     @Test
     func missingAlbumShowsAMessageThatOpensTheParentalGate() async throws {
-        let (_, model) = makeDetail(.notFound)
+        let model = makeDetail(.notFound)
         #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
         await model.albumCheckNeeded()
 
@@ -55,7 +53,7 @@ struct AlbumAvailabilityTests {
 
     @Test(arguments: [AlbumAvailability.available, .noAccess])
     func noMessageWhenTheAlbumIsHereOrCannotBeChecked(_ availability: AlbumAvailability) async {
-        let (_, model) = makeDetail(availability)
+        let model = makeDetail(availability)
         await model.albumCheckNeeded()
 
         #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
@@ -63,9 +61,8 @@ struct AlbumAvailabilityTests {
 
     @Test
     func noMessageWhenTheProfileHasNoAlbum() async {
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: FakePhotoService())
         await model.albumCheckNeeded()
 
         #expect(model.state.statusMessages.isEmpty)
@@ -75,7 +72,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func editScreenSaysTheAlbumIsNotFoundAndKeepsTheIdentifier() async throws {
-        let (_, model) = makeDetail(.notFound)
+        let model = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 
@@ -91,7 +88,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func editScreenWithNoPhotoAccessDoesNotSayNotFound() throws {
-        let (_, model) = makeDetail(.noAccess)
+        let model = makeDetail(.noAccess)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 
@@ -100,7 +97,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func choosingAnAlbumClearsTheWarning() async throws {
-        let (_, model) = makeDetail(.notFound)
+        let model = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 

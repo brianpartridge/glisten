@@ -21,7 +21,6 @@ import Testing
 @MainActor
 struct BrushingActivityFloatingControlTests {
     private func makeViewModel(time: BrushTime, controlStyle: BrushingControlStyle) -> BrushingActivityViewModel {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
         return withDependencies {
@@ -29,7 +28,6 @@ struct BrushingActivityFloatingControlTests {
             $0.date = DateGenerator { time.now }
         } operation: {
             BrushingActivityViewModel(
-                profileManager: manager,
                 profile: profile,
                 photoService: FakePhotoService(),
                 dismiss: {},

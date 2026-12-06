@@ -39,12 +39,10 @@ struct MuteWarningTests {
         monitor: DeviceMuteMonitor,
         profiles: [Profile] = []
     ) -> ProfileListViewModel {
-        let manager = ProfileManager()
         for profile in profiles {
             insertProfile(profile)
         }
         return ProfileListViewModel(
-            profileManager: manager,
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },
             deviceMuteMonitor: monitor
@@ -56,7 +54,6 @@ struct MuteWarningTests {
         profile: Profile
     ) -> BrushingActivityViewModel {
         BrushingActivityViewModel(
-            profileManager: detail.profileManager,
             profile: profile,
             photoService: FakePhotoService(),
             dismiss: {},

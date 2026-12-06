@@ -53,7 +53,6 @@ public final class BrushingHistoryViewModel {
     /// Counts the photo taps and dismissals. An async photo open publishes only when no newer
     /// tap or dismissal came while Photos mapped its identifier.
     @ObservationIgnored private var photoRequest = 0
-    public let profileManager: ProfileManager
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
@@ -65,12 +64,10 @@ public final class BrushingHistoryViewModel {
     @ObservationIgnored private var summaryCache: (activity: ProfileActivityRequest.Value, summary: Summary)?
 
     public init(
-        profileManager: ProfileManager,
         profileId: UUID,
         photoService: any PhotoService,
         onEventsChanged: (() -> Void)? = nil
     ) {
-        self.profileManager = profileManager
         self.profileId = profileId
         self.photoServiceForRows = photoService
         self.onEventsChanged = onEventsChanged

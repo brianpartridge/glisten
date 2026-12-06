@@ -34,20 +34,18 @@ struct PhotoCloudWritePathTests {
         try currentDatabase.write { db in try ProfileAlbumSelection.insert { selections }.execute(db) }
     }
 
-    private func addEmma(album: String?) -> (ProfileManager, Profile) {
-        let manager = ProfileManager()
+    private func addEmma(album: String?) -> Profile {
         let profile = Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: album)
         insertProfile(profile)
-        return (manager, profile)
+        return profile
     }
 
     // MARK: - Profile save
 
     @Test
     func creatingAProfileWritesTheAlbumColumnAndOneAlbumEntry() async throws {
-        let manager = ProfileManager()
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-1"])
-        let model = ProfileCreationViewModel(profileManager: manager, dismiss: {}, photoService: photos)
+        let model = ProfileCreationViewModel(dismiss: {}, photoService: photos)
         model.state.name = "Emma"
         model.imageSelected(Data("avatar".utf8))
         model.albumSelected(identifier: "album-here", title: "Brushing")
@@ -67,7 +65,7 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func editingWithANewAlbumReplacesOnlyTheEntryThatResolvesHere() async throws {
-        let (manager, profile) = addEmma(album: "album-old-here")
+        let profile = addEmma(album: "album-old-here")
         try insertSelections([
             ProfileAlbumSelection(id: UUID(-11), profileID: emmaID, localIdentifier: "album-old-here"),
             ProfileAlbumSelection(id: UUID(-12), profileID: emmaID, localIdentifier: "album-other-library", cloudIdentifier: "cloud-other")
@@ -77,7 +75,6 @@ struct PhotoCloudWritePathTests {
             cloudIdentifiersByLocalIdentifier: ["album-new": "cloud-new"]
         )
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: {},
             photoService: photos
@@ -94,9 +91,8 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func editingWithNoNewAlbumWritesNoAlbumEntry() async throws {
-        let (manager, profile) = addEmma(album: "album-here")
+        let profile = addEmma(album: "album-here")
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: {},
             photoService: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-1"])
@@ -111,9 +107,8 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func savingAProfileThatWasDeletedWritesNoAlbumEntry() async throws {
-        let (manager, profile) = addEmma(album: nil)
+        let profile = addEmma(album: nil)
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: {},
             photoService: FakePhotoService()
@@ -129,10 +124,9 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func cancelAndAnAlbumPickDoNothingWhileASaveRuns() {
-        let (manager, profile) = addEmma(album: "album-here")
+        let profile = addEmma(album: "album-here")
         var dismissed = false
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: { dismissed = true },
             photoService: FakePhotoService()
@@ -148,7 +142,7 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func theEditScreenShowsAnAlbumThatOnlyTheCloudIdentifierFinds() async throws {
-        let (manager, profile) = addEmma(album: "album-on-other-iphone")
+        let profile = addEmma(album: "album-on-other-iphone")
         try insertSelections([
             ProfileAlbumSelection(
                 id: UUID(-11),
@@ -162,7 +156,6 @@ struct PhotoCloudWritePathTests {
             cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-1"]
         )
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: {},
             albumTitleProvider: { photos.getAlbumTitle(for: $0) },
@@ -183,7 +176,7 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func theProfileScreenAsksForNoAlbumWhenTheCloudIdentifierFindsIt() async throws {
-        let (manager, _) = addEmma(album: "album-on-other-iphone")
+        let _ = addEmma(album: "album-on-other-iphone")
         try insertSelections([
             ProfileAlbumSelection(
                 id: UUID(-11),
@@ -196,7 +189,7 @@ struct PhotoCloudWritePathTests {
             albumAvailabilities: ["album-on-other-iphone": .notFound],
             cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-1"]
         )
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: photos)
         try await model.$albumSelections.load()
 
         await model.albumCheckNeeded()
@@ -206,9 +199,9 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func aNewAlbumEntryChangesTheAlbumCheckKey() async throws {
-        let (manager, _) = addEmma(album: "album-on-other-iphone")
+        let _ = addEmma(album: "album-on-other-iphone")
         let photos = FakePhotoService(albumAvailabilities: ["album-on-other-iphone": .notFound])
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: photos)
         await model.albumCheckNeeded()
         #expect(model.state.statusMessages.contains { $0.id == "albumNotFound" })
         let keyBefore = model.albumCheckKey
@@ -225,9 +218,9 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func aCancelledAlbumCheckPublishesNothing() async {
-        let (manager, _) = addEmma(album: "album-on-other-iphone")
+        let _ = addEmma(album: "album-on-other-iphone")
         let photos = FakePhotoService(albumAvailabilities: ["album-on-other-iphone": .notFound])
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: photos)
 
         // The task starts only when the test waits, so it is cancelled before it runs.
         let check = Task { await model.albumCheckNeeded() }
@@ -239,9 +232,9 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func tappingAPhotoFromAnotherDeviceOpensItsLocalCopy() async {
-        let (manager, _) = addEmma(album: nil)
+        let _ = addEmma(album: nil)
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a"])
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: photos)
         let event = BrushingEvent(
             profileID: emmaID,
             timestamp: testNow,
@@ -258,7 +251,7 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func aBrushUsesTheAlbumOfTheCloudIdentifierAndSavesThePhotoCloudIdentifier() async throws {
-        let (manager, profile) = addEmma(album: "album-on-other-iphone")
+        let profile = addEmma(album: "album-on-other-iphone")
         try insertSelections([
             ProfileAlbumSelection(
                 id: UUID(-11),
@@ -287,7 +280,6 @@ struct PhotoCloudWritePathTests {
             photosByAlbum: ["album-here": ["photo-a", "photo-b"]]
         )
         let model = BrushingActivityViewModel(
-            profileManager: manager,
             profile: profile,
             photoService: photos,
             dismiss: {},
@@ -305,11 +297,10 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func aBrushUsesAnAlbumEntryWhenTheAlbumColumnIsEmpty() async throws {
-        let (manager, profile) = addEmma(album: nil)
+        let profile = addEmma(album: nil)
         try insertSelections([ProfileAlbumSelection(id: UUID(-11), profileID: emmaID, localIdentifier: "album-here")])
         let photos = FakePhotoService(imageData: Data([1]), photosByAlbum: ["album-here": ["photo-a"]])
         let model = BrushingActivityViewModel(
-            profileManager: manager,
             profile: profile,
             photoService: photos,
             dismiss: {},
@@ -323,14 +314,13 @@ struct PhotoCloudWritePathTests {
 
     @Test
     func aBrushWithNoAlbumOnThisDeviceLoadsNoPhoto() async throws {
-        let (manager, profile) = addEmma(album: "album-on-other-iphone")
+        let profile = addEmma(album: "album-on-other-iphone")
         let photos = FakePhotoService(
             photoIdentifier: "photo",
             imageData: Data([1]),
             albumAvailabilities: ["album-on-other-iphone": .notFound]
         )
         let model = BrushingActivityViewModel(
-            profileManager: manager,
             profile: profile,
             photoService: photos,
             dismiss: {},

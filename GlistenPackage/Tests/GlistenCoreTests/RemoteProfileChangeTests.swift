@@ -34,7 +34,6 @@ private let noahID = UUID(-2)
 struct ProfileListRemoteChangeTests {
     private func makeList() -> ProfileListViewModel {
         ProfileListViewModel(
-            profileManager: ProfileManager(),
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() }
         )
@@ -79,20 +78,6 @@ struct ProfileListRemoteChangeTests {
         try await waitUntil { list.profiles.map(\.id) == [emmaID] }
         #expect(list.profiles.map(\.id) == [emmaID])
     }
-
-    /// The onboarding checks of the app read `ProfileManager.profiles`.
-    @Test
-    func managerProfilesFollowAnOutsideInsert() async throws {
-        let manager = ProfileManager()
-        #expect(manager.profiles.isEmpty)
-
-        try writeOutside { db in
-            try Profile.insert { Profile(id: emmaID, name: "Emma", birthday: testBirthday) }.execute(db)
-        }
-
-        try await waitUntil { !manager.profiles.isEmpty }
-        #expect(manager.profiles.map(\.id) == [emmaID])
-    }
 }
 
 // MARK: - Profile detail
@@ -106,9 +91,8 @@ struct ProfileListRemoteChangeTests {
 struct ProfileDetailRemoteChangeTests {
     @Test
     func outsideEventsUpdateCountsAndStreakWithNoCelebration() async throws {
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: FakePhotoService())
         model.viewAppeared()
         #expect(model.state.brushingEventCount == 0)
 
@@ -136,9 +120,8 @@ struct ProfileDetailRemoteChangeTests {
 
     @Test
     func outsideProfileEditUpdatesTheName() async throws {
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
+        let model = ProfileDetailViewModel(profileId: emmaID, photoService: FakePhotoService())
         model.viewAppeared()
 
         try writeOutside { db in
@@ -151,10 +134,9 @@ struct ProfileDetailRemoteChangeTests {
 
     @Test
     func historyAndShopRefreshOnAnOutsideChange() async throws {
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        let history = BrushingHistoryViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
-        let shop = RewardsShopViewModel(profileManager: manager, profileId: emmaID)
+        let history = BrushingHistoryViewModel(profileId: emmaID, photoService: FakePhotoService())
+        let shop = RewardsShopViewModel(profileId: emmaID)
 
         try writeOutside { db in
             try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)
@@ -180,21 +162,20 @@ struct ProfileDetailRemoteChangeTests {
     try $0.bootstrapDatabase()
 })
 struct ReminderSyncTests {
-    private func makeSync() async -> (ProfileManager, FakeNotificationScheduler, ReminderSync) {
-        let manager = ProfileManager()
+    private func makeSync() async -> (FakeNotificationScheduler, ReminderSync) {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         insertProfile(Profile(id: noahID, name: "Noah", birthday: testBirthday))
         let scheduler = FakeNotificationScheduler()
-        let sync = ReminderSync(profileManager: manager, notificationScheduler: scheduler)
+        let sync = ReminderSync(notificationScheduler: scheduler)
         sync.start()
         // The fetch read both profiles at init, so `start()` takes them as the base. A later
         // delivery of the same rows has the same fingerprint and reschedules nothing.
-        return (manager, scheduler, sync)
+        return (scheduler, sync)
     }
 
     @Test
     func reminderEditReschedules() async throws {
-        let (_, scheduler, sync) = await makeSync()
+        let (scheduler, sync) = await makeSync()
 
         try writeOutside { db in
             try Profile.find(emmaID).update {
@@ -210,7 +191,7 @@ struct ReminderSyncTests {
 
     @Test
     func profileDeleteReschedules() async throws {
-        let (_, scheduler, sync) = await makeSync()
+        let (scheduler, sync) = await makeSync()
 
         try writeOutside { db in
             try Profile.find(noahID).delete().execute(db)
@@ -225,7 +206,7 @@ struct ReminderSyncTests {
     /// foreground, a synced reminder asks, and then all reminders are rescheduled.
     @Test
     func syncedReminderInTheForegroundAsksForPermission() async throws {
-        let (_, scheduler, sync) = await makeSync()
+        let (scheduler, sync) = await makeSync()
         scheduler.permissionGranted = true
         await sync.appBecameActive()
         // No profile has a reminder yet, so nothing asks.
@@ -248,7 +229,7 @@ struct ReminderSyncTests {
     /// A change in the background asks for nothing. The next activation asks.
     @Test
     func syncedReminderInTheBackgroundAsksAtTheNextActivation() async throws {
-        let (_, scheduler, sync) = await makeSync()
+        let (scheduler, sync) = await makeSync()
         await sync.appBecameActive()
         sync.appEnteredBackground()
 
@@ -273,7 +254,7 @@ struct ReminderSyncTests {
     /// reminder fingerprint, so exactly one reschedule follows.
     @Test
     func eventChangeDoesNotReschedule() async throws {
-        let (_, scheduler, sync) = await makeSync()
+        let (scheduler, sync) = await makeSync()
 
         try writeOutside { db in
             try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)

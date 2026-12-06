@@ -59,7 +59,6 @@ public final class ProfileListViewModel {
     public var profileCreationViewModel: ProfileCreationViewModel?
     public let muteWarningViewModel: MuteWarningViewModel
 
-    public let profileManager: ProfileManager
     public let navigationStore: NavigationStore
     private let makePhotoService: @MainActor () -> any PhotoService
     private let albumTitleProvider: ((String) -> String?)?
@@ -111,7 +110,6 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     public init(
-        profileManager: ProfileManager,
         navigationStore: NavigationStore,
         makePhotoService: @MainActor @escaping () -> any PhotoService,
         albumTitleProvider: ((String) -> String?)? = nil,
@@ -120,7 +118,6 @@ public final class ProfileListViewModel {
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
-        self.profileManager = profileManager
         self.navigationStore = navigationStore
         self.makePhotoService = makePhotoService
         self.albumTitleProvider = albumTitleProvider
@@ -149,7 +146,6 @@ public final class ProfileListViewModel {
     public func addProfileButtonTapped() {
         state.activeSheet = .createProfile
         profileCreationViewModel = ProfileCreationViewModel(
-            profileManager: profileManager,
             dismiss: { [weak self] in
                 self?.dismissCreationSheet()
             },
@@ -183,7 +179,6 @@ public final class ProfileListViewModel {
 
     public func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
         ProfileDetailViewModel(
-            profileManager: profileManager,
             profileId: profileId,
             photoService: makePhotoService(),
             onProfileDeleted: { [weak self] in

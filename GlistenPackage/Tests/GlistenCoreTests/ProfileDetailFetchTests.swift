@@ -13,7 +13,7 @@ import SQLiteData
 import Testing
 @testable import GlistenCore
 
-/// Writes a brush with no `ProfileManager`, as the sync engine does.
+/// Writes a brush outside the view models, as the sync engine does.
 @MainActor
 private func insertEventOutside(id: UUID, profileID: UUID, timestamp: Date) throws -> UUID {
     @Dependency(\.defaultDatabase) var database
@@ -43,21 +43,19 @@ private func deleteEventOutside(id: UUID) throws {
     try $0.bootstrapDatabase()
 })
 struct ProfileDetailFetchTests {
-    private func makeViewModel() -> (ProfileManager, Profile, ProfileDetailViewModel) {
-        let manager = ProfileManager()
+    private func makeViewModel() -> (Profile, ProfileDetailViewModel) {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let viewModel = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
         viewModel.viewAppeared()
-        return (manager, profile, viewModel)
+        return (profile, viewModel)
     }
 
     @Test func brushWithoutProfileChangeUpdatesTheState() async throws {
-        let (_, profile, viewModel) = makeViewModel()
+        let (profile, viewModel) = makeViewModel()
         let profilesBefore = allProfiles()
         #expect(viewModel.state.brushingEventCount == 0)
 
@@ -73,7 +71,7 @@ struct ProfileDetailFetchTests {
     }
 
     @Test func deleteUpdatesTheState() async throws {
-        let (_, profile, viewModel) = makeViewModel()
+        let (profile, viewModel) = makeViewModel()
         let id = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(-1, hour: 8))
         try await viewModel.$activity.load()
         #expect(viewModel.previousBrushingEvents.count == 1)
@@ -88,7 +86,7 @@ struct ProfileDetailFetchTests {
 
     /// The state updates with no call to `load()`. This is the path that a view uses.
     @Test func stateObservesABrushFromAnotherWriter() async throws {
-        let (_, profile, viewModel) = makeViewModel()
+        let (profile, viewModel) = makeViewModel()
 
         _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))
 
@@ -99,7 +97,7 @@ struct ProfileDetailFetchTests {
     /// A remote change shows the new streak, but it never checks for a milestone. Only
     /// `brushingCompleted()` and `rewardPurchased()` check.
     @Test func remoteStreakShowsNoCelebrationUntilALocalBrush() async throws {
-        let (_, profile, viewModel) = makeViewModel()
+        let (profile, viewModel) = makeViewModel()
 
         for offset in -3 ... -1 {
             for hour in [8, 20] {
@@ -130,7 +128,7 @@ struct ProfileDetailFetchTests {
     /// (`StreakMilestoneWrites.evaluate`), so it sees the brush that was just saved, also before
     /// the fetch value arrives.
     @Test func brushingCompletedSeesTheNewBrushBeforeTheFetch() throws {
-        let (_, profile, viewModel) = makeViewModel()
+        let (profile, viewModel) = makeViewModel()
         for offset in -2 ... -1 {
             for hour in [8, 20] {
                 insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(offset, hour: hour)))
@@ -186,12 +184,10 @@ struct ProfileDetailFetchTests {
     /// The tip parameters come from the fetch, so a brush from another device also updates
     /// them. The view sends them with `tipParametersChanged()`.
     @Test func remoteBrushUpdatesTheTipParameters() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         var sent: [ProfileDetailViewModel.ViewState.TipParameters] = []
         let viewModel = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
             onUpdateTipParameters: { sent.append(.init(brushingEventCount: $0, hasReminders: $1)) }
@@ -211,7 +207,6 @@ struct ProfileDetailFetchTests {
     @Test func tipParametersChangedSendsNothingWithNoProfile() {
         var sent = 0
         let viewModel = ProfileDetailViewModel(
-            profileManager: ProfileManager(),
             profileId: UUID(-1),
             photoService: FakePhotoService(),
             onUpdateTipParameters: { _, _ in sent += 1 }

@@ -57,7 +57,7 @@ struct TokenLedgerOverflowTests {
         return try ExportV2.encoder().encode(file)
     }
 
-    private func seedExistingData(_ manager: ProfileManager) {
+    private func seedExistingData() {
         insertProfile(Profile(id: profileID, name: "Existing", birthday: fixedDate))
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profileID, amount: 4, reason: .brushSession, timestamp: fixedDate)
@@ -68,8 +68,7 @@ struct TokenLedgerOverflowTests {
 
     @Test
     func importWithOverflowingSumThrowsAndKeepsTheDatabase() throws {
-        let manager = ProfileManager()
-        seedExistingData(manager)
+        seedExistingData()
         let before = try ledgerRows()
 
         #expect(throws: ExportImportError.ledgerAmountOutOfRange(Int.max)) {
@@ -83,8 +82,7 @@ struct TokenLedgerOverflowTests {
 
     @Test
     func importWithAmountAboveTheLimitThrows() throws {
-        let manager = ProfileManager()
-        seedExistingData(manager)
+        seedExistingData()
         let before = try ledgerRows()
         let tooLarge = ExportV2.maximumLedgerAmount + 1
 

@@ -170,7 +170,6 @@ public final class BrushingActivityViewModel {
     public let muteWarningViewModel: MuteWarningViewModel
     public let deviceMuteMonitor: DeviceMuteMonitor
 
-    private let profileManager: ProfileManager
     private let profile: Profile
     private let photoService: any PhotoService
     private var soundManager: any SoundManager
@@ -215,7 +214,6 @@ public final class BrushingActivityViewModel {
     }
 
     public init(
-        profileManager: ProfileManager,
         profile: Profile,
         photoService: any PhotoService,
         dismiss: @escaping () -> Void,
@@ -229,7 +227,6 @@ public final class BrushingActivityViewModel {
         brushingDuration: TimeInterval? = nil,
         controlStyle: BrushingControlStyle = .legacy
     ) {
-        self.profileManager = profileManager
         self.profile = profile
         self.photoService = photoService
         self.dismiss = dismiss

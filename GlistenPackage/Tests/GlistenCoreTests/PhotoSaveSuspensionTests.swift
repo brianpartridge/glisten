@@ -89,30 +89,27 @@ struct PhotoSaveSuspensionTests {
     }
 
     private struct Edit {
-        let manager: ProfileManager
         let profile: Profile
         let model: ProfileCreationViewModel
         let photos: FakeGatedPhotoService
     }
 
     private func makeEdit() -> Edit {
-        let manager = ProfileManager()
         let profile = Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: "album-old")
         insertProfile(profile)
         let photos = FakeGatedPhotoService(base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-new": "cloud-new"]))
         let model = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: {},
             photoService: photos
         )
-        return Edit(manager: manager, profile: profile, model: model, photos: photos)
+        return Edit(profile: profile, model: model, photos: photos)
     }
 
     @Test
     func aSecondSaveAndAFormChangeDuringTheMappingWriteNothing() async throws {
         let edit = makeEdit()
-        let (_, model, photos) = (edit.manager, edit.model, edit.photos)
+        let (model, photos) = (edit.model, edit.photos)
         model.state.name = "Emma B"
         model.albumSelected(identifier: "album-new", title: "Beach")
 
@@ -138,7 +135,7 @@ struct PhotoSaveSuspensionTests {
     @Test
     func aProfileDeletedDuringTheMappingIsNotCreatedAndGetsNoAlbumEntry() async throws {
         let edit = makeEdit()
-        let (_, profile, model, photos) = (edit.manager, edit.profile, edit.model, edit.photos)
+        let (profile, model, photos) = (edit.profile, edit.model, edit.photos)
         model.albumSelected(identifier: "album-new", title: "Beach")
 
         let save = Task { await model.saveButtonTapped() }
@@ -177,9 +174,8 @@ struct PhotoTapSuspensionTests {
     }
 
     private func makeDetail(_ photos: FakeGatedPhotoService) -> ProfileDetailViewModel {
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        return ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        return ProfileDetailViewModel(profileId: emmaID, photoService: photos)
     }
 
     @Test
@@ -226,9 +222,8 @@ struct PhotoTapSuspensionTests {
     @Test
     func theHistoryDropsATapThatADismissalReplaced() async throws {
         let photos = makePhotos()
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
-        let model = BrushingHistoryViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+        let model = BrushingHistoryViewModel(profileId: emmaID, photoService: photos)
 
         let tap = Task { await model.photoTapped(cloudOnlyEvent) }
         try await nextValue(of: photos.entered)

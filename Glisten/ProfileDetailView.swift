@@ -682,22 +682,19 @@ extension BrushingActivityServices {
 // `EventWrites.insertForPreview` is DEBUG only.
 #if DEBUG
 #Preview {
-    // A preview uses an in-memory database. A failure must stop the preview.
-    // swiftlint:disable:next force_try
-    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
-    let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
-    let _ = {
+    @Previewable @State var viewModel = {
+        // A preview uses an in-memory database. A failure must stop the preview.
+        // swiftlint:disable:next force_try
+        try! bootstrapGlisten()
+        let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
         ProfileWrites.insertForPreview(profile)
         EventWrites.insertForPreview([0, -3600, -7200].map {
             BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
         })
+        return ProfileDetailViewModel(profileId: profile.id, photoService: RealPhotoService())
     }()
     NavigationStack {
-        ProfileDetailView(viewModel: ProfileDetailViewModel(
-            profileManager: manager,
-            profileId: profile.id,
-            photoService: RealPhotoService()
-        ))
+        ProfileDetailView(viewModel: viewModel)
     }
 }
 #endif

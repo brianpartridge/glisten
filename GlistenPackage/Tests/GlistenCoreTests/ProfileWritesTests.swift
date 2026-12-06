@@ -103,14 +103,6 @@ struct ProfileWritesTests {
         deleteProfile(profile)
         #expect(storedEvents(for: profile.id).isEmpty)
     }
-
-    /// The fetch of `ProfileManager` reads the stored profiles at init.
-    @Test func managerFetchReadsTheStoredProfilesAtInit() {
-        insertProfile(Profile(name: "Persisted", birthday: testBirthday))
-        let manager = ProfileManager()
-        #expect(manager.profiles.count == 1)
-        #expect(manager.profiles.first?.name == "Persisted")
-    }
 }
 
 // MARK: - Deep link resolution

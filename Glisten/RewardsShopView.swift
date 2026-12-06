@@ -171,15 +171,12 @@ private struct RewardItemRow: View {
 }
 
 #Preview {
-    @Previewable @State var preview: (manager: ProfileManager, profile: Profile) = {
+    @Previewable @State var viewModel = {
         // swiftlint:disable:next force_try
         try! bootstrapGlisten()
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: Date(), tintColor: .pink)
         ProfileWrites.insertForPreview(profile)
-        return (manager, profile)
+        return RewardsShopViewModel(profileId: profile.id)
     }()
-    RewardsShopView(
-        viewModel: RewardsShopViewModel(profileManager: preview.manager, profileId: preview.profile.id)
-    )
+    RewardsShopView(viewModel: viewModel)
 }
