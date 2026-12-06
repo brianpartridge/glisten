@@ -358,6 +358,8 @@ struct ConfettiPiece: Identifiable {
     var opacity: Double
 }
 
+// `ProfileWrites.insertForPreview` is DEBUG only.
+#if DEBUG
 /// Creates a brushing view model whose profile is saved in the preview database, so a
 /// completed brush can save its event.
 @MainActor
@@ -399,3 +401,4 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
     }
     .preferredColorScheme(.dark)
 }
+#endif
