@@ -13,17 +13,20 @@ import SQLiteData
 import Testing
 @testable import GlistenCore
 
-/// A photo service that holds each local-to-cloud mapping until the test calls `open()`.
-/// It sends a value on `entered` when a mapping starts to wait. Each other call goes to `base`.
+/// A photo service that holds each local-to-cloud mapping until the test calls `open()`. With
+/// `gatesCloudToLocal`, it also holds each cloud-to-local mapping. It sends a value on `entered`
+/// when a mapping starts to wait. Each other call goes to `base`.
 @MainActor
 final class GatedPhotoService: PhotoService {
     let base: FakePhotoService
+    let gatesCloudToLocal: Bool
     let entered: AsyncStream<Void>
     private let enteredContinuation: AsyncStream<Void>.Continuation
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    init(base: FakePhotoService) {
+    init(base: FakePhotoService, gatesCloudToLocal: Bool = false) {
         self.base = base
+        self.gatesCloudToLocal = gatesCloudToLocal
         (entered, enteredContinuation) = AsyncStream<Void>.makeStream()
     }
 
@@ -33,11 +36,15 @@ final class GatedPhotoService: PhotoService {
         continuations.forEach { $0.resume() }
     }
 
-    func cloudIdentifiers(forLocalIdentifiers localIdentifiers: [String]) async -> [String: PhotoIdentifierMapping] {
+    private func wait() async {
         await withCheckedContinuation { continuation in
             waiting.append(continuation)
             enteredContinuation.yield()
         }
+    }
+
+    func cloudIdentifiers(forLocalIdentifiers localIdentifiers: [String]) async -> [String: PhotoIdentifierMapping] {
+        await wait()
         return await base.cloudIdentifiers(forLocalIdentifiers: localIdentifiers)
     }
 
@@ -60,7 +67,8 @@ final class GatedPhotoService: PhotoService {
     }
     func loadThumbnailData(for localIdentifier: String) async -> Data? { await base.loadThumbnailData(for: localIdentifier) }
     func localIdentifiers(forCloudIdentifiers cloudIdentifiers: [String]) async -> [String: PhotoIdentifierMapping] {
-        await base.localIdentifiers(forCloudIdentifiers: cloudIdentifiers)
+        if gatesCloudToLocal { await wait() }
+        return await base.localIdentifiers(forCloudIdentifiers: cloudIdentifiers)
     }
     func smartAlbumSubtype(forAlbum localIdentifier: String) -> Int? { base.smartAlbumSubtype(forAlbum: localIdentifier) }
     func smartAlbumLocalIdentifier(forSubtype subtype: Int) -> String? { base.smartAlbumLocalIdentifier(forSubtype: subtype) }
@@ -141,5 +149,93 @@ struct PhotoSaveSuspensionTests {
 
         #expect(manager.getProfile(by: emmaID) == nil)
         #expect(try storedSelections().isEmpty)
+    }
+}
+
+/// A photo tap of an event from another device maps its cloud identifier. A newer tap or a
+/// dismissal during that mapping wins.
+@MainActor
+@Suite(.dependencies {
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+    try $0.bootstrapDatabase()
+})
+struct PhotoTapSuspensionTests {
+    private let emmaID = UUID(-1)
+    private let cloudOnlyEvent = BrushingEvent(
+        profileID: UUID(-1),
+        timestamp: testNow,
+        photoLocalIdentifier: "photo-a-on-other-iphone",
+        photoCloudIdentifier: "cloud-a"
+    )
+
+    private func makePhotos() -> GatedPhotoService {
+        GatedPhotoService(
+            base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a"]),
+            gatesCloudToLocal: true
+        )
+    }
+
+    private func makeDetail(_ photos: GatedPhotoService) -> ProfileDetailViewModel {
+        let manager = ProfileManager()
+        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        return ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+    }
+
+    @Test
+    func aNewerTapDuringTheMappingWins() async throws {
+        let photos = makePhotos()
+        let model = makeDetail(photos)
+
+        let tap = Task { await model.photoTapped(cloudOnlyEvent) }
+        try await nextValue(of: photos.entered)
+        model.photoTapped(identifier: "photo-b")
+        photos.open()
+        await tap.value
+
+        #expect(model.state.fullscreenPhotoIdentifier == "photo-b")
+    }
+
+    @Test
+    func aDismissalDuringTheMappingOpensNothing() async throws {
+        let photos = makePhotos()
+        let model = makeDetail(photos)
+
+        let tap = Task { await model.photoTapped(cloudOnlyEvent) }
+        try await nextValue(of: photos.entered)
+        model.fullscreenPhotoDismissed()
+        photos.open()
+        await tap.value
+
+        #expect(model.state.fullscreenPhotoIdentifier == nil)
+    }
+
+    @Test
+    func aTapWithNoNewerRequestOpensTheLocalCopy() async throws {
+        let photos = makePhotos()
+        let model = makeDetail(photos)
+
+        let tap = Task { await model.photoTapped(cloudOnlyEvent) }
+        try await nextValue(of: photos.entered)
+        photos.open()
+        await tap.value
+
+        #expect(model.state.fullscreenPhotoIdentifier == "photo-a")
+    }
+
+    @Test
+    func theHistoryDropsATapThatADismissalReplaced() async throws {
+        let photos = makePhotos()
+        let manager = ProfileManager()
+        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        let model = BrushingHistoryViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+
+        let tap = Task { await model.photoTapped(cloudOnlyEvent) }
+        try await nextValue(of: photos.entered)
+        model.fullscreenPhotoDismissed()
+        photos.open()
+        await tap.value
+
+        #expect(model.state.fullscreenPhotoIdentifier == nil)
     }
 }
