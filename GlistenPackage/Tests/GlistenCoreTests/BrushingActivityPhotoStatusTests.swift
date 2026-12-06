@@ -21,11 +21,9 @@ struct BrushingActivityPhotoStatusTests {
         albumIdentifier: String?,
         photoService: FakePhotoService = FakePhotoService()
     ) -> BrushingActivityViewModel {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumIdentifier)
         insertProfile(profile)
         return BrushingActivityViewModel(
-            profileManager: manager,
             profile: profile,
             photoService: photoService,
             dismiss: {},

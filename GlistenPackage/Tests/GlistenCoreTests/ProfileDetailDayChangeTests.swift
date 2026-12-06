@@ -53,14 +53,14 @@ private func day(_ offset: Int, hour: Int) -> Date {
 })
 struct ProfileDetailDayChangeTests {
     /// A profile whose birthday is not near the reference date.
-    private func makeProfile(_ manager: ProfileManager, birthday: Date = day(-100, hour: 0)) -> Profile {
+    private func makeProfile(birthday: Date = day(-100, hour: 0)) -> Profile {
         let profile = Profile(name: "Emma", birthday: birthday)
         insertProfile(profile)
         return profile
     }
 
     /// Adds two brushes on each earlier day of the range and two brushes today.
-    private func addBrushes(_ offsets: ClosedRange<Int>, to profile: Profile, in manager: ProfileManager) {
+    private func addBrushes(_ offsets: ClosedRange<Int>, to profile: Profile) {
         for offset in offsets {
             for hour in [8, 9] {
                 insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(offset, hour: hour)))
@@ -69,7 +69,6 @@ struct ProfileDetailDayChangeTests {
     }
 
     private func makeViewModel(
-        _ manager: ProfileManager,
         _ profile: Profile,
         clock: DayClock,
         signal: ControlledRefreshSignal
@@ -78,17 +77,16 @@ struct ProfileDetailDayChangeTests {
             $0.date = DateGenerator { clock.now }
             $0.refreshSignal = signal.dependency
         } operation: {
-            ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+            ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         }
     }
 
     @Test func signalAfterMidnightRefreshesDayBasedState() async throws {
-        let manager = ProfileManager()
-        let profile = makeProfile(manager)
-        addBrushes(-2 ... 0, to: profile, in: manager)
+        let profile = makeProfile()
+        addBrushes(-2 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(manager, profile, clock: clock, signal: signal)
+        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
         viewModel.viewAppeared()
 
         #expect(viewModel.state.todayBrushCount == 2)
@@ -110,12 +108,11 @@ struct ProfileDetailDayChangeTests {
     }
 
     @Test func viewAppearedAfterADateChangeRefreshesDayBasedState() {
-        let manager = ProfileManager()
-        let profile = makeProfile(manager)
-        addBrushes(-2 ... 0, to: profile, in: manager)
+        let profile = makeProfile()
+        addBrushes(-2 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(manager, profile, clock: clock, signal: signal)
+        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
         viewModel.viewAppeared()
         #expect(viewModel.state.todayPrompt?.buttonTitle == "Brush Again Anyway")
 
@@ -130,12 +127,11 @@ struct ProfileDetailDayChangeTests {
     }
 
     @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async throws {
-        let manager = ProfileManager()
-        let profile = makeProfile(manager)
-        addBrushes(-2 ... 0, to: profile, in: manager)
+        let profile = makeProfile()
+        addBrushes(-2 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(manager, profile, clock: clock, signal: signal)
+        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
         viewModel.viewAppeared()
         #expect(viewModel.state.streakKeeperPrompt == nil)
 
@@ -148,11 +144,10 @@ struct ProfileDetailDayChangeTests {
     }
 
     @Test func secondViewAppearedDoesNotStartASecondListener() async {
-        let manager = ProfileManager()
-        let profile = makeProfile(manager)
+        let profile = makeProfile()
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(manager, profile, clock: clock, signal: signal)
+        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
 
         #expect(signal.listenerCount == 0)
         viewModel.viewAppeared()
@@ -163,12 +158,11 @@ struct ProfileDetailDayChangeTests {
     }
 
     @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async throws {
-        let manager = ProfileManager()
-        let profile = makeProfile(manager)
-        addBrushes(0 ... 0, to: profile, in: manager)
+        let profile = makeProfile()
+        addBrushes(0 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
-        var viewModel: ProfileDetailViewModel? = makeViewModel(manager, profile, clock: clock, signal: signal)
+        var viewModel: ProfileDetailViewModel? = makeViewModel(profile, clock: clock, signal: signal)
         viewModel?.viewAppeared()
         weak let weakViewModel = viewModel
 
@@ -188,12 +182,11 @@ struct ProfileDetailDayChangeTests {
     }
 
     @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async throws {
-        let manager = ProfileManager()
         let birthday = utcCalendar.date(byAdding: .year, value: -7, to: day(1, hour: 0))!
-        let profile = makeProfile(manager, birthday: birthday)
+        let profile = makeProfile(birthday: birthday)
         let clock = DayClock(day(0, hour: 23))
         let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(manager, profile, clock: clock, signal: signal)
+        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
         viewModel.viewAppeared()
         #expect(viewModel.state.isBirthday == false)
         #expect(viewModel.state.statusMessages.contains { $0.id == "birthday" } == false)

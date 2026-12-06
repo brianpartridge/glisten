@@ -144,7 +144,6 @@ public final class DebugMenuViewModel {
     public var state = ViewState()
     public var profileTransferViewModel: ProfileTransferViewModel?
 
-    private let profileManager: ProfileManager
     private let navigationStore: NavigationStore
     private let notificationScheduler: any NotificationScheduler
     private let dismiss: () -> Void
@@ -166,7 +165,6 @@ public final class DebugMenuViewModel {
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
 
     public init(
-        profileManager: ProfileManager,
         navigationStore: NavigationStore,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         appVersion: String?,
@@ -176,7 +174,6 @@ public final class DebugMenuViewModel {
         syncController: SyncController? = nil,
         dismiss: @escaping () -> Void
     ) {
-        self.profileManager = profileManager
         self.appVersion = appVersion
         self.buildNumber = buildNumber
         self.transferWorkDirectory = transferWorkDirectory

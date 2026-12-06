@@ -23,11 +23,9 @@ struct ProfileDetailBrushingNavigationTests {
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) -> ProfileDetailViewModel {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
         insertProfile(profile)
         let model = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
             deviceMuteMonitor: deviceMuteMonitor,
@@ -209,11 +207,9 @@ struct ProfileDetailBrushingNavigationTests {
             soundManagerCount += 1
             return FakeSoundManager()
         })
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let listVM = ProfileListViewModel(
-            profileManager: manager,
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },
             brushingActivityServices: services

@@ -19,10 +19,8 @@ import SQLiteData
 @MainActor
 struct ProfileListViewModelTests {
 
-    private func makeVM(manager: ProfileManager? = nil) -> ProfileListViewModel {
-        let mgr = manager ?? ProfileManager()
+    private func makeVM() -> ProfileListViewModel {
         return ProfileListViewModel(
-            profileManager: mgr,
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() }
         )
@@ -45,12 +43,11 @@ struct ProfileListViewModelTests {
     }
 
     @Test func navigateToProfileReplacesSelectedProfile() {
-        let manager = ProfileManager()
         let firstProfile = Profile(name: "Emma", birthday: testBirthday)
         let secondProfile = Profile(name: "Liam", birthday: testBirthday)
         insertProfile(firstProfile)
         insertProfile(secondProfile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         vm.navigateToProfile(id: firstProfile.id)
         #expect(vm.navigationStore.selectedProfileId == firstProfile.id)
         vm.navigateToProfile(id: secondProfile.id)
@@ -59,8 +56,7 @@ struct ProfileListViewModelTests {
 
     /// The fetch updates after the commit, so the test waits for the new value.
     @Test func profilesRefreshAfterCreation() async throws {
-        let manager = ProfileManager()
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         #expect(vm.profiles.isEmpty)
         insertProfile(Profile(name: "New Kid", birthday: testBirthday))
         try await waitUntil { vm.profiles.count == 1 }
@@ -69,10 +65,9 @@ struct ProfileListViewModelTests {
     }
 
     @Test func profilesRefreshAfterDeletion() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         #expect(vm.profiles.count == 1)
         deleteProfile(profile)
         try await waitUntil { vm.profiles.isEmpty }
@@ -80,10 +75,9 @@ struct ProfileListViewModelTests {
     }
 
     @Test func makeProfileDetailViewModelReturnsVM() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
         #expect(detailVM.state.profileName == "Emma")
     }
@@ -91,18 +85,16 @@ struct ProfileListViewModelTests {
     // MARK: - Rows
 
     @Test func rowsShowEachProfileAtInit() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         #expect(vm.rows == [.init(profile: profile, currentStreak: 0, brushCount: 0)])
     }
 
     @Test func rowsUpdateAfterBrushWithoutProfileChange() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         let profilesBefore = allProfiles()
 
         for day in [-2, -1] {
@@ -119,7 +111,6 @@ struct ProfileListViewModelTests {
     }
 
     @Test func rowsUpdateAfterEventDelete() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let events = [-2, -1].flatMap { day in
@@ -128,7 +119,7 @@ struct ProfileListViewModelTests {
         for event in events {
             insertEvent(event)
         }
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         #expect(vm.rows.first?.currentStreak == 2)
 
         let last = try #require(events.last)
@@ -143,10 +134,9 @@ struct ProfileListViewModelTests {
 
     /// The rows update with no call to `load()`. This is the path that a view uses.
     @Test func rowsObserveBrushFromAnotherWriter() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         #expect(vm.rows.first?.brushCount == 0)
 
         @Dependency(\.defaultDatabase) var database
@@ -181,12 +171,11 @@ struct ProfileListViewModelTests {
     // MARK: - Paging
 
     @Test func pageSelectedUpdatesNavigationStore() {
-        let manager = ProfileManager()
         let a = Profile(name: "A", birthday: testBirthday)
         let b = Profile(name: "B", birthday: testBirthday)
         insertProfile(a)
         insertProfile(b)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         vm.profileSelected(a)
 
         vm.pageSelected(id: b.id)
@@ -195,10 +184,9 @@ struct ProfileListViewModelTests {
     }
 
     @Test func pageSelectedIgnoresUnknownProfile() {
-        let manager = ProfileManager()
         let a = Profile(name: "A", birthday: testBirthday)
         insertProfile(a)
-        let vm = makeVM(manager: manager)
+        let vm = makeVM()
         vm.profileSelected(a)
 
         vm.pageSelected(id: UUID(-1))
@@ -208,9 +196,8 @@ struct ProfileListViewModelTests {
 
     // MARK: - Notification scheduler pass-through
 
-    private func makeVM(manager: ProfileManager, scheduler: FakeNotificationScheduler) -> ProfileListViewModel {
+    private func makeVM(scheduler: FakeNotificationScheduler) -> ProfileListViewModel {
         ProfileListViewModel(
-            profileManager: manager,
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },
             notificationScheduler: scheduler
@@ -218,11 +205,10 @@ struct ProfileListViewModelTests {
     }
 
     @Test func detailEditSheetRemovesNotificationsWithInjectedScheduler() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let scheduler = FakeNotificationScheduler()
-        let vm = makeVM(manager: manager, scheduler: scheduler)
+        let vm = makeVM(scheduler: scheduler)
 
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
         detailVM.editButtonTapped()
@@ -232,11 +218,10 @@ struct ProfileListViewModelTests {
     }
 
     @Test func detailEditSheetRequestsPermissionAndReschedulesWithInjectedScheduler() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let scheduler = FakeNotificationScheduler(permissionGranted: true)
-        let vm = makeVM(manager: manager, scheduler: scheduler)
+        let vm = makeVM(scheduler: scheduler)
 
         let detailVM = vm.makeProfileDetailViewModel(for: profile.id)
         detailVM.editButtonTapped()
@@ -267,7 +252,6 @@ struct ProfileListViewModelRowsCacheTests {
     }
 
     private func makeViewModel(
-        _ manager: ProfileManager,
         date: MovableDate,
         signal: ControlledRefreshSignal
     ) -> ProfileListViewModel {
@@ -276,7 +260,6 @@ struct ProfileListViewModelRowsCacheTests {
             $0.refreshSignal = signal.dependency
         } operation: {
             ProfileListViewModel(
-                profileManager: manager,
                 navigationStore: NavigationStore(),
                 makePhotoService: { FakePhotoService() }
             )
@@ -284,7 +267,7 @@ struct ProfileListViewModelRowsCacheTests {
     }
 
     /// Adds a profile with two brushes on each day of the range.
-    private func makeProfile(_ manager: ProfileManager, brushedOn days: ClosedRange<Int>) -> Profile {
+    private func makeProfile(brushedOn days: ClosedRange<Int>) -> Profile {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         for day in days {
@@ -296,11 +279,10 @@ struct ProfileListViewModelRowsCacheTests {
     }
 
     @Test func aSignalOnANewDayComputesTheRowsAgain() throws {
-        let manager = ProfileManager()
-        _ = makeProfile(manager, brushedOn: -1 ... -1)
+        _ = makeProfile(brushedOn: -1 ... -1)
         let date = MovableDate(.testDay(0, hour: 7))
         let signal = ControlledRefreshSignal()
-        let vm = makeViewModel(manager, date: date, signal: signal)
+        let vm = makeViewModel(date: date, signal: signal)
         #expect(try #require(vm.rows.first).currentStreak == 1)
 
         // A later time on the same day keeps the streak.
@@ -318,11 +300,10 @@ struct ProfileListViewModelRowsCacheTests {
     /// The view path: after midnight, one signal moves the rows to the new day, with no
     /// database change and no `load()`.
     @Test func aSignalAfterMidnightUpdatesTheRows() async throws {
-        let manager = ProfileManager()
-        _ = makeProfile(manager, brushedOn: -1 ... 0)
+        _ = makeProfile(brushedOn: -1 ... 0)
         let date = MovableDate(.testDay(0, hour: 21))
         let signal = ControlledRefreshSignal()
-        let vm = makeViewModel(manager, date: date, signal: signal)
+        let vm = makeViewModel(date: date, signal: signal)
         vm.viewAppeared()
         #expect(try #require(vm.rows.first).currentStreak == 2)
 
@@ -334,9 +315,8 @@ struct ProfileListViewModelRowsCacheTests {
     }
 
     @Test func viewAppearedStartsOneListener() {
-        let manager = ProfileManager()
         let signal = ControlledRefreshSignal()
-        let vm = makeViewModel(manager, date: MovableDate(.testDay(0, hour: 7)), signal: signal)
+        let vm = makeViewModel(date: MovableDate(.testDay(0, hour: 7)), signal: signal)
         vm.viewAppeared()
         vm.viewAppeared()
         #expect(signal.listenerCount == 1)
@@ -351,11 +331,10 @@ struct ProfileListViewModelRowsCacheTests {
 @MainActor
 struct ProfileListViewModelRowTapTests {
     @Test func aTapOnARowSelectsItsProfile() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         insertProfile(Profile(name: "Liam", birthday: testBirthday))
-        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let vm = ProfileListViewModel(navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
         let row = try #require(vm.rows.first { $0.profile.id == profile.id })
         vm.rowTapped(row)
         #expect(vm.navigationStore.selectedProfileId == profile.id)
@@ -364,11 +343,10 @@ struct ProfileListViewModelRowTapTests {
     /// A row can still show after its profile is gone from `profiles`. The test loads `profiles`
     /// again after the delete, so the tap sees the new list.
     @Test func aTapOnARowOfADeletedProfileDoesNothing() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         insertProfile(Profile(name: "Liam", birthday: testBirthday))
-        let vm = ProfileListViewModel(profileManager: manager, navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+        let vm = ProfileListViewModel(navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
         let staleRow = try #require(vm.rows.first { $0.profile.id == profile.id })
         deleteProfile(profile)
         try await vm.$profiles.load()
@@ -388,7 +366,6 @@ struct ProfileListViewModelRowTapTests {
 struct ProfileListCreateTests {
     private func makeVM(scheduler: FakeNotificationScheduler = FakeNotificationScheduler()) -> ProfileListViewModel {
         ProfileListViewModel(
-            profileManager: ProfileManager(),
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },
             notificationScheduler: scheduler

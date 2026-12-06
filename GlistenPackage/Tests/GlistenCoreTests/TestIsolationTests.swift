@@ -134,7 +134,6 @@ struct KeyValueStoreIsolationTests {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let calendar = testCalendar
@@ -149,7 +148,6 @@ struct KeyValueStoreIsolationTests {
             }
         }
         let viewModel = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )

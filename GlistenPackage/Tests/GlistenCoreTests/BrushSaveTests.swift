@@ -23,12 +23,10 @@ struct BrushSaveTests {
     @Dependency(\.defaultDatabase) private var database
 
     private func makeVM(
-        manager: ProfileManager,
         profile: Profile,
         onBrushingCompleted: (() -> Void)? = nil
     ) -> BrushingActivityViewModel {
         BrushingActivityViewModel(
-            profileManager: manager,
             profile: profile,
             photoService: FakePhotoService(),
             dismiss: {},
@@ -122,14 +120,13 @@ struct BrushSaveTests {
     // MARK: - Completion card
 
     @Test func completionAfterAFailedSaveShowsNoSuccess() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         // The first brush of today is in the database, so a saved brush would complete the day.
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         try failLedgerInserts()
         var completedCount = 0
-        let vm = makeVM(manager: manager, profile: profile, onBrushingCompleted: { completedCount += 1 })
+        let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -148,7 +145,6 @@ struct BrushSaveTests {
     }
 
     @Test func aFailedSaveIsLogged() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         try failLedgerInserts()
@@ -156,7 +152,7 @@ struct BrushSaveTests {
         let vm = withDependencies {
             $0.glistenLog = recorder.log
         } operation: {
-            makeVM(manager: manager, profile: profile)
+            makeVM(profile: profile)
         }
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -169,11 +165,10 @@ struct BrushSaveTests {
     }
 
     @Test func noConfettiAfterAFailedSave() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         try failLedgerInserts()
-        let vm = makeVM(manager: manager, profile: profile)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
         vm.completionCardCentered(at: CGPoint(x: 10, y: 20))
@@ -183,11 +178,10 @@ struct BrushSaveTests {
     }
 
     @Test func completionAfterASuccessfulSaveShowsTheSavedTokens() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         var completedCount = 0
-        let vm = makeVM(manager: manager, profile: profile, onBrushingCompleted: { completedCount += 1 })
+        let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 

@@ -39,13 +39,12 @@ private let storedProfile = Profile(
 struct ProfileEditSaveTests {
 
     @Test func editKeepsTheMilestoneRecord() async throws {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 7, streakStart: streakStart)
         setMilestoneRecord(record, for: storedProfile.id)
         let opened = try #require(storedProfile(storedProfile.id))
 
-        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: opened, dismiss: {})
+        let vm = ProfileCreationViewModel(existingProfile: opened, dismiss: {})
         vm.state.name = "Emma Rose"
         await vm.saveButtonTapped()
 
@@ -54,11 +53,9 @@ struct ProfileEditSaveTests {
     }
 
     @Test func editKeepsAMilestoneThatChangedWhileTheFormWasOpen() async {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
         var saved: Profile?
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: storedProfile,
             dismiss: {},
             onProfileCreated: { saved = $0 }
@@ -76,12 +73,10 @@ struct ProfileEditSaveTests {
     }
 
     @Test func eachFormFieldSaves() async {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
         var dismissed = false
         var saved: Profile?
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: storedProfile,
             dismiss: { dismissed = true },
             onProfileCreated: { saved = $0 }
@@ -116,15 +111,13 @@ struct ProfileEditSaveTests {
             brushingReminder: reminder
         )
         #expect(allProfiles() == [expected])
-        #expect(ProfileManager().profiles == [expected])
         #expect(saved == expected)
         #expect(dismissed)
     }
 
     @Test func clearingTheAlbumSavesNil() async {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
-        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: storedProfile, dismiss: {})
+        let vm = ProfileCreationViewModel(existingProfile: storedProfile, dismiss: {})
 
         vm.state.selectedAlbumIdentifier = nil
         await vm.saveButtonTapped()
@@ -133,12 +126,10 @@ struct ProfileEditSaveTests {
     }
 
     @Test func createPathInsertsANewProfile() async throws {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
         var dismissed = false
         var created: Profile?
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             dismiss: { dismissed = true },
             onProfileCreated: { created = $0 }
         )
@@ -163,12 +154,10 @@ struct ProfileEditSaveTests {
     }
 
     @Test func savingAProfileThatWasDeletedWhileTheFormWasOpenDoesNotCreateIt() async {
-        let manager = ProfileManager()
         insertProfile(storedProfile)
         var dismissed = false
         var callbackCalled = false
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: storedProfile,
             dismiss: { dismissed = true },
             onProfileCreated: { _ in callbackCalled = true }
@@ -179,7 +168,6 @@ struct ProfileEditSaveTests {
         await vm.saveButtonTapped()
 
         #expect(allProfiles().isEmpty)
-        #expect(ProfileManager().profiles.isEmpty)
         #expect(callbackCalled == false)
         #expect(dismissed)
     }

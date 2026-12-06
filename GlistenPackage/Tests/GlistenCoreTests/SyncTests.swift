@@ -1355,7 +1355,6 @@ struct BackupWithSyncTests {
 struct DebugMenuSyncTests {
     private func makeMenu(syncController: SyncController?) -> DebugMenuViewModel {
         DebugMenuViewModel(
-            profileManager: ProfileManager(),
             navigationStore: NavigationStore(),
             appVersion: "1.0",
             buildNumber: "1",
@@ -1448,7 +1447,7 @@ struct OnboardingGuardTests {
     try $0.bootstrapDatabase()
 })
 struct AutomaticBackupTests {
-    private func write(_ manager: ProfileManager, in directory: URL, at now: Date) throws -> URL? {
+    private func write(in directory: URL, at now: Date) throws -> URL? {
         try AutomaticBackup.writeIfDue(of: currentDatabase, in: directory, now: now, appVersion: "1.0", appBuild: "1")
     }
 
@@ -1456,10 +1455,9 @@ struct AutomaticBackupTests {
     func firstBackupIsWrittenAtOnce() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
 
-        let backup = try #require(try write(manager, in: directory.url, at: testNow))
+        let backup = try #require(try write(in: directory.url, at: testNow))
 
         #expect(backup.lastPathComponent == "Glisten-Automatic-2026-11-10T10-40-00.000Z.glistenbackup")
     }
@@ -1468,24 +1466,22 @@ struct AutomaticBackupTests {
     func nextBackupWaitsFor24Hours() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
-        _ = try write(manager, in: directory.url, at: testNow)
+        _ = try write(in: directory.url, at: testNow)
 
-        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
-        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(24 * 3600)) != nil)
+        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
+        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(24 * 3600)) != nil)
     }
 
     @Test
     func onlyTheNewestSevenAreKept() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
         try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
 
         for day in 0..<9 {
-            _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
+            _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
         }
 
         let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
@@ -1499,9 +1495,8 @@ struct AutomaticBackupTests {
     func noBackupWhenThereAreNoProfiles() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
 
-        #expect(try write(manager, in: directory.url, at: testNow) == nil)
+        #expect(try write(in: directory.url, at: testNow) == nil)
     }
 
     /// A sync delete can commit before the observation reloads `profiles`. The cache still
@@ -1511,10 +1506,9 @@ struct AutomaticBackupTests {
     func emptyDatabaseWithAStaleCacheKeepsTheOldBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
         for day in 0..<BackupPackage.automaticBackupLimit {
-            _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
+            _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
         }
         let before = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         #expect(before.count == BackupPackage.automaticBackupLimit)
@@ -1525,7 +1519,7 @@ struct AutomaticBackupTests {
         #expect(allProfiles().isEmpty)
 
         let later = testNow.addingTimeInterval(Double(BackupPackage.automaticBackupLimit) * 24 * 3600)
-        #expect(try write(manager, in: directory.url, at: later) == nil)
+        #expect(try write(in: directory.url, at: later) == nil)
 
         let after = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         #expect(after == before)
@@ -1536,9 +1530,8 @@ struct AutomaticBackupTests {
     func incompleteNewestBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
-        _ = try write(manager, in: directory.url, at: testNow)
+        _ = try write(in: directory.url, at: testNow)
         let later = testNow.addingTimeInterval(24 * 3600)
         let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
             for: later.addingTimeInterval(-3600),
@@ -1547,8 +1540,8 @@ struct AutomaticBackupTests {
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
         try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
 
-        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
-        #expect(try write(manager, in: directory.url, at: later) != nil)
+        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
+        #expect(try write(in: directory.url, at: later) != nil)
     }
 
     /// An incomplete package must not use a retention place, so the limit keeps that many
@@ -1557,11 +1550,10 @@ struct AutomaticBackupTests {
     func incompleteBackupDoesNotPushOutACompleteBackup() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
         let limit = BackupPackage.automaticBackupLimit
         for day in 0..<limit {
-            #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
+            #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
         }
         let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
             for: testNow.addingTimeInterval(Double(limit) * 24 * 3600 - 3600),
@@ -1570,7 +1562,7 @@ struct AutomaticBackupTests {
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
         try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
 
-        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(limit) * 24 * 3600)) != nil)
+        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(limit) * 24 * 3600)) != nil)
 
         let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         let complete = names.filter { BackupPackage.isComplete(directory.url.appending(path: $0)) }
@@ -1585,12 +1577,11 @@ struct AutomaticBackupTests {
     func futureBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(name: "Emma", birthday: testBirthday))
-        _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
+        _ = try write(in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
 
-        #expect(try write(manager, in: directory.url, at: testNow) != nil)
-        #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
+        #expect(try write(in: directory.url, at: testNow) != nil)
+        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
     }
 
     @Test

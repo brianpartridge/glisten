@@ -20,13 +20,9 @@ import DependenciesTestSupport
 struct BrushingActivityViewModelTests {
 
     private func makeVM(
-        profile: Profile = Profile(name: "Test", birthday: testBirthday, tintColor: .blue),
-        manager: ProfileManager? = nil
-    ) -> BrushingActivityViewModel {
-        let mgr = manager ?? ProfileManager()
-        if manager == nil { insertProfile(profile) }
+        profile: Profile = Profile(name: "Test", birthday: testBirthday, tintColor: .blue)) -> BrushingActivityViewModel {
+        if storedProfile(profile.id) == nil { insertProfile(profile) }
         return BrushingActivityViewModel(
-            profileManager: mgr,
             profile: profile,
             photoService: FakePhotoService(),
             dismiss: {},
@@ -102,10 +98,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func handleBrushingStateChangeToCompletedSavesEvent() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -113,10 +108,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionNoStreakMessageForFirstBrushOfDay() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -125,11 +119,10 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionShowsDayCompleteWhenGoalMetNoStreak() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -138,10 +131,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionEarnsAtLeastOneToken() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -150,10 +142,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionTransitionsToRevealedImageForDefaultStyle() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -162,10 +153,9 @@ struct BrushingActivityViewModelTests {
 
     @Test(arguments: ImageRevealStyle.allCases)
     func completionTransitionsToRevealedImageForEveryStyle(style: ImageRevealStyle) {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: style)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         // Every reveal is complete at progress 1, so no style waits for a view callback.
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -185,10 +175,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func summaryItemsIncludeTokensOnFirstBrush() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -200,7 +189,6 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func summaryItemsIncludeDayCompleteAndStreakWhenApplicable() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
@@ -208,7 +196,7 @@ struct BrushingActivityViewModelTests {
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -219,10 +207,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func leavingCompletedHidesSummaryCard() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
         vm.handleBrushingStateChange(oldValue: .completed, newValue: .none)
@@ -232,7 +219,6 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {
-        let manager = ProfileManager()
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
@@ -240,7 +226,7 @@ struct BrushingActivityViewModelTests {
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 
@@ -249,7 +235,6 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionShowsStreakMessageWhenStreakExtended() {
-        let manager = ProfileManager()
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
         let profile = Profile(name: "Test", birthday: testBirthday)
@@ -257,7 +242,7 @@ struct BrushingActivityViewModelTests {
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
-        let vm = makeVM(profile: profile, manager: manager)
+        let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
 

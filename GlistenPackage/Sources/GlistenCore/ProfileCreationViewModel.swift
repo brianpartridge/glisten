@@ -43,7 +43,6 @@ public final class ProfileCreationViewModel: Identifiable {
     public var state = ViewState()
     public var avatarImageData: Data?
 
-    private let profileManager: ProfileManager
     private let existingProfile: Profile?
     private let dismiss: () -> Void
     private let onProfileCreated: ((Profile) async -> Void)?
@@ -68,7 +67,6 @@ public final class ProfileCreationViewModel: Identifiable {
     }
 
     public init(
-        profileManager: ProfileManager,
         existingProfile: Profile? = nil,
         dismiss: @escaping () -> Void,
         onProfileCreated: ((Profile) async -> Void)? = nil,
@@ -78,7 +76,6 @@ public final class ProfileCreationViewModel: Identifiable {
         photoService: (any PhotoService)? = nil,
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler()
     ) {
-        self.profileManager = profileManager
         self.existingProfile = existingProfile
         self.dismiss = dismiss
         self.onProfileCreated = onProfileCreated

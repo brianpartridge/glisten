@@ -15,20 +15,15 @@ struct GlistenApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     /// `nil` when the database could not be opened. Then `databaseErrorDescription` is set.
-    @State private var profileManager: ProfileManager?
+    @State private var appModel: AppModel?
     @State private var navigationStore: NavigationStore
     @State private var appRouter: AppRouter
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var databaseErrorDescription: String?
     /// iCloud sync. It is made before the bootstrap, so the bootstrap can start the engine.
     @State private var syncController: SyncController
-    /// Reschedules reminders when a reminder changes, also by iCloud sync.
-    @State private var reminderSync: ReminderSync?
     /// Made one time, so `Mute.shared` gets one callback for the whole app.
-    @State private var deviceMuteMonitor = DeviceMuteMonitor { callback in
-        Mute.shared.notify = callback
-        Mute.shared.check()
-    }
+    @State private var deviceMuteMonitor: DeviceMuteMonitor
     /// The one parallax tilt for all ambient backgrounds.
     @State private var parallaxTiltSource = ParallaxTiltSource()
     #if DEBUG_MENU
@@ -36,22 +31,28 @@ struct GlistenApp: App {
     #endif
 
     init() {
-        // Do not create ProfileManager or a view model when the bootstrap fails. They would
+        // Do not create the app model or a view model when the bootstrap fails. They would
         // read and write an empty database in place of the data that is on the device.
         let syncController = SyncController(appVersion: Self.appVersion, appBuild: Self.appBuild)
         _syncController = State(initialValue: syncController)
+        let navigationStore = NavigationStore()
+        _navigationStore = State(initialValue: navigationStore)
+        let deviceMuteMonitor = DeviceMuteMonitor { callback in
+            Mute.shared.notify = callback
+            Mute.shared.check()
+        }
+        _deviceMuteMonitor = State(initialValue: deviceMuteMonitor)
         do {
             try bootstrapGlisten(syncController: syncController)
-            let profileManager = ProfileManager()
-            _profileManager = State(initialValue: profileManager)
-            _reminderSync = State(initialValue: Self.makeReminderSync(profileManager: profileManager))
+            _appModel = State(initialValue: Self.makeAppModel(
+                navigationStore: navigationStore,
+                deviceMuteMonitor: deviceMuteMonitor
+            ))
             _databaseErrorDescription = State(initialValue: nil)
         } catch {
-            _profileManager = State(initialValue: nil)
-            _reminderSync = State(initialValue: nil)
+            _appModel = State(initialValue: nil)
             _databaseErrorDescription = State(initialValue: String(describing: error))
         }
-        _navigationStore = State(initialValue: NavigationStore())
         _appRouter = State(initialValue: AppRouter())
         try? Tips.configure([
             .displayFrequency(.daily),
@@ -64,22 +65,8 @@ struct GlistenApp: App {
             Group {
                 if let databaseErrorDescription {
                     DatabaseErrorView(errorDescription: databaseErrorDescription, onTryAgain: retryBootstrap)
-                } else if hasCompletedOnboarding, let profileManager {
-                    ProfileListView(viewModel: ProfileListViewModel(
-                        profileManager: profileManager,
-                        navigationStore: navigationStore,
-                        makePhotoService: { RealPhotoService() },
-                        albumTitleProvider: { RealPhotoService().getAlbumTitle(for: $0) },
-                        onUpdateTipParameters: { count, hasReminders in
-                            StartBrushingTip.brushingEventCount = count
-                            AddMorePhotosTip.brushingEventCount = count
-                            SetUpRemindersTip.brushingEventCount = count
-                            SetUpRemindersTip.hasRemindersEnabled = hasReminders
-                        },
-                        deviceMuteMonitor: deviceMuteMonitor,
-                        notificationScheduler: RealNotificationScheduler.shared,
-                        brushingActivityServices: .live
-                    ))
+                } else if hasCompletedOnboarding, let appModel {
+                    ProfileListView(viewModel: appModel.profileListViewModel)
                 } else {
                     WelcomeView {
                         hasCompletedOnboarding = true
@@ -92,10 +79,10 @@ struct GlistenApp: App {
             .background(DebugMenuGestureInstaller(presenter: debugMenuPresenter))
             #endif
             .onAppear {
-                guard let profileManager else { return }
+                guard let appModel else { return }
                 appRouter.connect(navigationStore: navigationStore)
                 appDelegate.appRouter = appRouter
-                connectDebugMenu(profileManager: profileManager)
+                connectDebugMenu(appModel: appModel)
             }
             .onOpenURL { url in
                 appRouter.handleIncomingURL(url)
@@ -123,31 +110,28 @@ struct GlistenApp: App {
             )
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active, profileManager != nil {
-                // ReminderSync asks for permission when a synced profile has a reminder, then
-                // reschedules all reminders.
-                if let reminderSync {
-                    Task { await reminderSync.appBecameActive() }
-                }
-                writeAutomaticBackupIfDue()
+            if newPhase == .active, let appModel {
+                // The daily backup, then ReminderSync asks for permission when a synced profile
+                // has a reminder, and reschedules all reminders.
+                Task { await appModel.appBecameActive() }
             } else if newPhase == .background {
-                reminderSync?.appEnteredBackground()
+                appModel?.appEnteredBackground()
             }
         }
         .onChange(of: hasCompletedOnboarding) { _, completed in
             if completed {
-                navigationStore.onboardingCompleted(hasProfiles: !(profileManager?.profiles.isEmpty ?? true))
+                navigationStore.onboardingCompleted(hasProfiles: appModel?.hasProfiles ?? false)
             }
         }
-        // The onboarding checks read `ProfileManager.profiles`. The app makes its state before
+        // The onboarding checks read `AppModel.hasProfiles`. The app makes its state before
         // `bootstrapGlisten` opens the database, so a fetch wrapper here would read no
-        // database. The manager exists only after a good bootstrap, and its fetch follows each
-        // profile change, also from iCloud sync. Issue #93 phase 6 moves this to an app model.
-        .onChange(of: profileManager?.profiles.isEmpty ?? true, initial: true) { _, isEmpty in
+        // database. The app model exists only after a good bootstrap, and its fetch follows each
+        // profile change, also from iCloud sync.
+        .onChange(of: appModel?.hasProfiles ?? false, initial: true) { _, hasProfiles in
             // Profiles from iCloud sync skip the welcome screen and the create sheet.
             if NavigationStore.shouldCompleteOnboarding(
                 hasCompletedOnboarding: hasCompletedOnboarding,
-                hasProfiles: !isEmpty
+                hasProfiles: hasProfiles
             ) {
                 hasCompletedOnboarding = true
             }
@@ -162,30 +146,37 @@ struct GlistenApp: App {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
     }
 
-    private static func makeReminderSync(profileManager: ProfileManager) -> ReminderSync {
-        let reminderSync = ReminderSync(
-            profileManager: profileManager,
-            notificationScheduler: RealNotificationScheduler.shared
+    /// Makes the app model and its one `ProfileListViewModel`, with the real services. Call it
+    /// only after a good bootstrap.
+    private static func makeAppModel(
+        navigationStore: NavigationStore,
+        deviceMuteMonitor: DeviceMuteMonitor
+    ) -> AppModel {
+        AppModel(
+            makeProfileListViewModel: {
+                ProfileListViewModel(
+                    navigationStore: navigationStore,
+                    makePhotoService: { RealPhotoService() },
+                    albumTitleProvider: { RealPhotoService().getAlbumTitle(for: $0) },
+                    onUpdateTipParameters: { count, hasReminders in
+                        StartBrushingTip.brushingEventCount = count
+                        AddMorePhotosTip.brushingEventCount = count
+                        SetUpRemindersTip.brushingEventCount = count
+                        SetUpRemindersTip.hasRemindersEnabled = hasReminders
+                    },
+                    deviceMuteMonitor: deviceMuteMonitor,
+                    notificationScheduler: RealNotificationScheduler.shared,
+                    brushingActivityServices: .live
+                )
+            },
+            notificationScheduler: RealNotificationScheduler.shared,
+            appVersion: appVersion,
+            appBuild: appBuild
         )
-        reminderSync.start()
-        return reminderSync
-    }
-
-    /// A daily backup into Documents/Automatic Backups. It is the safety net if iCloud data
-    /// is deleted. A failure changes no data, so the app only logs it.
-    private func writeAutomaticBackupIfDue() {
-        GlistenLog.live.withErrorLogging(.backup, "The automatic backup failed.") {
-            _ = try AutomaticBackup.writeIfDue(
-                in: AutomaticBackup.defaultDirectory,
-                now: Date(),
-                appVersion: Self.appVersion,
-                appBuild: Self.appBuild
-            )
-        }
     }
 
     /// Runs the bootstrap again after a failure. It changes no data when it fails again.
-    /// On success it creates `ProfileManager` and does the work that `.onAppear` skipped.
+    /// On success it creates the app model and does the work that `.onAppear` skipped.
     private func retryBootstrap() {
         do {
             try bootstrapGlisten(syncController: syncController)
@@ -193,18 +184,17 @@ struct GlistenApp: App {
             databaseErrorDescription = String(describing: error)
             return
         }
-        let profileManager = ProfileManager()
-        self.profileManager = profileManager
-        reminderSync = Self.makeReminderSync(profileManager: profileManager)
+        let appModel = Self.makeAppModel(navigationStore: navigationStore, deviceMuteMonitor: deviceMuteMonitor)
+        self.appModel = appModel
         appRouter.connect(navigationStore: navigationStore)
         appDelegate.appRouter = appRouter
-        connectDebugMenu(profileManager: profileManager)
+        connectDebugMenu(appModel: appModel)
         databaseErrorDescription = nil
     }
 
-    private func connectDebugMenu(profileManager: ProfileManager) {
+    private func connectDebugMenu(appModel: AppModel) {
         #if DEBUG_MENU
-        debugMenuPresenter.profileManager = profileManager
+        debugMenuPresenter.appModel = appModel
         debugMenuPresenter.navigationStore = navigationStore
         debugMenuPresenter.syncController = syncController
         #endif

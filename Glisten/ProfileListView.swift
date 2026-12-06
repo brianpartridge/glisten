@@ -176,11 +176,10 @@ struct ProfileRowView: View {
 }
 
 #Preview {
-    // swiftlint:disable:next force_try
-    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
-    ProfileListView(viewModel: ProfileListViewModel(
-        profileManager: manager,
-        navigationStore: NavigationStore(),
-        makePhotoService: { FakePhotoService() }
-    ))
+    @Previewable @State var viewModel = {
+        // swiftlint:disable:next force_try
+        try! bootstrapGlisten()
+        return ProfileListViewModel(navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
+    }()
+    ProfileListView(viewModel: viewModel)
 }
