@@ -255,6 +255,31 @@ struct AlbumResolverTests {
     }
 
     @Test
+    func eachLocalCopyOfAViewedPhotoCountsAsSeen() {
+        let events = [
+            BrushingEvent(
+                profileID: profileID,
+                timestamp: testNow,
+                photoLocalIdentifier: "photo-on-other-iphone",
+                photoCloudIdentifier: "cloud-a"
+            ),
+            BrushingEvent(
+                profileID: profileID,
+                timestamp: testNow,
+                photoLocalIdentifier: "photo-c",
+                photoCloudIdentifier: "cloud-c"
+            )
+        ]
+
+        let identifiers = EventPhotoIdentifiers.identifiers(
+            of: events,
+            cloudMappings: ["cloud-a": .multipleFound(["photo-a2", "photo-a1"]), "cloud-c": .multipleFound([])]
+        )
+
+        #expect(identifiers == ["photo-a1", "photo-a2", "photo-c"])
+    }
+
+    @Test
     func anEventPhotoFromAnotherDeviceIsFoundByItsCloudIdentifier() async {
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a", "photo-b": "cloud-b"])
         let fromOtherDevice = BrushingEvent(

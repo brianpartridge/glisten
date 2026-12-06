@@ -18,16 +18,24 @@ extension BrushingEvent {
 /// same text on each device. So the no-repeat rule compares photos by the cloud identifier
 /// when it maps on this device, and by the local identifier when it does not.
 public enum EventPhotoIdentifiers {
-    /// The identifier of the photo of each event, in the order of `events`, for the no-repeat
+    /// The identifiers of the photo of each event, in the order of `events`, for the no-repeat
     /// rule. An event with a cloud identifier that maps on this device gives that local
-    /// identifier. Each other event gives its local identifier. An event with no photo gives
-    /// nothing.
+    /// identifier. When it maps to more than one copy on this device, the event gives each copy,
+    /// so no copy counts as unseen. Each other event gives its local identifier. An event with no
+    /// photo gives nothing.
     public static func identifiers(
         of events: [BrushingEvent],
         cloudMappings: [String: PhotoIdentifierMapping]
     ) -> [String] {
-        events.compactMap { event in
-            event.photoCloudIdentifier.flatMap { cloudMappings[$0]?.identifier } ?? event.photoLocalIdentifier
+        events.flatMap { event -> [String] in
+            switch event.photoCloudIdentifier.flatMap({ cloudMappings[$0] }) {
+            case .found(let localIdentifier):
+                return [localIdentifier]
+            case .multipleFound(let localIdentifiers) where !localIdentifiers.isEmpty:
+                return localIdentifiers.sorted()
+            default:
+                return event.photoLocalIdentifier.map { [$0] } ?? []
+            }
         }
     }
 
