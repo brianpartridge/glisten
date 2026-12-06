@@ -237,6 +237,8 @@ struct AmbientBackgroundLayoutTests {
         let tilted = AmbientBackgroundLayout.particlePlacements(in: Self.phoneSize, time: 0, animated: true, tilt: tilt)
         let orbStill = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: 0, animated: true)
         let orbTilted = AmbientBackgroundLayout.orbPlacements(in: Self.phoneSize, time: 0, animated: true, tilt: tilt)
+        try #require(still.count >= 3)
+        try #require(tilted.count >= 3)
         let sharp = Double(tilted[0].center.x - still[0].center.x)
         let blurred = Double(tilted[2].center.x - still[2].center.x)
         let glow = Double(try #require(orbTilted.first).center.x - (try #require(orbStill.first)).center.x)
