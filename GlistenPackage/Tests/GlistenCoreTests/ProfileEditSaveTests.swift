@@ -42,7 +42,7 @@ struct ProfileEditSaveTests {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 7, streakStart: streakStart)
-        manager.setMilestoneRecord(record, for: storedProfile.id)
+        setMilestoneRecord(record, for: storedProfile.id)
         let opened = try #require(manager.getProfile(by: storedProfile.id))
 
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: opened, dismiss: {})
@@ -50,8 +50,7 @@ struct ProfileEditSaveTests {
         vm.saveButtonTapped()
 
         #expect(manager.getProfile(by: storedProfile.id)?.name == "Emma Rose")
-        #expect(manager.milestoneRecord(for: storedProfile.id) == record)
-        #expect(ProfileManager().milestoneRecord(for: storedProfile.id) == record)
+        #expect(milestoneRecord(for: storedProfile.id) == record)
     }
 
     @Test func editKeepsAMilestoneThatChangedWhileTheFormWasOpen() {
@@ -66,12 +65,11 @@ struct ProfileEditSaveTests {
         )
 
         let celebrated = StreakMilestoneCalculations.Record(milestone: 14, streakStart: streakStart)
-        manager.setMilestoneRecord(celebrated, for: storedProfile.id)
+        setMilestoneRecord(celebrated, for: storedProfile.id)
         vm.state.tintColor = .green
         vm.saveButtonTapped()
 
-        #expect(manager.milestoneRecord(for: storedProfile.id) == celebrated)
-        #expect(ProfileManager().milestoneRecord(for: storedProfile.id) == celebrated)
+        #expect(milestoneRecord(for: storedProfile.id) == celebrated)
         #expect(saved?.lastCelebratedMilestone == 14)
         #expect(saved?.celebratedStreakStart == streakStart)
         #expect(saved?.tintColor == .green)
@@ -190,7 +188,7 @@ struct ProfileEditSaveTests {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 30, streakStart: streakStart)
-        manager.setMilestoneRecord(record, for: storedProfile.id)
+        setMilestoneRecord(record, for: storedProfile.id)
 
         var edit = ProfileEdit(storedProfile)
         edit.name = "Em"

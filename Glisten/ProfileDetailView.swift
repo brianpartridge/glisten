@@ -134,6 +134,11 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
         .onAppear {
             viewModel.viewAppeared()
         }
+        .onChange(of: viewModel.state.tipParameters, initial: true) {
+            // In the pager, only the selected page sends. A page next to it can stay alive.
+            guard !isEmbeddedInPager else { return }
+            viewModel.tipParametersChanged()
+        }
         .task {
             guard viewModel.state.isBirthday && !viewModel.state.hasShownBirthdayConfetti else { return }
             viewModel.birthdayConfettiShown()
