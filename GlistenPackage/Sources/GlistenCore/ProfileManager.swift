@@ -238,37 +238,3 @@ extension ProfileManager {
         return updated
     }
 }
-
-// MARK: - Streak Milestones
-
-extension ProfileManager {
-    /// The largest celebrated streak milestone for the profile, and the start day of its streak.
-    public func milestoneRecord(for profileID: UUID) -> StreakMilestoneCalculations.Record {
-        guard let profile = getProfile(by: profileID) else { return .none }
-        return StreakMilestoneCalculations.Record(
-            milestone: profile.lastCelebratedMilestone,
-            streakStart: profile.celebratedStreakStart
-        )
-    }
-
-    /// The largest celebrated streak milestone for the profile. 0 when there is none.
-    public func lastCelebratedMilestone(for profileID: UUID) -> Int {
-        milestoneRecord(for: profileID).milestone
-    }
-
-    /// Stores the milestone record for the profile.
-    public func setMilestoneRecord(_ record: StreakMilestoneCalculations.Record, for profileID: UUID) {
-        log.withErrorLogging(.database, "The milestone record write failed.") {
-            try database.write { db in
-                try Profile
-                    .where { $0.id.eq(profileID) }
-                    .update {
-                        $0.lastCelebratedMilestone = record.milestone
-                        $0.celebratedStreakStart = record.streakStart
-                    }
-                    .execute(db)
-            }
-        }
-        loadProfiles()
-    }
-}

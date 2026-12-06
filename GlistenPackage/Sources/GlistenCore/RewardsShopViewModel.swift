@@ -138,14 +138,14 @@ public final class RewardsShopViewModel {
             switch confirmation.item {
             case .streakKeeper:
                 let (profileId, now, calendar, log) = (profileId, now, calendar, log)
-                let opportunity = try database.write { db in
+                let redemption = try database.write { db in
                     try StreakKeeperWrites.redeem(for: profileId, now: now, calendar: calendar, log: log, in: db)
                 }
                 state.purchaseResult = ViewState.PurchaseResultModel(
                     title: "Streak saved!",
-                    message: "Your streak is back to \(opportunity.resultingStreakLength) days."
+                    message: "Your streak is back to \(redemption.opportunity.resultingStreakLength) days."
                 )
-                purchase = .streakKeeper(opportunity)
+                purchase = .streakKeeper(redemption)
             }
             onPurchaseCompleted?(purchase)
         } catch RewardError.insufficientTokens {
@@ -295,9 +295,10 @@ extension RewardsShopViewModel {
 
 /// A completed purchase, with what the purchase changed.
 public enum RewardPurchase: Equatable, Sendable {
-    /// The Streak Keeper repaired this gap. The opportunity comes from the redeem transaction,
-    /// so it is the gap that the purchase filled, not an older snapshot.
-    case streakKeeper(StreakKeeperCalculations.Opportunity)
+    /// The Streak Keeper repaired this gap. The redemption comes from the redeem transaction,
+    /// so it is the gap that the purchase filled and the state after the purchase, not an
+    /// older snapshot.
+    case streakKeeper(StreakKeeperWrites.Redemption)
 
     public var item: RewardItem {
         switch self {

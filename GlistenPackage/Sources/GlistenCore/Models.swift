@@ -212,8 +212,8 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var brushingReminder: BrushingReminder
     /// The largest celebrated streak milestone. 0 means none. It counts only for the streak that
     /// starts on `celebratedStreakStart`. See `StreakMilestoneCalculations`.
-    /// `ProfileManager.updateProfile` keeps both values; write them with
-    /// `ProfileManager.setMilestoneRecord(_:for:)`.
+    /// `ProfileManager.updateProfile` keeps both values; read and write them with
+    /// `StreakMilestoneWrites`.
     public var lastCelebratedMilestone: Int
     /// The first day of the streak that celebrated `lastCelebratedMilestone`.
     public var celebratedStreakStart: Date?

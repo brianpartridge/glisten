@@ -186,8 +186,10 @@ struct TokenLedgerTests {
             timestamp: testNow
         )])
 
-        let opp = try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        let redemption = try redeemStreakKeeper(for: profile.id, now: now, calendar: cal)
+        let opp = redemption.opportunity
 
+        #expect(redemption.isGapDayComplete)
         #expect(manager.tokenBalance(for: profile.id) == 5)
         let allEvents = manager.events(for: profile.id)
         #expect(StreakCalculations.isDayComplete(yesterday, events: allEvents, calendar: cal))

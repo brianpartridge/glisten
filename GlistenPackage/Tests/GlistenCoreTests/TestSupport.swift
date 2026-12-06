@@ -160,6 +160,41 @@ func deleteEvent(
     }
 }
 
+/// The milestone record of a profile, read with `StreakMilestoneWrites.record`. A missing
+/// profile or a failed read records an issue at the caller and gives `.none`.
+func milestoneRecord(
+    for profileID: Profile.ID,
+    in database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> StreakMilestoneCalculations.Record {
+    do {
+        guard let record = try database.read({ db in try StreakMilestoneWrites.record(for: profileID, in: db) })
+        else {
+            Issue.record("The profile is not in the database.", sourceLocation: sourceLocation)
+            return .none
+        }
+        return record
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+        return .none
+    }
+}
+
+/// Stores a milestone record with `StreakMilestoneWrites.setRecord`. A failure records an
+/// issue at the caller.
+func setMilestoneRecord(
+    _ record: StreakMilestoneCalculations.Record,
+    for profileID: Profile.ID,
+    in database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    do {
+        try database.write { db in try StreakMilestoneWrites.setRecord(record, for: profileID, in: db) }
+    } catch {
+        Issue.record(error, sourceLocation: sourceLocation)
+    }
+}
+
 /// Saves a brush in one write transaction, as `BrushingActivityViewModel` does.
 func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
     try currentDatabase.write { db in
@@ -174,7 +209,7 @@ func redeemStreakKeeper(
     now: Date,
     calendar: Calendar,
     log: GlistenLog = .none
-) throws -> StreakKeeperCalculations.Opportunity {
+) throws -> StreakKeeperWrites.Redemption {
     try currentDatabase.write { db in
         try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, log: log, in: db)
     }
@@ -252,20 +287,25 @@ struct WaitTimeoutError: Error, CustomStringConvertible {
     }
 }
 
-/// Runs `operation` and stops it at `timeout`. Returns `nil` at the timeout.
+/// The deadline of a wait: a sleep of `timeout` on a real `ContinuousClock`, not the clock
+/// dependency, because a test clock moves only when a test advances it.
+private func sleepDeadline(_ timeout: Duration) -> @Sendable () async -> Void {
+    { try? await ContinuousClock().sleep(for: timeout) }
+}
+
+/// Runs `operation` and stops it when `deadline` returns. Returns `nil` at the deadline.
 ///
-/// The deadline uses a real `ContinuousClock`, not the clock dependency, because a test clock
-/// moves only when a test advances it. The deadline task ends as soon as `operation` returns, so
-/// a wait takes only as long as its signal.
+/// The deadline task ends as soon as `operation` returns, so a wait takes only as long as its
+/// signal.
 @MainActor
-private func withTimeout<Value: Sendable>(
-    _ timeout: Duration,
+private func withDeadline<Value: Sendable>(
+    _ deadline: @escaping @Sendable () async -> Void,
     _ operation: @escaping @MainActor @Sendable () async -> Value?
 ) async -> Value? {
     await withTaskGroup(of: Value?.self) { group in
         group.addTask(operation: operation)
         group.addTask {
-            try? await ContinuousClock().sleep(for: timeout)
+            await deadline()
             return nil
         }
         let first: Value?? = await group.next()
@@ -285,13 +325,36 @@ func waitUntil(
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: @escaping @MainActor @Sendable () -> Bool
 ) async throws {
-    let isMet = await withTimeout(timeout) { () -> Bool? in
+    try await waitUntil(
+        timeout: timeout,
+        deadline: sleepDeadline(timeout),
+        sourceLocation: sourceLocation,
+        condition
+    )
+}
+
+/// `waitUntil` with a deadline that a test controls. `WaitHelperTests` uses it to check the last
+/// check of the condition with no busy main actor and no fixed sleep. `timeout` is only for the
+/// error text.
+@MainActor
+func waitUntil(
+    timeout: Duration,
+    deadline: @escaping @Sendable () async -> Void,
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: @escaping @MainActor @Sendable () -> Bool
+) async throws {
+    let isMet = await withDeadline(deadline) { () -> Bool? in
         for await isTrue in Observations(condition) where isTrue {
             return true
         }
         return nil
     }
-    guard isMet == true else {
+    // The deadline uses wall time, but a change reaches `condition` only through main actor
+    // jobs. When parallel tests keep the main actor busy, a job can wait in the queue past the
+    // deadline, also when its signal came in time. This function resumes on the main actor after
+    // the jobs that were already in the queue at the deadline, so one last check sees each change
+    // that was sent in time.
+    guard isMet == true || condition() else {
         throw WaitTimeoutError("a condition", timeout: timeout, sourceLocation: sourceLocation)
     }
 }
@@ -307,7 +370,7 @@ func nextValue<Element: Sendable>(
     timeout: Duration = defaultWaitTimeout,
     sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> Element {
-    let value = await withTimeout(timeout) { () -> Element? in
+    let value = await withDeadline(sleepDeadline(timeout)) { () -> Element? in
         for await value in stream {
             return value
         }
