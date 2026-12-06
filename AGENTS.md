@@ -72,14 +72,16 @@ mise exec -- swiftlint lint --strict --quiet
 
 ### CI
 
-Each PR gets two test results. Both run `swift test --package-path GlistenPackage`.
+Each PR gets one test check, `tests`, from GitHub Actions (`.github/workflows/tests.yml`). It runs `swift test --package-path GlistenPackage` on the `xcode-27` macOS runner with Xcode 27.2, and proves that the full suite passes on a clean machine for this commit.
 
-| Check | Where it runs | What it proves |
-|---|---|---|
-| `tests (agent)` | The session that pushed, with `scripts/test-and-report.sh` | The author ran the full suite on this exact commit. It is self-reported, so it is weaker evidence than CI |
-| `tests` | GitHub Actions, `.github/workflows/tests.yml`, on the `xcode-27` macOS runner with Xcode 27.2 | The full suite passes on a clean machine for this commit |
+Rule for agents: before each push to a PR branch, commit all changes and run the full suite locally. Push only when it passes. A draft PR runs no CI, so the local run is the only test evidence until the PR is ready for review. Do not post a commit status for the local run.
 
-Rule for agents: before each push to a PR branch, commit all changes and run `scripts/test-and-report.sh`. Push only when it passes. After the push, run `scripts/test-and-report.sh --post`. It posts the saved result as the `tests (agent)` status on the head commit, and prints a line for the PR body. A status belongs to one commit, so a push with no test run shows no status. The script takes `GLISTEN_SCRATCH_PATH` and `GLISTEN_BUILD_LOCK` to share one build folder and one build lock between worktrees.
+To share one build folder and one build lock between worktrees, run the tests with a shared scratch path and `lockf`:
+
+```bash
+lockf -k -t 7200 ~/Library/Caches/glisten-build.lock \
+  swift test --package-path GlistenPackage --scratch-path ~/Library/Caches/glisten-spm-build
+```
 
 The `tests` workflow:
 
