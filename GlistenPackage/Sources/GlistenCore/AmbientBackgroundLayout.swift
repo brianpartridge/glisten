@@ -11,6 +11,10 @@ import Foundation
 /// The layout is pure. It never reads a clock. The view gives it the size and a time in
 /// seconds from one `TimelineView`. With `animated` false (Reduce Motion), each element
 /// stays at its base position and does not rotate.
+///
+/// A parallax tilt moves each element by the offset of its depth group
+/// (`ParallaxCalculations.offset`). The glow circles are `far`, the blurred symbols are
+/// `middle`, and the sharp symbols are `near`. With `animated` false, the tilt has no effect.
 public enum AmbientBackgroundLayout {
     /// One motion on one axis: `sin(time * speed + phase) * amplitude`.
     public struct Wave: Equatable, Sendable {
@@ -31,6 +35,9 @@ public enum AmbientBackgroundLayout {
 
     /// One blurred glow circle. The drift amplitudes are in points.
     public struct Orb: Equatable, Sendable {
+        /// All glow circles move as one group.
+        public static let depth = ParallaxDepth.far
+
         /// The base center, as a fraction of the width and the height.
         public let baseX: Double
         public let baseY: Double
@@ -57,6 +64,9 @@ public enum AmbientBackgroundLayout {
         public let rotationRange: Double
 
         public var isBlurred: Bool { blur > 0 }
+
+        /// A blurred symbol looks farther away, so it moves less.
+        public var depth: ParallaxDepth { isBlurred ? .middle : .near }
     }
 
     /// The place of one glow circle at one time.
@@ -108,21 +118,37 @@ public enum AmbientBackgroundLayout {
     ]
 
     /// The place of each glow circle, in the order of `orbs`.
-    public static func orbPlacements(in size: CGSize, time: TimeInterval, animated: Bool) -> [OrbPlacement] {
+    public static func orbPlacements(
+        in size: CGSize,
+        time: TimeInterval,
+        animated: Bool,
+        tilt: ParallaxTilt = .zero,
+        configuration: ParallaxConfiguration = .standard
+    ) -> [OrbPlacement] {
         let width = Double(size.width)
         let height = Double(size.height)
+        let shift = parallaxShift(for: Orb.depth, tilt: tilt, configuration: configuration, animated: animated)
         return orbs.map { orb in
             let driftX = animated ? orb.driftX.value(at: time) : 0
             let driftY = animated ? orb.driftY.value(at: time) : 0
             return OrbPlacement(
-                center: CGPoint(x: orb.baseX * width + driftX, y: orb.baseY * height + driftY),
+                center: CGPoint(
+                    x: orb.baseX * width + driftX + shift.width,
+                    y: orb.baseY * height + driftY + shift.height
+                ),
                 diameter: orb.diameterFraction * width
             )
         }
     }
 
     /// The place of each symbol, in the order of `particles`.
-    public static func particlePlacements(in size: CGSize, time: TimeInterval, animated: Bool) -> [ParticlePlacement] {
+    public static func particlePlacements(
+        in size: CGSize,
+        time: TimeInterval,
+        animated: Bool,
+        tilt: ParallaxTilt = .zero,
+        configuration: ParallaxConfiguration = .standard
+    ) -> [ParticlePlacement] {
         let width = Double(size.width)
         let height = Double(size.height)
         return particles.map { particle in
@@ -134,13 +160,26 @@ public enum AmbientBackgroundLayout {
             }
             let angle = time * particle.speed + particle.phase
             let verticalAngle = time * particle.speed * particleVerticalSpeedRatio + particle.phase
+            let shift = parallaxShift(for: particle.depth, tilt: tilt, configuration: configuration, animated: true)
             return ParticlePlacement(
                 center: CGPoint(
-                    x: particle.baseX * width + sin(angle) * particle.driftX * width,
-                    y: particle.baseY * height + cos(verticalAngle) * particle.driftY * height
+                    x: particle.baseX * width + sin(angle) * particle.driftX * width + shift.width,
+                    y: particle.baseY * height + cos(verticalAngle) * particle.driftY * height + shift.height
                 ),
                 rotation: sin(angle) * particle.rotationRange
             )
         }
+    }
+
+    /// The parallax offset of a group. With Reduce Motion, nothing moves.
+    private static func parallaxShift(
+        for depth: ParallaxDepth,
+        tilt: ParallaxTilt,
+        configuration: ParallaxConfiguration,
+        animated: Bool
+    ) -> (width: Double, height: Double) {
+        guard animated else { return (0, 0) }
+        let offset = ParallaxCalculations.offset(for: tilt, depth: depth, configuration: configuration)
+        return (Double(offset.width), Double(offset.height))
     }
 }

@@ -8,18 +8,23 @@ import SwiftUI
 
 struct AmbientBackgroundView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.parallaxTiltSource) private var parallaxTiltSource
 
     let accentColor: Color?
+    /// The brush screen passes false. The child brushes, so a tilt has no value there.
+    let isParallaxEnabled: Bool
     private let timeOfDayOverride: TimeOfDay?
 
-    init(accentColor: Color?) {
+    init(accentColor: Color?, isParallaxEnabled: Bool = true) {
         self.accentColor = accentColor
+        self.isParallaxEnabled = isParallaxEnabled
         self.timeOfDayOverride = nil
     }
 
     /// Fixes the time of day, so a preview can show each palette.
     fileprivate init(accentColor: Color?, timeOfDay: TimeOfDay) {
         self.accentColor = accentColor
+        self.isParallaxEnabled = true
         self.timeOfDayOverride = timeOfDay
     }
 
@@ -40,15 +45,17 @@ struct AmbientBackgroundView: View {
 
             GeometryReader { geometry in
                 if reduceMotion {
-                    movingLayers(palette: palette, size: geometry.size, time: 0)
+                    movingLayers(palette: palette, size: geometry.size, time: 0, tilt: .zero)
                 } else {
                     // One timeline drives both layers. The glow moves at most 18 points
                     // in about 30 seconds, so 30 Hz is enough for it too.
+                    // Each frame reads the tilt one time. A new tilt causes no update of its own.
                     TimelineView(.animation(minimumInterval: Self.frameInterval)) { timeline in
                         movingLayers(
                             palette: palette,
                             size: geometry.size,
-                            time: timeline.date.timeIntervalSinceReferenceDate
+                            time: timeline.date.timeIntervalSinceReferenceDate,
+                            tilt: isParallaxEnabled ? (parallaxTiltSource?.tilt ?? .zero) : .zero
                         )
                     }
                 }
@@ -63,17 +70,26 @@ struct AmbientBackgroundView: View {
     /// The frame rate of the one timeline: 30 Hz.
     private static let frameInterval: TimeInterval = 1.0 / 30.0
 
-    private func movingLayers(palette: AmbientPalette, size: CGSize, time: TimeInterval) -> some View {
+    private func movingLayers(
+        palette: AmbientPalette,
+        size: CGSize,
+        time: TimeInterval,
+        tilt: ParallaxTilt
+    ) -> some View {
         ZStack {
             AmbientGlowLayer(
                 colors: palette.orbColors,
-                placements: AmbientBackgroundLayout.orbPlacements(in: size, time: time, animated: !reduceMotion)
+                placements: AmbientBackgroundLayout.orbPlacements(
+                    in: size, time: time, animated: !reduceMotion, tilt: tilt
+                )
             )
 
             AmbientSymbolLayer(
                 symbols: palette.symbolNames,
                 tintColor: palette.symbolTint,
-                placements: AmbientBackgroundLayout.particlePlacements(in: size, time: time, animated: !reduceMotion)
+                placements: AmbientBackgroundLayout.particlePlacements(
+                    in: size, time: time, animated: !reduceMotion, tilt: tilt
+                )
             )
         }
     }
@@ -227,6 +243,48 @@ private struct AmbientBackgroundPreview: View {
             }
         }
     }
+}
+
+/// Sets the tilt by hand, because the simulator gives no motion.
+private struct ParallaxSliderPreview: View {
+    @State private var source = ParallaxTiltSource()
+    @State private var tiltX = 0.0
+    @State private var tiltY = 0.0
+
+    var body: some View {
+        ZStack {
+            AmbientBackgroundView(accentColor: .blue)
+                .environment(\.parallaxTiltSource, source)
+
+            VStack(spacing: 12) {
+                Spacer()
+                Text(tiltLabel)
+                    .font(.headline)
+                Slider(value: $tiltX, in: -1 ... 1) { Text("Horizontal tilt") }
+                Slider(value: $tiltY, in: -1 ... 1) { Text("Vertical tilt") }
+                Button("Center") {
+                    tiltX = 0
+                    tiltY = 0
+                }
+            }
+            .padding()
+        }
+        .onChange(of: tiltX, initial: true) { updateTilt() }
+        .onChange(of: tiltY) { updateTilt() }
+    }
+
+    private var tiltLabel: String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(2))
+        return "Tilt x \(tiltX.formatted(format)), y \(tiltY.formatted(format))"
+    }
+
+    private func updateTilt() {
+        source.tilt = ParallaxTilt(x: tiltX, y: tiltY)
+    }
+}
+
+#Preview("Parallax tilt sliders") {
+    ParallaxSliderPreview()
 }
 
 #Preview("Each time of day, light") {
