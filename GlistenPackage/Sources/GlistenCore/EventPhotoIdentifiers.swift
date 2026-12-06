@@ -55,11 +55,17 @@ public enum EventPhotoIdentifiers {
 extension PhotoService {
     /// The local identifier of an event photo on this device, or `nil`. It tries the local
     /// identifier first. When that photo is not on this device, it maps the cloud identifier.
+    /// When the cloud identifier maps to more than one copy, the copies have the same content,
+    /// so it gives the first copy in sorted order.
     public func photoIdentifierOnThisDevice(for event: BrushingEvent) async -> String? {
         if let localIdentifier = event.photoLocalIdentifier, photoExists(localIdentifier: localIdentifier) {
             return localIdentifier
         }
         guard let cloudIdentifier = event.photoCloudIdentifier else { return nil }
-        return await localIdentifiers(forCloudIdentifiers: [cloudIdentifier])[cloudIdentifier]?.identifier
+        switch await localIdentifiers(forCloudIdentifiers: [cloudIdentifier])[cloudIdentifier] {
+        case .found(let localIdentifier): return localIdentifier
+        case .multipleFound(let localIdentifiers): return localIdentifiers.min()
+        case .notFound, .failed, nil: return nil
+        }
     }
 }

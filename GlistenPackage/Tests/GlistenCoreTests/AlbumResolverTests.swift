@@ -280,6 +280,19 @@ struct AlbumResolverTests {
     }
 
     @Test
+    func anEventPhotoWithTwoCopiesHereOpensTheFirstCopy() async {
+        let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a2": "cloud-a", "photo-a1": "cloud-a"])
+        let event = BrushingEvent(
+            profileID: profileID,
+            timestamp: testNow,
+            photoLocalIdentifier: "photo-on-other-iphone",
+            photoCloudIdentifier: "cloud-a"
+        )
+
+        #expect(await photos.photoIdentifierOnThisDevice(for: event) == "photo-a1")
+    }
+
+    @Test
     func anEventPhotoFromAnotherDeviceIsFoundByItsCloudIdentifier() async {
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a", "photo-b": "cloud-b"])
         let fromOtherDevice = BrushingEvent(
