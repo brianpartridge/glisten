@@ -7,14 +7,9 @@ import Foundation
 
 /// Picks the photo of a brush (issue #96).
 public enum BrushPhotoPicker {
-    /// A picked photo.
-    public struct Photo: Equatable, Sendable {
-        public let localIdentifier: String
-        /// `nil` when the mapping failed.
-        public let cloudIdentifier: String?
-    }
-
-    /// Picks a photo from the album of the profile on this device.
+    /// Picks a photo from the album of the profile on this device, and gives its local
+    /// identifier. The caller maps the cloud identifier after it stores the local identifier,
+    /// so a slow mapping cannot leave a brush with no photo.
     ///
     /// The album entries and the album column can name an album of another device, so the
     /// album is resolved first (`AlbumResolver`). The no-repeat rule compares the photo of an
@@ -29,7 +24,7 @@ public enum BrushPhotoPicker {
         selections: [ProfileAlbumSelection],
         events: [BrushingEvent],
         photoService: any PhotoService
-    ) async -> Photo? {
+    ) async -> String? {
         let resolution = await AlbumResolver.resolve(
             selections: selections,
             legacyIdentifier: albumColumn,
@@ -41,14 +36,10 @@ public enum BrushPhotoPicker {
             of: events.sorted(by: { $0.timestamp < $1.timestamp }),
             photoService: photoService
         )
-        guard let localIdentifier = photoService.getRandomPhotoIdentifier(
+        return photoService.getRandomPhotoIdentifier(
             from: albumIdentifier,
             viewedIdentifiers: Set(recentPhotoIdentifiers).sorted(),
             recentlyUsedIdentifiers: recentPhotoIdentifiers
-        ) else { return nil }
-
-        let cloudIdentifier = await photoService
-            .cloudIdentifiers(forLocalIdentifiers: [localIdentifier])[localIdentifier]?.identifier
-        return Photo(localIdentifier: localIdentifier, cloudIdentifier: cloudIdentifier)
+        )
     }
 }

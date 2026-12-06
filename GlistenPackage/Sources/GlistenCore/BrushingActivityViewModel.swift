@@ -324,15 +324,17 @@ public final class BrushingActivityViewModel {
         // names an album.
         guard profile.selectedAlbumIdentifier != nil || !selections.isEmpty else { return nil }
         _ = await photoService.requestAuthorization()
-        guard let photo = await BrushPhotoPicker.pick(
+        guard let localIdentifier = await BrushPhotoPicker.pick(
             albumColumn: profile.selectedAlbumIdentifier,
             selections: selections,
             events: profileEvents,
             photoService: photoService
         ) else { return nil }
-        let localIdentifier = photo.localIdentifier
+        // Store the local identifier first. A brush that ends during the cloud mapping still
+        // saves its photo, with no cloud identifier.
         selectedPhotoLocalIdentifier = localIdentifier
-        selectedPhotoCloudIdentifier = photo.cloudIdentifier
+        selectedPhotoCloudIdentifier = await photoService
+            .cloudIdentifiers(forLocalIdentifiers: [localIdentifier])[localIdentifier]?.identifier
 
         return await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800)
     }
