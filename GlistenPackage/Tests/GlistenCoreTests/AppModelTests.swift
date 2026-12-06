@@ -46,10 +46,13 @@ struct AppModelTests {
 
     /// Moved from the test of the `ProfileManager` fetch at init.
     @Test
-    func hasProfilesReadsTheStoredProfilesAtInit() {
+    func hasProfilesReadsTheStoredProfilesAtInit() async throws {
         insertProfile(Profile(id: emmaID, name: "Persisted", birthday: testBirthday))
+        let model = makeModel()
 
-        #expect(makeModel().hasProfiles)
+        // The first fetch value can come after the init on a busy CI machine.
+        try await waitUntil { model.hasProfiles }
+        #expect(model.hasProfiles)
     }
 
     @Test

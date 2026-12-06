@@ -394,24 +394,47 @@ private func sleepDeadline(_ timeout: Duration) -> @Sendable () async -> Void {
     { try? await ContinuousClock().sleep(for: timeout) }
 }
 
-/// Runs `operation` and stops it when `deadline` returns. Returns `nil` at the deadline.
+/// The first result in `withDeadline`: the result of the operation, or the deadline.
+private enum DeadlineOutcome<Value: Sendable>: Sendable {
+    case result(Value?)
+    case deadline
+}
+
+/// Runs `operation` and stops it when `deadline` returns. Returns `nil` when `operation` has no
+/// result at the deadline.
 ///
 /// The deadline task ends as soon as `operation` returns, so a wait takes only as long as its
 /// signal.
+///
+/// The deadline uses wall time, but `operation` runs on the main actor. When parallel tests keep
+/// the main actor busy, a job of `operation` can wait in the queue past the deadline, also when
+/// its signal came in time. So at the deadline:
+/// 1. The deadline task goes through the main actor queue one time. Each job that was already in
+///    the queue runs first, for example a task that sends the signal.
+/// 2. This function cancels `operation` and waits for its result. It does not drop the result.
+///    A stream value that came before the cancel is still the result of `nextValue`.
 @MainActor
 private func withDeadline<Value: Sendable>(
     _ deadline: @escaping @Sendable () async -> Void,
     _ operation: @escaping @MainActor @Sendable () async -> Value?
 ) async -> Value? {
-    await withTaskGroup(of: Value?.self) { group in
-        group.addTask(operation: operation)
+    await withTaskGroup(of: DeadlineOutcome<Value>.self) { group in
+        group.addTask { .result(await operation()) }
         group.addTask {
             await deadline()
-            return nil
+            await MainActor.run {}
+            return .deadline
         }
-        let first: Value?? = await group.next()
-        group.cancelAll()
-        return first.flatMap { $0 }
+        var result: Value?
+        while let outcome = await group.next() {
+            // The first outcome ends the other task: a result ends the deadline, and the deadline
+            // ends the operation. The loop then waits for the result of the operation.
+            group.cancelAll()
+            if case .result(let value) = outcome {
+                result = value
+            }
+        }
+        return result
     }
 }
 
@@ -471,7 +494,25 @@ func nextValue<Element: Sendable>(
     timeout: Duration = defaultWaitTimeout,
     sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> Element {
-    let value = await withDeadline(sleepDeadline(timeout)) { () -> Element? in
+    try await nextValue(
+        of: stream,
+        timeout: timeout,
+        deadline: sleepDeadline(timeout),
+        sourceLocation: sourceLocation
+    )
+}
+
+/// `nextValue` with a deadline that a test controls. `WaitHelperTests` uses it to check a value
+/// that comes just before the deadline, with no busy main actor and no fixed sleep. `timeout` is
+/// only for the error text.
+@MainActor
+func nextValue<Element: Sendable>(
+    of stream: AsyncStream<Element>,
+    timeout: Duration,
+    deadline: @escaping @Sendable () async -> Void,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async throws -> Element {
+    let value = await withDeadline(deadline) { () -> Element? in
         for await value in stream {
             return value
         }

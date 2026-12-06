@@ -68,6 +68,21 @@ struct WaitHelperTests {
         #expect(try await nextValue(of: stream) == 7)
     }
 
+    /// A value that comes just before the deadline still passes. On a busy main actor, the job
+    /// that takes the value can wait in the queue past the deadline.
+    @Test func nextValueTakesAValueThatComesJustBeforeTheDeadline() async throws {
+        let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+        // The deadline sends the value and ends at once, off the main actor. The wait takes the
+        // value on the main actor, so only the pass through the main actor queue at the deadline
+        // lets it win.
+        let value = try await nextValue(
+            of: stream,
+            timeout: .seconds(2),
+            deadline: { continuation.yield(7) }
+        )
+        #expect(value == 7)
+    }
+
     @Test func nextValueThrowsAtTheTimeout() async {
         let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
         await #expect(throws: WaitTimeoutError.self) {
