@@ -17,7 +17,7 @@ import Testing
 /// `gatesCloudToLocal`, it also holds each cloud-to-local mapping. It sends a value on `entered`
 /// when a mapping starts to wait. Each other call goes to `base`.
 @MainActor
-final class GatedPhotoService: PhotoService {
+final class FakeGatedPhotoService: PhotoService {
     let base: FakePhotoService
     let gatesCloudToLocal: Bool
     let entered: AsyncStream<Void>
@@ -92,14 +92,14 @@ struct PhotoSaveSuspensionTests {
         let manager: ProfileManager
         let profile: Profile
         let model: ProfileCreationViewModel
-        let photos: GatedPhotoService
+        let photos: FakeGatedPhotoService
     }
 
     private func makeEdit() -> Edit {
         let manager = ProfileManager()
         let profile = Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: "album-old")
         manager.addProfile(profile)
-        let photos = GatedPhotoService(base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-new": "cloud-new"]))
+        let photos = FakeGatedPhotoService(base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-new": "cloud-new"]))
         let model = ProfileCreationViewModel(
             profileManager: manager,
             existingProfile: profile,
@@ -169,14 +169,14 @@ struct PhotoTapSuspensionTests {
         photoCloudIdentifier: "cloud-a"
     )
 
-    private func makePhotos() -> GatedPhotoService {
-        GatedPhotoService(
+    private func makePhotos() -> FakeGatedPhotoService {
+        FakeGatedPhotoService(
             base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a"]),
             gatesCloudToLocal: true
         )
     }
 
-    private func makeDetail(_ photos: GatedPhotoService) -> ProfileDetailViewModel {
+    private func makeDetail(_ photos: FakeGatedPhotoService) -> ProfileDetailViewModel {
         let manager = ProfileManager()
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         return ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
