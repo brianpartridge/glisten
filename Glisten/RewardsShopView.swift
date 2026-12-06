@@ -170,6 +170,8 @@ private struct RewardItemRow: View {
     }
 }
 
+// `ProfileWrites.insertForPreview` is DEBUG only.
+#if DEBUG
 #Preview {
     @Previewable @State var viewModel = {
         // swiftlint:disable:next force_try
@@ -180,3 +182,4 @@ private struct RewardItemRow: View {
     }()
     RewardsShopView(viewModel: viewModel)
 }
+#endif
