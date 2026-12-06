@@ -308,9 +308,6 @@ public final class BrushingActivityViewModel {
     /// Picks a photo with `BrushPhotoPicker`, and loads it. The cloud identifier of the picked
     /// photo goes into the event, so other devices can find the photo (issue #96).
     private func loadPhotoData() async -> Data? {
-        guard profile.selectedAlbumIdentifier != nil else { return nil }
-        _ = await photoService.requestAuthorization()
-
         let profileID = profile.id
         let (profileEvents, selections) = await log.withErrorLogging(
             .database,
@@ -323,6 +320,10 @@ public final class BrushingActivityViewModel {
                 )
             }
         } ?? ([], [])
+        // A restore can keep the album entries and clear the album column, so either one
+        // names an album.
+        guard profile.selectedAlbumIdentifier != nil || !selections.isEmpty else { return nil }
+        _ = await photoService.requestAuthorization()
         guard let photo = await BrushPhotoPicker.pick(
             albumColumn: profile.selectedAlbumIdentifier,
             selections: selections,

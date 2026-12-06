@@ -200,6 +200,7 @@ struct ProfileCreationView: View {
                     Button("Cancel") {
                         viewModel.cancelButtonTapped()
                     }
+                    .disabled(viewModel.state.isSaving)
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -209,6 +210,10 @@ struct ProfileCreationView: View {
                     .disabled(!viewModel.canSave || viewModel.state.isSaving)
                 }
             }
+            // The save maps the album in Photos first. Keep the form and the sheet in place until
+            // it ends, so the save writes the values that the user saw.
+            .disabled(viewModel.state.isSaving)
+            .interactiveDismissDisabled(viewModel.state.isSaving)
             .task {
                 await viewModel.viewAppeared()
             }

@@ -594,21 +594,35 @@ struct BrushingEventRow: View {
             onDebugDelete?()
         }
 #endif
-        .task(id: shouldLoadThumbnail) {
+        // Sync or a restore can change the photo of an event, so the photo identifiers are in
+        // the key too.
+        .task(id: ThumbnailKey(
+            shouldLoad: shouldLoadThumbnail,
+            localIdentifier: event.photoLocalIdentifier,
+            cloudIdentifier: event.photoCloudIdentifier
+        )) {
+            thumbnailImage = nil
             if shouldLoadThumbnail, event.hasPhoto {
                 await loadThumbnail()
             }
         }
     }
 
+    private struct ThumbnailKey: Equatable {
+        let shouldLoad: Bool
+        let localIdentifier: String?
+        let cloudIdentifier: String?
+    }
+
     /// The photo can come from another device, so this finds its local identifier on this
-    /// device first (issue #96).
+    /// device first (issue #96). A cancelled load sets no image, because a newer load runs.
     private func loadThumbnail() async {
         _ = await photoService.requestAuthorization()
-        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event) else { return }
-        if let data = await photoService.loadThumbnailData(for: identifier) {
-            thumbnailImage = UIImage(data: data)
-        }
+        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event),
+              !Task.isCancelled else { return }
+        let data = await photoService.loadThumbnailData(for: identifier)
+        guard !Task.isCancelled, let data else { return }
+        thumbnailImage = UIImage(data: data)
     }
 }
 

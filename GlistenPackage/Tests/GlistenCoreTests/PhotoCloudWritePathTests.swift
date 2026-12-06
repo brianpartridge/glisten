@@ -128,6 +128,25 @@ struct PhotoCloudWritePathTests {
     }
 
     @Test
+    func cancelAndAnAlbumPickDoNothingWhileASaveRuns() {
+        let (manager, profile) = addEmma(album: "album-here")
+        var dismissed = false
+        let model = ProfileCreationViewModel(
+            profileManager: manager,
+            existingProfile: profile,
+            dismiss: { dismissed = true },
+            photoService: FakePhotoService()
+        )
+        model.state.isSaving = true
+
+        model.cancelButtonTapped()
+        model.albumSelected(identifier: "album-new", title: "Beach")
+
+        #expect(!dismissed)
+        #expect(model.state.selectedAlbumIdentifier == "album-here")
+    }
+
+    @Test
     func theEditScreenShowsAnAlbumThatOnlyTheCloudIdentifierFinds() async throws {
         let (manager, profile) = addEmma(album: "album-on-other-iphone")
         try insertSelections([
@@ -205,6 +224,20 @@ struct PhotoCloudWritePathTests {
     }
 
     @Test
+    func aCancelledAlbumCheckPublishesNothing() async {
+        let (manager, _) = addEmma(album: "album-on-other-iphone")
+        let photos = FakePhotoService(albumAvailabilities: ["album-on-other-iphone": .notFound])
+        let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: photos)
+
+        // The task starts only when the test waits, so it is cancelled before it runs.
+        let check = Task { await model.albumCheckNeeded() }
+        check.cancel()
+        await check.value
+
+        #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
+    }
+
+    @Test
     func tappingAPhotoFromAnotherDeviceOpensItsLocalCopy() async {
         let (manager, _) = addEmma(album: nil)
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a"])
@@ -268,6 +301,24 @@ struct PhotoCloudWritePathTests {
         let saved = try #require(try storedEvents().first { $0.id != UUID(-21) })
         #expect(saved.photoLocalIdentifier == "photo-b")
         #expect(saved.photoCloudIdentifier == "cloud-b")
+    }
+
+    @Test
+    func aBrushUsesAnAlbumEntryWhenTheAlbumColumnIsEmpty() async throws {
+        let (manager, profile) = addEmma(album: nil)
+        try insertSelections([ProfileAlbumSelection(id: UUID(-11), profileID: emmaID, localIdentifier: "album-here")])
+        let photos = FakePhotoService(imageData: Data([1]), photosByAlbum: ["album-here": ["photo-a"]])
+        let model = BrushingActivityViewModel(
+            profileManager: manager,
+            profile: profile,
+            photoService: photos,
+            dismiss: {},
+            brushingDuration: 5
+        )
+
+        await model.loadPhoto()
+
+        #expect(model.state.photoStatus == .loaded)
     }
 
     @Test

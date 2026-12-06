@@ -377,13 +377,17 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     /// Finds the album of the profile on this device, for the "Choose <name>'s album on this
     /// iPhone" message. The cloud identifier mapping is async, so the view calls this in a
     /// task for each new `albumCheckKey`.
+    /// A cancelled check, or a check whose key changed while Photos mapped, publishes nothing.
+    /// A newer check runs for the new key.
     public func albumCheckNeeded() async {
-        guard let input = albumCheckKey.input else { return }
+        let key = albumCheckKey
+        guard let input = key.input else { return }
         let resolution = await AlbumResolver.resolve(
             selections: input.selections,
             legacyIdentifier: input.legacyIdentifier,
             photoService: photoService
         )
+        guard !Task.isCancelled, albumCheckKey == key else { return }
         checkedAlbum = (input, resolution.availability)
     }
 

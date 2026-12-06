@@ -150,21 +150,24 @@ public final class ProfileCreationViewModel: Identifiable {
         state.isSaving = true
         defer { state.isSaving = false }
 
-        let trimmedName = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The form values before the Photos calls. The view turns off the form while
+        // `isSaving` is true, and the save writes only these values.
+        let form = state
+        let trimmedName = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = avatarImageData
         let birthday = birthdayDate()
         let profileID = existingProfile?.id ?? UUID()
-        let albumSelection = await makeAlbumSelectionChange(profileID: profileID)
+        let albumSelection = await makeAlbumSelectionChange(albumIdentifier: pickedAlbumIdentifier, profileID: profileID)
 
         if let existing = existingProfile {
             let edit = ProfileEdit(
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
-                selectedAlbumIdentifier: state.selectedAlbumIdentifier,
-                imageRevealStyle: state.imageRevealStyle,
-                tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder,
+                selectedAlbumIdentifier: form.selectedAlbumIdentifier,
+                imageRevealStyle: form.imageRevealStyle,
+                tintColor: form.tintColor,
+                brushingReminder: form.brushingReminder,
                 albumSelection: albumSelection
             )
             guard let updatedProfile = profileManager.updateProfile(id: existing.id, with: edit) else {
@@ -178,10 +181,10 @@ public final class ProfileCreationViewModel: Identifiable {
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
-                selectedAlbumIdentifier: state.selectedAlbumIdentifier,
-                imageRevealStyle: state.imageRevealStyle,
-                tintColor: state.tintColor,
-                brushingReminder: state.brushingReminder
+                selectedAlbumIdentifier: form.selectedAlbumIdentifier,
+                imageRevealStyle: form.imageRevealStyle,
+                tintColor: form.tintColor,
+                brushingReminder: form.brushingReminder
             )
             profileManager.addProfile(profile, albumSelection: albumSelection)
             onProfileCreated?(profile)
@@ -191,7 +194,9 @@ public final class ProfileCreationViewModel: Identifiable {
         dismiss()
     }
 
+    /// Does nothing while a save runs, so the save cannot write after the form closes.
     public func cancelButtonTapped() {
+        guard !state.isSaving else { return }
         dismiss()
     }
 
@@ -212,7 +217,9 @@ public final class ProfileCreationViewModel: Identifiable {
         state.avatarImageData = imageData
     }
 
+    /// Does nothing while a save runs, so the album entry and the album column stay the same.
     public func albumSelected(identifier: String, title: String) {
+        guard !state.isSaving else { return }
         pickedAlbumIdentifier = identifier
         state.selectedAlbumIdentifier = identifier
         state.selectedAlbumTitle = title
@@ -223,8 +230,11 @@ public final class ProfileCreationViewModel: Identifiable {
 
     /// The new album entry for a picked album, or `nil` when no album was picked or there is no
     /// photo service.
-    private func makeAlbumSelectionChange(profileID: Profile.ID) async -> AlbumSelectionChange? {
-        guard let albumIdentifier = pickedAlbumIdentifier, let photoService else { return nil }
+    private func makeAlbumSelectionChange(
+        albumIdentifier: String?,
+        profileID: Profile.ID
+    ) async -> AlbumSelectionChange? {
+        guard let albumIdentifier, let photoService else { return nil }
         var existingSelections: [ProfileAlbumSelection] = []
         if existingProfile != nil {
             existingSelections = await log.withErrorLogging(
