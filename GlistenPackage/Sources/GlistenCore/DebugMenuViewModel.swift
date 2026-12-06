@@ -325,7 +325,8 @@ public final class DebugMenuViewModel {
         state.activeSheet = .transfer
     }
 
-    /// Copies the profile and its brushing events into a new profile named "<name> COPY".
+    /// Copies the profile, its album entries, and its brushing events into a new profile named
+    /// "<name> COPY".
     public func duplicateProfileButtonTapped(id: UUID) {
         guard let profile = profileManager.getProfile(by: id) else { return }
         let copy = Profile(
@@ -337,9 +338,24 @@ public final class DebugMenuViewModel {
             tintColor: profile.tintColor,
             brushingReminder: profile.brushingReminder
         )
-        // One transaction, so a failure leaves no copy with only some of its events.
+        // One transaction, so a failure leaves no copy with only some of its rows.
         let saved = database.write(logging: log, "The profile copy failed.") { db in
             try Profile.insert { copy }.execute(db)
+            for selection in try ProfileAlbumSelection.forProfile(profile.id).fetchAll(db) {
+                try AlbumSelectionWrites.apply(
+                    AlbumSelectionChange(
+                        selection: ProfileAlbumSelection(
+                            profileID: copy.id,
+                            localIdentifier: selection.localIdentifier,
+                            cloudIdentifier: selection.cloudIdentifier,
+                            smartAlbumSubtype: selection.smartAlbumSubtype,
+                            createdAt: selection.createdAt
+                        ),
+                        replacedSelectionIDs: []
+                    ),
+                    in: db
+                )
+            }
             for event in try BrushingEvent.forProfile(profile.id).fetchAll(db) {
                 try EventWrites.insert(
                     BrushingEvent(

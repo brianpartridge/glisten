@@ -50,6 +50,9 @@ public final class BrushingHistoryViewModel {
     public var groupedEvents: [(String, [BrushingEvent])] { summary?.groupedEvents ?? [] }
 
     public let photoServiceForRows: any PhotoService
+    /// Counts the photo taps and dismissals. An async photo open publishes only when no newer
+    /// tap or dismissal came while Photos mapped its identifier.
+    @ObservationIgnored private var photoRequest = 0
     public let profileManager: ProfileManager
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
@@ -81,17 +84,22 @@ public final class BrushingHistoryViewModel {
     }
 
     public func photoTapped(identifier: String) {
+        photoRequest += 1
         state.fullscreenPhotoIdentifier = identifier
     }
 
     /// Opens the photo of an event. The photo can come from another device, so this finds its
     /// local identifier on this device first. When the photo is not on this device, nothing opens.
     public func photoTapped(_ event: BrushingEvent) async {
-        guard let identifier = await photoServiceForRows.photoIdentifierOnThisDevice(for: event) else { return }
+        photoRequest += 1
+        let request = photoRequest
+        guard let identifier = await photoServiceForRows.photoIdentifierOnThisDevice(for: event),
+              request == photoRequest else { return }
         photoTapped(identifier: identifier)
     }
 
     public func fullscreenPhotoDismissed() {
+        photoRequest += 1
         state.fullscreenPhotoIdentifier = nil
     }
 

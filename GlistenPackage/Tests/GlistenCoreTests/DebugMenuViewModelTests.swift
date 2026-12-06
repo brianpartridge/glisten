@@ -166,6 +166,30 @@ struct DebugMenuViewModelTests {
         #expect(viewModel.state.statusMessage == "Added Emma COPY.")
     }
 
+    @Test func duplicateProfileCopiesTheAlbumEntriesWithNewIDs() throws {
+        let (manager, profile) = makeManagerWithProfile()
+        let source = ProfileAlbumSelection(
+            id: UUID(-30),
+            profileID: profile.id,
+            localIdentifier: "album-1",
+            cloudIdentifier: "cloud-1",
+            createdAt: testNow
+        )
+        try currentDatabase.write { db in try ProfileAlbumSelection.insert { source }.execute(db) }
+        let viewModel = makeViewModel(manager: manager)
+
+        viewModel.duplicateProfileButtonTapped(id: profile.id)
+
+        let copy = try #require(manager.profiles.first { $0.id != profile.id })
+        let copied = try currentDatabase.read { db in try ProfileAlbumSelection.forProfile(copy.id).fetchAll(db) }
+        let entry = try #require(copied.first)
+        #expect(copied.count == 1)
+        #expect(entry.id != source.id)
+        #expect(entry.localIdentifier == "album-1")
+        #expect(entry.cloudIdentifier == "cloud-1")
+        #expect(entry.createdAt == testNow)
+    }
+
     /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
     @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
         let (manager, profile) = makeManagerWithProfile()

@@ -172,6 +172,9 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     private var refreshedAt = Date.distantPast
     /// Counts the refreshes, so a refresh also checks the album again (`albumCheckKey`).
     private var refreshGeneration = 0
+    /// Counts the photo taps and dismissals. An async photo open publishes only when no newer
+    /// tap or dismissal came while Photos mapped its identifier.
+    @ObservationIgnored private var photoRequest = 0
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
     public init(
         profileManager: ProfileManager,
@@ -338,13 +341,17 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     }
 
     public func photoTapped(identifier: String) {
+        photoRequest += 1
         state.fullscreenPhotoIdentifier = identifier
     }
 
     /// Opens the photo of an event. The photo can come from another device, so this finds its
     /// local identifier on this device first. When the photo is not on this device, nothing opens.
     public func photoTapped(_ event: BrushingEvent) async {
-        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event) else { return }
+        photoRequest += 1
+        let request = photoRequest
+        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event),
+              request == photoRequest else { return }
         photoTapped(identifier: identifier)
     }
 
@@ -405,6 +412,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     }
 
     public func fullscreenPhotoDismissed() {
+        photoRequest += 1
         state.fullscreenPhotoIdentifier = nil
     }
 
