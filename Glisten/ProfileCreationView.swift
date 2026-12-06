@@ -204,10 +204,13 @@ struct ProfileCreationView: View {
 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Save") {
-                        viewModel.saveButtonTapped()
+                        Task { await viewModel.saveButtonTapped() }
                     }
-                    .disabled(!viewModel.canSave)
+                    .disabled(!viewModel.canSave || viewModel.state.isSaving)
                 }
+            }
+            .task {
+                await viewModel.viewAppeared()
             }
             .sheet(item: Binding(
                 get: { viewModel.state.activeSheet },

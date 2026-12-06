@@ -37,14 +37,14 @@ struct ProfileDetailBrushingNavigationTests {
         return model
     }
 
-    private func editRevealStyle(_ model: ProfileDetailViewModel, to style: ImageRevealStyle) {
+    private func editRevealStyle(_ model: ProfileDetailViewModel, to style: ImageRevealStyle) async {
         model.editButtonTapped()
         guard let editVM = model.editProfileViewModel else {
             Issue.record("Expected an edit view model")
             return
         }
         editVM.state.imageRevealStyle = style
-        editVM.saveButtonTapped()
+        await editVM.saveButtonTapped()
     }
 
     private func endBrush(_ model: ProfileDetailViewModel) {
@@ -67,9 +67,9 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(model.brushingActivityViewModel?.state.imageRevealStyle == .flip)
     }
 
-    @Test func brushAfterRevealStyleEditUsesNewStyle() {
+    @Test func brushAfterRevealStyleEditUsesNewStyle() async {
         let model = makeDetailViewModel(imageRevealStyle: .flip)
-        editRevealStyle(model, to: .bubbles)
+        await editRevealStyle(model, to: .bubbles)
         #expect(model.currentProfile()?.imageRevealStyle == .bubbles)
 
         model.startBrushingButtonTapped()
@@ -77,11 +77,11 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(model.brushingActivityViewModel?.state.imageRevealStyle == .bubbles)
     }
 
-    @Test func brushAfterEditBetweenTwoBrushesUsesNewStyle() {
+    @Test func brushAfterEditBetweenTwoBrushesUsesNewStyle() async {
         let model = makeDetailViewModel(imageRevealStyle: .flip)
         model.startBrushingButtonTapped()
         endBrush(model)
-        editRevealStyle(model, to: .slideUp)
+        await editRevealStyle(model, to: .slideUp)
 
         model.startBrushingButtonTapped()
 

@@ -70,10 +70,14 @@ public final class ProfileManager {
 
     // MARK: - Profile Management
 
-    public func addProfile(_ profile: Profile) {
+    /// Inserts the profile and its album entry in one write transaction.
+    public func addProfile(_ profile: Profile, albumSelection: AlbumSelectionChange? = nil) {
         log.withErrorLogging(.database, "The profile insert failed.") {
             try database.write { db in
                 try Profile.insert { profile }.execute(db)
+                if let albumSelection {
+                    try AlbumSelectionWrites.apply(albumSelection, in: db)
+                }
             }
         }
         loadProfiles()
@@ -178,6 +182,8 @@ public struct ProfileEdit: Equatable, Sendable {
     public var imageRevealStyle: ImageRevealStyle
     public var tintColor: ProfileColor
     public var brushingReminder: BrushingReminder
+    /// A new album entry, when the user picked an album. `nil` keeps the album entries.
+    public var albumSelection: AlbumSelectionChange?
 
     public init(
         name: String,
@@ -186,7 +192,8 @@ public struct ProfileEdit: Equatable, Sendable {
         selectedAlbumIdentifier: String?,
         imageRevealStyle: ImageRevealStyle,
         tintColor: ProfileColor,
-        brushingReminder: BrushingReminder
+        brushingReminder: BrushingReminder,
+        albumSelection: AlbumSelectionChange? = nil
     ) {
         self.name = name
         self.birthday = birthday
@@ -195,6 +202,7 @@ public struct ProfileEdit: Equatable, Sendable {
         self.imageRevealStyle = imageRevealStyle
         self.tintColor = tintColor
         self.brushingReminder = brushingReminder
+        self.albumSelection = albumSelection
     }
 
     public init(_ profile: Profile) {
@@ -219,7 +227,7 @@ extension ProfileManager {
     public func updateProfile(id: UUID, with edit: ProfileEdit) -> Profile? {
         let updated = log.withErrorLogging(.database, "The profile update failed. Returns nil.") {
             try database.write { db in
-                try Profile
+                let updated = try Profile
                     .find(id)
                     .update {
                         $0.name = edit.name
@@ -232,6 +240,11 @@ extension ProfileManager {
                     }
                     .returning(\.self)
                     .fetchOne(db)
+                // A deleted profile gets no album entry.
+                if updated != nil, let albumSelection = edit.albumSelection {
+                    try AlbumSelectionWrites.apply(albumSelection, in: db)
+                }
+                return updated
             }
         } ?? nil
         loadProfiles()

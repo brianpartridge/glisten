@@ -162,11 +162,15 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
     /// The profile, its events, and its token balance. The fetch observes the three tables.
     @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
+    /// The album entries of the profile (issue #96). The album check reads them.
+    @ObservationIgnored @FetchAll var albumSelections: [ProfileAlbumSelection]
+    /// The result of the last album check, with the input that it checked.
+    private var checkedAlbum: (input: AlbumCheckKey.Input, availability: AlbumAvailability?)?
     private var storedState = ViewState()
     /// The "now" of the day-based state. A refresh sets it: the init, `viewAppeared()`, a
     /// refresh signal, and each action of this screen. A database change does not set it.
     private var refreshedAt = Date.distantPast
-    /// Counts the refreshes, so a refresh also computes the album availability again.
+    /// Counts the refreshes, so a refresh also checks the album again (`albumCheckKey`).
     private var refreshGeneration = 0
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
     public init(
@@ -191,6 +195,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         self.notificationScheduler = notificationScheduler
         self.brushingActivityServices = brushingActivityServices
         _activity = Fetch(wrappedValue: ProfileActivityRequest.Value(), ProfileActivityRequest(profileID: profileId))
+        _albumSelections = FetchAll(ProfileAlbumSelection.forProfile(profileId))
         refreshFromProfile()
     }
 
@@ -232,6 +237,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             },
             albumTitleProvider: albumTitleProvider,
             albumAvailabilityProvider: { [photoService] in photoService.albumAvailability(for: $0) },
+            photoService: photoService,
             notificationScheduler: notificationScheduler
         )
     }
@@ -335,6 +341,59 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         state.fullscreenPhotoIdentifier = identifier
     }
 
+    /// Opens the photo of an event. The photo can come from another device, so this finds its
+    /// local identifier on this device first. When the photo is not on this device, nothing opens.
+    public func photoTapped(_ event: BrushingEvent) async {
+        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event) else { return }
+        photoTapped(identifier: identifier)
+    }
+
+    // MARK: - Album check
+
+    /// The input of the album check. The view runs `albumCheckNeeded()` each time it changes.
+    public struct AlbumCheckKey: Equatable, Sendable {
+        struct Input: Equatable, Sendable {
+            var selections: [ProfileAlbumSelection]
+            var legacyIdentifier: String?
+        }
+
+        let input: Input?
+        /// A refresh, for example when the app becomes active, checks again. Photos can change
+        /// while the app is in the background.
+        let refreshGeneration: Int
+    }
+
+    /// The input of the album check: the album entries and the album column of the profile,
+    /// and the refresh count. It changes with a sync change, a save, and a refresh.
+    public var albumCheckKey: AlbumCheckKey {
+        AlbumCheckKey(
+            input: activity.profile.map {
+                AlbumCheckKey.Input(selections: albumSelections, legacyIdentifier: $0.selectedAlbumIdentifier)
+            },
+            refreshGeneration: refreshGeneration
+        )
+    }
+
+    /// Finds the album of the profile on this device, for the "Choose <name>'s album on this
+    /// iPhone" message. The cloud identifier mapping is async, so the view calls this in a
+    /// task for each new `albumCheckKey`.
+    public func albumCheckNeeded() async {
+        guard let input = albumCheckKey.input else { return }
+        let resolution = await AlbumResolver.resolve(
+            selections: input.selections,
+            legacyIdentifier: input.legacyIdentifier,
+            photoService: photoService
+        )
+        checkedAlbum = (input, resolution.availability)
+    }
+
+    /// The availability from the last album check, when it checked the current album entries
+    /// and album column. Nil until then, so no message shows for an album that is not checked.
+    private var currentAlbumAvailability: AlbumAvailability? {
+        guard let checkedAlbum, checkedAlbum.input == albumCheckKey.input else { return nil }
+        return checkedAlbum.availability
+    }
+
     public func deleteEvent(_ event: BrushingEvent) {
         guard profileManager.getProfile(by: profileId) != nil else { return }
         database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }
@@ -384,13 +443,13 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     private struct SummaryKey: Equatable {
         let activity: ProfileActivityRequest.Value
         let refreshedAt: Date
-        let refreshGeneration: Int
+        let albumAvailability: AlbumAvailability?
     }
 
     /// The summary of the fetched value at the last refresh date. When the profile is not in
     /// the database, it keeps the last summary, so a deleted profile keeps its last state.
     private var summary: Summary? {
-        let key = SummaryKey(activity: activity, refreshedAt: refreshedAt, refreshGeneration: refreshGeneration)
+        let key = SummaryKey(activity: activity, refreshedAt: refreshedAt, albumAvailability: currentAlbumAvailability)
         if let summaryCache, summaryCache.key == key {
             return summaryCache.summary
         }
@@ -399,7 +458,7 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             profile: profile,
             events: key.activity.events,
             tokenBalance: key.activity.tokenBalance,
-            albumAvailability: profile.selectedAlbumIdentifier.map { photoService.albumAvailability(for: $0) },
+            albumAvailability: key.albumAvailability,
             now: key.refreshedAt,
             calendar: calendar
         )

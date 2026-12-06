@@ -239,7 +239,7 @@ struct ProfileListViewModelTests {
         detailVM.editButtonTapped()
         let editVM = try? #require(detailVM.editProfileViewModel)
         editVM?.state.brushingReminder.morningEnabled = true
-        editVM?.saveButtonTapped()
+        await editVM?.saveButtonTapped()
 
         // The save starts an unstructured task on the main actor. Wait for its reschedule.
         try await waitUntil { scheduler.rescheduleAllCallCount == 1 }

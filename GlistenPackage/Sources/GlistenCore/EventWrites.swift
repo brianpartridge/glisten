@@ -13,9 +13,12 @@ public enum EventWrites {
     /// Inserts a new event.
     public static func insert(_ event: BrushingEvent, in db: Database) throws {
         try BrushingEvent.insert {
-            ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper)
+            ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper, $0.photoCloudIdentifier)
         } values: {
-            (event.id, event.profileID, event.timestamp, event.photoLocalIdentifier, event.isStreakKeeper)
+            (
+                event.id, event.profileID, event.timestamp, event.photoLocalIdentifier, event.isStreakKeeper,
+                event.photoCloudIdentifier
+            )
         }
         .execute(db)
     }

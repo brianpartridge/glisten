@@ -84,8 +84,8 @@ struct BrushingHistoryView: View {
                             .onTapGesture {
                                 if viewModel.state.isEditing {
                                     viewModel.eventTapped(event)
-                                } else if let identifier = event.photoLocalIdentifier {
-                                    viewModel.photoTapped(identifier: identifier)
+                                } else if event.hasPhoto {
+                                    Task { await viewModel.photoTapped(event) }
                                 }
                             }
                             .listRowInsets(EdgeInsets())

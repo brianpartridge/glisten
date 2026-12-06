@@ -134,6 +134,11 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
         .onAppear {
             viewModel.viewAppeared()
         }
+        // The album entries can name an album of another device. The check maps cloud
+        // identifiers, so it is async (issue #96).
+        .task(id: viewModel.albumCheckKey) {
+            await viewModel.albumCheckNeeded()
+        }
         .onChange(of: viewModel.state.tipParameters, initial: true) {
             // In the pager, only the selected page sends. A page next to it can stay alive.
             guard !isEmbeddedInPager else { return }
@@ -360,8 +365,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if let identifier = event.photoLocalIdentifier {
-                        viewModel.photoTapped(identifier: identifier)
+                    if event.hasPhoto {
+                        Task { await viewModel.photoTapped(event) }
                     }
                 }
                 .listRowInsets(EdgeInsets())
@@ -467,8 +472,8 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        if let identifier = event.photoLocalIdentifier {
-                            viewModel.photoTapped(identifier: identifier)
+                        if event.hasPhoto {
+                            Task { await viewModel.photoTapped(event) }
                         }
                     }
                     .listRowInsets(EdgeInsets())
@@ -533,7 +538,7 @@ struct BrushingEventRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if event.photoLocalIdentifier != nil {
+            if event.hasPhoto {
                 Group {
                     if let thumbnail = thumbnailImage {
                         Image(uiImage: thumbnail)
@@ -575,7 +580,7 @@ struct BrushingEventRow: View {
 
             Spacer()
 
-            if event.photoLocalIdentifier != nil {
+            if event.hasPhoto {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -590,14 +595,17 @@ struct BrushingEventRow: View {
         }
 #endif
         .task(id: shouldLoadThumbnail) {
-            if shouldLoadThumbnail, let identifier = event.photoLocalIdentifier {
-                await loadThumbnail(identifier: identifier)
+            if shouldLoadThumbnail, event.hasPhoto {
+                await loadThumbnail()
             }
         }
     }
 
-    private func loadThumbnail(identifier: String) async {
+    /// The photo can come from another device, so this finds its local identifier on this
+    /// device first (issue #96).
+    private func loadThumbnail() async {
         _ = await photoService.requestAuthorization()
+        guard let identifier = await photoService.photoIdentifierOnThisDevice(for: event) else { return }
         if let data = await photoService.loadThumbnailData(for: identifier) {
             thumbnailImage = UIImage(data: data)
         }

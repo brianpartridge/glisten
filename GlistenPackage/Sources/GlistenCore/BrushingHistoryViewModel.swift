@@ -84,6 +84,13 @@ public final class BrushingHistoryViewModel {
         state.fullscreenPhotoIdentifier = identifier
     }
 
+    /// Opens the photo of an event. The photo can come from another device, so this finds its
+    /// local identifier on this device first. When the photo is not on this device, nothing opens.
+    public func photoTapped(_ event: BrushingEvent) async {
+        guard let identifier = await photoServiceForRows.photoIdentifierOnThisDevice(for: event) else { return }
+        photoTapped(identifier: identifier)
+    }
+
     public func fullscreenPhotoDismissed() {
         state.fullscreenPhotoIdentifier = nil
     }

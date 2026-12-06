@@ -38,8 +38,10 @@ struct AlbumAvailabilityTests {
     // MARK: - Detail
 
     @Test
-    func missingAlbumShowsAMessageThatOpensTheParentalGate() throws {
+    func missingAlbumShowsAMessageThatOpensTheParentalGate() async throws {
         let (manager, model) = makeDetail(.notFound)
+        #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
+        await model.albumCheckNeeded()
 
         let message = try #require(model.state.statusMessages.first { $0.id == "albumNotFound" })
         #expect(message.text == "Choose Emma's album on this iPhone")
@@ -52,17 +54,19 @@ struct AlbumAvailabilityTests {
     }
 
     @Test(arguments: [AlbumAvailability.available, .noAccess])
-    func noMessageWhenTheAlbumIsHereOrCannotBeChecked(_ availability: AlbumAvailability) {
+    func noMessageWhenTheAlbumIsHereOrCannotBeChecked(_ availability: AlbumAvailability) async {
         let (_, model) = makeDetail(availability)
+        await model.albumCheckNeeded()
 
         #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
     }
 
     @Test
-    func noMessageWhenTheProfileHasNoAlbum() {
+    func noMessageWhenTheProfileHasNoAlbum() async {
         let manager = ProfileManager()
         manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
+        await model.albumCheckNeeded()
 
         #expect(model.state.statusMessages.isEmpty)
     }
@@ -70,7 +74,7 @@ struct AlbumAvailabilityTests {
     // MARK: - Edit
 
     @Test
-    func editScreenSaysTheAlbumIsNotFoundAndKeepsTheIdentifier() throws {
+    func editScreenSaysTheAlbumIsNotFoundAndKeepsTheIdentifier() async throws {
         let (manager, model) = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
@@ -80,7 +84,7 @@ struct AlbumAvailabilityTests {
         #expect(edit.state.selectedAlbumIdentifier == albumID)
 
         edit.state.name = "Emma B"
-        edit.saveButtonTapped()
+        await edit.saveButtonTapped()
 
         #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == albumID)
     }
@@ -95,14 +99,14 @@ struct AlbumAvailabilityTests {
     }
 
     @Test
-    func choosingAnAlbumClearsTheWarning() throws {
+    func choosingAnAlbumClearsTheWarning() async throws {
         let (manager, model) = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 
         edit.albumSelected(identifier: "album-here", title: "Brushing")
         #expect(!edit.state.albumNotOnThisDevice)
-        edit.saveButtonTapped()
+        await edit.saveButtonTapped()
 
         #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == "album-here")
     }

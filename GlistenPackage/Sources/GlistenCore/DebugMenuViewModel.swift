@@ -346,7 +346,8 @@ public final class DebugMenuViewModel {
                         profileID: copy.id,
                         timestamp: event.timestamp,
                         photoLocalIdentifier: event.photoLocalIdentifier,
-                        isStreakKeeper: event.isStreakKeeper
+                        isStreakKeeper: event.isStreakKeeper,
+                        photoCloudIdentifier: event.photoCloudIdentifier
                     ),
                     in: db
                 )

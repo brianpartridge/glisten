@@ -192,6 +192,8 @@ public final class BrushingActivityViewModel {
     private var timerTask: Task<Void, Never>?
     private var milestonesReached: Set<Int> = []
     private var selectedPhotoLocalIdentifier: String?
+    /// The cloud identifier of the selected photo, or `nil` when the mapping failed (issue #96).
+    private var selectedPhotoCloudIdentifier: String?
     private var handledBrushingState: BrushingState = .none
 
     private let countdownDuration = 3
@@ -303,26 +305,33 @@ public final class BrushingActivityViewModel {
         state.photoStatus = data == nil ? .unavailable : .loaded
     }
 
+    /// Picks a photo with `BrushPhotoPicker`, and loads it. The cloud identifier of the picked
+    /// photo goes into the event, so other devices can find the photo (issue #96).
     private func loadPhotoData() async -> Data? {
-        guard let albumId = profile.selectedAlbumIdentifier else { return nil }
+        guard profile.selectedAlbumIdentifier != nil else { return nil }
         _ = await photoService.requestAuthorization()
 
         let profileID = profile.id
-        let profileEvents = await log.withErrorLogging(.database, "The event read failed. Returns no events.") {
-            try await database.read { db in try BrushingEvent.forProfile(profileID).fetchAll(db) }
-        } ?? []
-        let recentPhotoIdentifiers = profileEvents
-            .sorted(by: { $0.timestamp < $1.timestamp })
-            .compactMap { $0.photoLocalIdentifier }
-        let viewedPhotoIdentifiers = Set(profileEvents.compactMap { $0.photoLocalIdentifier })
-
-        guard let localIdentifier = photoService.getRandomPhotoIdentifier(
-            from: albumId,
-            viewedIdentifiers: Array(viewedPhotoIdentifiers),
-            recentlyUsedIdentifiers: recentPhotoIdentifiers
+        let (profileEvents, selections) = await log.withErrorLogging(
+            .database,
+            "The event and album entry read failed. Returns no events and no album entries."
+        ) {
+            try await database.read { db in
+                (
+                    try BrushingEvent.forProfile(profileID).fetchAll(db),
+                    try ProfileAlbumSelection.forProfile(profileID).fetchAll(db)
+                )
+            }
+        } ?? ([], [])
+        guard let photo = await BrushPhotoPicker.pick(
+            albumColumn: profile.selectedAlbumIdentifier,
+            selections: selections,
+            events: profileEvents,
+            photoService: photoService
         ) else { return nil }
-
+        let localIdentifier = photo.localIdentifier
         selectedPhotoLocalIdentifier = localIdentifier
+        selectedPhotoCloudIdentifier = photo.cloudIdentifier
 
         return await photoService.loadImageData(for: localIdentifier, targetWidth: 800, targetHeight: 800)
     }
@@ -404,7 +413,8 @@ public final class BrushingActivityViewModel {
         let newEvent = BrushingEvent(
             profileID: profile.id,
             timestamp: date,
-            photoLocalIdentifier: selectedPhotoLocalIdentifier
+            photoLocalIdentifier: selectedPhotoLocalIdentifier,
+            photoCloudIdentifier: selectedPhotoCloudIdentifier
         )
         let save: BrushSave
         do {

@@ -146,7 +146,9 @@ struct DebugMenuViewModelTests {
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
         let (manager, profile) = makeManagerWithProfile()
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo"))
+        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
+            photoCloudIdentifier: "cloud-photo"
+        ))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
         let viewModel = makeViewModel(manager: manager)
 
@@ -157,7 +159,7 @@ struct DebugMenuViewModelTests {
         #expect(copy.name == "Emma COPY")
         let events = manager.events(for: copy.id)
         #expect(events.count == 2)
-        #expect(events.contains { $0.photoLocalIdentifier == "photo" })
+        #expect(events.contains { $0.photoLocalIdentifier == "photo" && $0.photoCloudIdentifier == "cloud-photo" })
         #expect(events.contains { $0.isStreakKeeper })
         try await viewModel.$profiles.load()
         #expect(viewModel.profiles.map(\.name).sorted() == ["Emma", "Emma COPY"])

@@ -38,7 +38,7 @@ private let storedProfile = Profile(
 @MainActor
 struct ProfileEditSaveTests {
 
-    @Test func editKeepsTheMilestoneRecord() throws {
+    @Test func editKeepsTheMilestoneRecord() async throws {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         let record = StreakMilestoneCalculations.Record(milestone: 7, streakStart: streakStart)
@@ -47,13 +47,13 @@ struct ProfileEditSaveTests {
 
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: opened, dismiss: {})
         vm.state.name = "Emma Rose"
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         #expect(manager.getProfile(by: storedProfile.id)?.name == "Emma Rose")
         #expect(milestoneRecord(for: storedProfile.id) == record)
     }
 
-    @Test func editKeepsAMilestoneThatChangedWhileTheFormWasOpen() {
+    @Test func editKeepsAMilestoneThatChangedWhileTheFormWasOpen() async {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         var saved: Profile?
@@ -67,7 +67,7 @@ struct ProfileEditSaveTests {
         let celebrated = StreakMilestoneCalculations.Record(milestone: 14, streakStart: streakStart)
         setMilestoneRecord(celebrated, for: storedProfile.id)
         vm.state.tintColor = .green
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         #expect(milestoneRecord(for: storedProfile.id) == celebrated)
         #expect(saved?.lastCelebratedMilestone == 14)
@@ -75,7 +75,7 @@ struct ProfileEditSaveTests {
         #expect(saved?.tintColor == .green)
     }
 
-    @Test func eachFormFieldSaves() {
+    @Test func eachFormFieldSaves() async {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         var dismissed = false
@@ -103,7 +103,7 @@ struct ProfileEditSaveTests {
         vm.state.imageRevealStyle = .pixelate
         vm.state.tintColor = .orange
         vm.state.brushingReminder = reminder
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         let expected = Profile(
             id: storedProfile.id,
@@ -121,18 +121,18 @@ struct ProfileEditSaveTests {
         #expect(dismissed)
     }
 
-    @Test func clearingTheAlbumSavesNil() {
+    @Test func clearingTheAlbumSavesNil() async {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: storedProfile, dismiss: {})
 
         vm.state.selectedAlbumIdentifier = nil
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         #expect(manager.getProfile(by: storedProfile.id)?.selectedAlbumIdentifier == nil)
     }
 
-    @Test func createPathInsertsANewProfile() throws {
+    @Test func createPathInsertsANewProfile() async throws {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         var dismissed = false
@@ -148,7 +148,7 @@ struct ProfileEditSaveTests {
         vm.state.birthdayDay = 29
         vm.imageSelected(Data("liam".utf8))
         vm.state.tintColor = .purple
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         let liam = try #require(created)
         #expect(manager.profiles.count == 2)
@@ -162,7 +162,7 @@ struct ProfileEditSaveTests {
         #expect(dismissed)
     }
 
-    @Test func savingAProfileThatWasDeletedWhileTheFormWasOpenDoesNotCreateIt() {
+    @Test func savingAProfileThatWasDeletedWhileTheFormWasOpenDoesNotCreateIt() async {
         let manager = ProfileManager()
         manager.addProfile(storedProfile)
         var dismissed = false
@@ -176,7 +176,7 @@ struct ProfileEditSaveTests {
 
         manager.deleteProfile(storedProfile)
         vm.state.name = "Emma Rose"
-        vm.saveButtonTapped()
+        await vm.saveButtonTapped()
 
         #expect(manager.profiles.isEmpty)
         #expect(ProfileManager().profiles.isEmpty)
