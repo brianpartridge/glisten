@@ -124,7 +124,7 @@ public final class BrushingHistoryViewModel {
     }
 
     public func deleteEvent(_ event: BrushingEvent) {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
+        guard activity.profile != nil else { return }
         database.write(logging: log, "The event delete failed.") { db in
             try EventWrites.delete(event.id, in: db)
         }
@@ -132,7 +132,7 @@ public final class BrushingHistoryViewModel {
     }
 
     public func saveEvent(timestamp: Date, existingEvent: BrushingEvent?) {
-        guard profileManager.getProfile(by: profileId) != nil else { return }
+        guard activity.profile != nil else { return }
         if let existingEvent {
             database.write(logging: log, "The event update failed.") { db in
                 try EventWrites.setTimestamp(timestamp, of: existingEvent.id, in: db)

@@ -17,7 +17,7 @@ extension BrushingActivityViewModelTimerTests {
             let sounds = FakeSoundManager()
             let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
-            manager.addProfile(profile)
+            insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
@@ -45,14 +45,14 @@ extension BrushingActivityViewModelTimerTests {
 
             #expect(vm.state.brushingState == .completed)
             #expect(vm.state.isPaused == false)
-            #expect(manager.events(for: profile.id).count == 1)
-            #expect(manager.tokenBalance(for: profile.id) == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
+            #expect(storedTokenBalance(for: profile.id) == 1)
             #expect(completedCount == 1)
             #expect(sounds.playedSounds.last == .completed)
             #expect(sounds.calls.last == .playSound(.completed))
 
             await time.advance(seconds: 1)
-            #expect(manager.events(for: profile.id).count == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
             #expect(sounds.playedSounds.filter { $0 == .completed }.count == 1)
 
             vm.viewDisappeared()
@@ -64,7 +64,7 @@ extension BrushingActivityViewModelTimerTests {
             let time = BrushTime()
             let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday)
-            manager.addProfile(profile)
+            insertProfile(profile)
             var resignActive: (@MainActor () -> Void)?
             let vm = makeVM(time: time, manager: manager, profile: profile, onObserveBackground: { handler in
                 resignActive = handler
@@ -79,8 +79,8 @@ extension BrushingActivityViewModelTimerTests {
 
             #expect(vm.state.brushingState == .completed)
             #expect(vm.state.isPaused == false)
-            #expect(manager.events(for: profile.id).count == 1)
-            #expect(manager.tokenBalance(for: profile.id) == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
+            #expect(storedTokenBalance(for: profile.id) == 1)
             #expect(vm.state.tokensEarnedThisSession == 1)
 
             vm.viewDisappeared()

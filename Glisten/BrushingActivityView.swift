@@ -365,7 +365,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
     let manager = ProfileManager()
-    manager.addProfile(profile)
+    ProfileWrites.insertForPreview(profile)
     return BrushingActivityViewModel(
         profileManager: manager,
         profile: profile,

@@ -3,18 +3,19 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
+import SQLiteData
 
 @MainActor @Observable
 public final class AppRouter {
-    private var profileManager: ProfileManager?
     private var navigationStore: NavigationStore?
     private var pendingDeepLink: DeepLink?
 
     public init() {}
 
-    public func connect(profileManager: ProfileManager, navigationStore: NavigationStore) {
-        self.profileManager = profileManager
+    /// Connect only after the database is open. A link that comes before is held until then.
+    public func connect(navigationStore: NavigationStore) {
         self.navigationStore = navigationStore
         applyPendingDeepLinkIfNeeded()
     }
@@ -33,13 +34,24 @@ public final class AppRouter {
         handleIncomingURL(url)
     }
 
+    /// Reads the profiles one time and opens the profile that the link names. The read is a
+    /// decision in the same run loop as the link, so it does not use a fetch value.
+    ///
+    /// The database is read at the call, not at init. The app can make the router before a
+    /// retry of the bootstrap opens the database.
     public func handle(_ deepLink: DeepLink) {
-        guard let profileManager, let navigationStore else {
+        guard let navigationStore else {
             pendingDeepLink = deepLink
             return
         }
 
-        guard let profileId = profileManager.resolve(deepLink) else { return }
+        @Dependency(\.defaultDatabase) var database
+        @Dependency(\.glistenLog) var log
+
+        let profiles = log.withErrorLogging(.database, "The deep link profile read failed. The link does nothing.") {
+            try database.read { db in try Profile.inListOrder.fetchAll(db) }
+        } ?? []
+        guard let profileId = deepLink.profileID(in: profiles) else { return }
         navigationStore.navigateToProfile(id: profileId)
     }
 

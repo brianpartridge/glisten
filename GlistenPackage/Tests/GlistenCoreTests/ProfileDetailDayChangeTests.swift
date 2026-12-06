@@ -55,7 +55,7 @@ struct ProfileDetailDayChangeTests {
     /// A profile whose birthday is not near the reference date.
     private func makeProfile(_ manager: ProfileManager, birthday: Date = day(-100, hour: 0)) -> Profile {
         let profile = Profile(name: "Emma", birthday: birthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         return profile
     }
 

@@ -103,13 +103,12 @@ public final class ProfileListViewModel {
         let calendar: Calendar
     }
 
-    /// The profiles for navigation, the selection, and the pager. This is not a fetch on
-    /// purpose. After the create sheet saves a profile, `profileCreated` selects it and the
-    /// pager makes its page in the same run loop. A fetch value arrives later, so the pager
-    /// would have no page for the new profile. `ProfileManager` reloads `profiles` right after
-    /// its own writes and after each committed change to the profiles table, also from iCloud
-    /// sync.
-    public var profiles: [Profile] { profileManager.profiles }
+    /// The profiles for navigation, the selection, and the pager. The fetch observes the
+    /// profiles table, also changes from iCloud sync. A value arrives after the commit, so after
+    /// the create sheet saves a profile, `profileCreated` loads the fetch again before it selects
+    /// the profile. The pager then has a page for it.
+    @ObservationIgnored @FetchAll(Profile.inListOrder) public var profiles: [Profile]
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     public init(
         profileManager: ProfileManager,
@@ -155,7 +154,7 @@ public final class ProfileListViewModel {
                 self?.dismissCreationSheet()
             },
             onProfileCreated: { [weak self] profile in
-                self?.profileCreated(profile)
+                await self?.profileCreated(profile)
             },
             albumTitleProvider: albumTitleProvider,
             photoService: makePhotoService(),
@@ -163,9 +162,9 @@ public final class ProfileListViewModel {
         )
     }
 
-    /// A tap on a picker row. The rows come from a fetch, and `profiles` comes from the
-    /// manager, so a row of a deleted profile can show for a moment. A tap on it does nothing,
-    /// because the pager would have no page for it.
+    /// A tap on a picker row. The rows and `profiles` come from two fetches, so a row of a
+    /// deleted profile can show for a moment. A tap on it does nothing, because the pager would
+    /// have no page for it.
     public func rowTapped(_ row: Row) {
         navigateToProfile(id: row.profile.id)
     }
@@ -257,7 +256,13 @@ public final class ProfileListViewModel {
         }
     }
 
-    private func profileCreated(_ profile: Profile) {
-        profileSelected(profile)
+    /// Loads the profiles again, so the pager has a page for the new profile, then selects it.
+    /// A failed load is logged, and the profile is not selected.
+    private func profileCreated(_ profile: Profile) async {
+        let loaded: Void? = await log.withErrorLogging(.database, "The profile load after a create failed.") {
+            try await $profiles.load()
+        }
+        guard loaded != nil else { return }
+        navigateToProfile(id: profile.id)
     }
 }

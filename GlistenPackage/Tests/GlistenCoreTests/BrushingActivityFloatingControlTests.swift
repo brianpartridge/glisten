@@ -23,7 +23,7 @@ struct BrushingActivityFloatingControlTests {
     private func makeViewModel(time: BrushTime, controlStyle: BrushingControlStyle) -> BrushingActivityViewModel {
         let manager = ProfileManager()
         let profile = Profile(name: "Test", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         return withDependencies {
             $0.continuousClock = time.clock
             $0.date = DateGenerator { time.now }

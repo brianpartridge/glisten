@@ -29,9 +29,8 @@ struct BootstrapDatabaseIsolationTests {
             @Dependency(\.defaultDatabase) var database
             #expect(database.path == ":memory:")
 
-            let manager = ProfileManager()
-            manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
-            #expect(manager.profiles.map(\.name) == ["Emma"])
+            insertProfile(Profile(name: "Emma", birthday: testBirthday))
+            #expect(allProfiles().map(\.name) == ["Emma"])
         }
 
         let after = try temporaryDatabaseFiles()
@@ -95,14 +94,13 @@ struct LegacyMigrationTests {
         try $0.bootstrapDatabase()
     })
     func importsProfilesAndEventsFromKeyValueStore() {
-        let manager = ProfileManager()
 
-        #expect(manager.profiles.count == 1)
-        let profile = manager.getProfile(by: legacyProfileID)
+        #expect(allProfiles().count == 1)
+        let profile = storedProfile(legacyProfileID)
         #expect(profile?.name == "Legacy Emma")
         #expect(profile?.tintColor == .pink)
         #expect(profile?.selectedAlbumIdentifier == "album-1")
-        #expect(Set(manager.events(for: legacyProfileID).map(\.id)) == Set(legacyEventIDs))
+        #expect(Set(storedEvents(for: legacyProfileID).map(\.id)) == Set(legacyEventIDs))
     }
 
     @Test(.dependencies {
@@ -111,17 +109,15 @@ struct LegacyMigrationTests {
         try $0.bootstrapDatabase()
     })
     func legacyProfileWithoutBirthdayGetsTheConfiguredDate() throws {
-        let manager = ProfileManager()
 
-        let profile = try #require(manager.getProfile(by: legacyProfileID))
+        let profile = try #require(storedProfile(legacyProfileID))
         #expect(profile.birthday == testNow)
     }
 
     @Test(.dependencies { try $0.bootstrapDatabase() })
     func importsNothingFromEmptyKeyValueStore() {
-        let manager = ProfileManager()
 
-        #expect(manager.profiles.isEmpty)
+        #expect(allProfiles().isEmpty)
     }
 }
 
@@ -140,7 +136,7 @@ struct KeyValueStoreIsolationTests {
 
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let calendar = testCalendar
         let now = testNow
         for offset in -3 ... -1 {

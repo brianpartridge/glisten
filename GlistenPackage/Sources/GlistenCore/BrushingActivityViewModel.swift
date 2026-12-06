@@ -454,7 +454,7 @@ public final class BrushingActivityViewModel {
             streakMessage: state.completionStreakMessage
         )
 
-        notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
+        notificationScheduler.rescheduleAll(readingFrom: database, log: log)
         onBrushingCompleted?()
     }
 }

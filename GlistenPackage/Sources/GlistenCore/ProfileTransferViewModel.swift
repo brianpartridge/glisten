@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 // MARK: - FileDocument
 
 /// A backup package for the file exporter. It gives the package folder that
-/// `ProfileManager.writeBackup` wrote. The app never opens a backup as a document.
+/// `DataTransfer.writeBackup` wrote. The app never opens a backup as a document.
 public struct GlistenBackupDocument: FileDocument {
     public static var readableContentTypes: [UTType] { [.glistenBackup] }
 
@@ -57,8 +57,8 @@ public final class ProfileTransferViewModel {
 
         /// The number of profiles that the last backup or restore wrote. The screen shows it
         /// only in a result message, so it is set by the action, not read live: a backup uses
-        /// the count in its manifest, and a restore reads `ProfileManager.profiles`, which the
-        /// manager reloads in the same run loop as the restore.
+        /// the count in its manifest, and a restore uses the profile count of the file in its
+        /// `DataTransfer.ImportResult`.
         public var profileCount: Int = 0
         public var activeDialog: ActiveDialog?
         public var importSummary: ImportSummary?
@@ -104,7 +104,6 @@ public final class ProfileTransferViewModel {
     @ObservationIgnored private var exportDirectory: URL?
     @ObservationIgnored private var pickedDirectory: URL?
 
-    private let profileManager: ProfileManager
     private let dismiss: () -> Void
     private let notificationScheduler: any NotificationScheduler
     private let appVersion: String
@@ -117,6 +116,7 @@ public final class ProfileTransferViewModel {
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     /// - Parameters:
     ///   - notificationScheduler: Reschedules the brushing reminders after an import, so the
@@ -133,7 +133,6 @@ public final class ProfileTransferViewModel {
     ///     changes, so the restore starts from the newest data. If it fails, the restore still
     ///     runs, and the result message warns that other devices can add back recent changes.
     public init(
-        profileManager: ProfileManager,
         dismiss: @escaping () -> Void,
         notificationScheduler: any NotificationScheduler,
         appVersion: String,
@@ -144,7 +143,6 @@ public final class ProfileTransferViewModel {
         readFile: @escaping (URL) throws -> Data = ProfileTransferViewModel.readSecurityScopedFile(at:),
         syncBeforeRestore: (@MainActor () async throws -> Void)? = nil
     ) {
-        self.profileManager = profileManager
         self.dismiss = dismiss
         self.notificationScheduler = notificationScheduler
         self.appVersion = appVersion
@@ -281,8 +279,7 @@ public final class ProfileTransferViewModel {
             // The sync engine keeps running. Each import writes its safety backup and the
             // restore in one write transaction, so no sync write can commit between them.
             let result = try runImport(pendingImport)
-            profileManager.loadProfiles()
-            notificationScheduler.rescheduleAll(profiles: profileManager.profiles)
+            notificationScheduler.rescheduleAll(readingFrom: database, log: log)
             state.profileCount = result.profileCount
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "

@@ -23,7 +23,7 @@ struct BrushingActivityPhotoStatusTests {
     ) -> BrushingActivityViewModel {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumIdentifier)
-        manager.addProfile(profile)
+        insertProfile(profile)
         return BrushingActivityViewModel(
             profileManager: manager,
             profile: profile,

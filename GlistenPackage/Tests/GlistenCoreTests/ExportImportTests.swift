@@ -47,7 +47,7 @@ struct ExportImportTests {
     /// Two profiles with each kind of data that a profile owns.
     @discardableResult
     private func seed(_ manager: ProfileManager) -> (brush: BrushingEvent, keeper: BrushingEvent) {
-        manager.addProfile(Profile(
+        insertProfile(Profile(
             id: emmaID,
             name: "Emma",
             birthday: Fixed.birthday,
@@ -64,7 +64,7 @@ struct ExportImportTests {
             StreakMilestoneCalculations.Record(milestone: 7, streakStart: Fixed.streakStart),
             for: emmaID
         )
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
         let brush = BrushingEvent(profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
         let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
@@ -101,7 +101,7 @@ struct ExportImportTests {
         let data = try DataTransfer.exportData(from: currentDatabase)
 
         // Change the database, so the import must replace everything.
-        manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
+        insertProfile(Profile(name: "Extra", birthday: testBirthday))
         deleteEvent(seeded.keeper)
         setMilestoneRecord(.none, for: emmaID)
 
@@ -121,11 +121,11 @@ struct ExportImportTests {
         let data = try DataTransfer.exportData(from: currentDatabase)
         try DataTransfer.importExport(data)
 
-        #expect(manager.tokenBalance(for: emmaID) == 3)
-        #expect(manager.tokenBalance(for: noahID) == 3)
-        let emmaEvents = manager.events(for: emmaID)
+        #expect(storedTokenBalance(for: emmaID) == 3)
+        #expect(storedTokenBalance(for: noahID) == 3)
+        let emmaEvents = storedEvents(for: emmaID)
         #expect(emmaEvents.filter(\.isStreakKeeper).map(\.id) == [seeded.keeper.id])
-        let links = Set(manager.ledgerEntries(for: emmaID).compactMap(\.brushingEventID))
+        let links = Set(storedLedgerEntries(for: emmaID).compactMap(\.brushingEventID))
         #expect(links == [seeded.brush.id, seeded.keeper.id])
         #expect(milestoneRecord(for: emmaID) == StreakMilestoneCalculations.Record(
             milestone: 7,
@@ -139,7 +139,7 @@ struct ExportImportTests {
         let manager = ProfileManager()
         seed(manager)
         let data = try DataTransfer.exportData(from: currentDatabase)
-        manager.addProfile(Profile(name: "Extra", birthday: testBirthday))
+        insertProfile(Profile(name: "Extra", birthday: testBirthday))
 
         let result = try DataTransfer.importExport(data)
 
@@ -255,7 +255,7 @@ struct ExportImportTests {
         }
 
         #expect(try DatabaseContents.read() == before)
-        #expect(manager.profiles.count == 2)
+        #expect(allProfiles().count == 2)
     }
 
     @Test

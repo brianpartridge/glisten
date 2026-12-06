@@ -13,53 +13,68 @@ import DependenciesTestSupport
 struct AppRouterTests {
 
     @Test func handleIncomingURLSelectsResolvedProfile() {
-        let profileManager = ProfileManager()
         let navigationStore = NavigationStore()
         let router = AppRouter()
         let firstProfile = Profile(name: "Emma", birthday: testBirthday)
         let secondProfile = Profile(name: "Liam", birthday: testBirthday)
-        profileManager.addProfile(firstProfile)
-        profileManager.addProfile(secondProfile)
+        insertProfile(firstProfile)
+        insertProfile(secondProfile)
         navigationStore.navigateToProfile(id: firstProfile.id)
-        router.connect(profileManager: profileManager, navigationStore: navigationStore)
+        router.connect(navigationStore: navigationStore)
         router.handleIncomingURL(URL(string: "glisten:/profile/\(secondProfile.id.uuidString)")!)
         #expect(navigationStore.selectedProfileId == secondProfile.id)
     }
 
     @Test func invalidURLLeavesCurrentSelectionUnchanged() {
-        let profileManager = ProfileManager()
         let navigationStore = NavigationStore()
         let router = AppRouter()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        profileManager.addProfile(profile)
+        insertProfile(profile)
         navigationStore.navigateToProfile(id: profile.id)
-        router.connect(profileManager: profileManager, navigationStore: navigationStore)
+        router.connect(navigationStore: navigationStore)
         router.handleIncomingURL(URL(string: "glisten:/unknown/\(profile.id.uuidString)")!)
         #expect(navigationStore.selectedProfileId == profile.id)
     }
 
     @Test func pendingDeepLinkAppliesAfterConnect() {
-        let profileManager = ProfileManager()
         let navigationStore = NavigationStore()
         let router = AppRouter()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        profileManager.addProfile(profile)
+        insertProfile(profile)
         router.handle(.profileDetail(identifier: profile.id.uuidString))
-        router.connect(profileManager: profileManager, navigationStore: navigationStore)
+        router.connect(navigationStore: navigationStore)
         #expect(navigationStore.selectedProfileId == profile.id)
     }
 
     @Test func notificationUserInfoSelectsResolvedProfile() {
-        let profileManager = ProfileManager()
         let navigationStore = NavigationStore()
         let router = AppRouter()
         let firstProfile = Profile(name: "Emma", birthday: testBirthday)
         let secondProfile = Profile(name: "Liam", birthday: testBirthday)
-        profileManager.addProfile(firstProfile)
-        profileManager.addProfile(secondProfile)
+        insertProfile(firstProfile)
+        insertProfile(secondProfile)
         navigationStore.navigateToProfile(id: firstProfile.id)
-        router.connect(profileManager: profileManager, navigationStore: navigationStore)
+        router.connect(navigationStore: navigationStore)
         router.handleNotificationUserInfo(RealNotificationScheduler.notificationUserInfo(profileId: secondProfile.id, period: "morning"))
         #expect(navigationStore.selectedProfileId == secondProfile.id)
+    }
+
+    /// The router reads the database at the link, so a profile that was just written opens.
+    @Test func linkToAProfileWrittenJustBeforeOpensIt() {
+        let navigationStore = NavigationStore()
+        let router = AppRouter()
+        router.connect(navigationStore: navigationStore)
+        let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
+        insertProfile(profile)
+        router.handle(.profileDetail(identifier: "emma"))
+        #expect(navigationStore.selectedProfileId == profile.id)
+    }
+
+    @Test func linkToAnUnknownProfileDoesNothing() {
+        let navigationStore = NavigationStore()
+        let router = AppRouter()
+        router.connect(navigationStore: navigationStore)
+        router.handle(.profileDetail(identifier: "unknown"))
+        #expect(navigationStore.selectedProfileId == nil)
     }
 }

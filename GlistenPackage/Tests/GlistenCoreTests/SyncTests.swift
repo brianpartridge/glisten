@@ -872,12 +872,7 @@ struct SyncPauseTests {
         let data: Data
         let package: URL
         do {
-            let sourceManager = withDependencies {
-                $0.defaultDatabase = source.database
-            } operation: {
-                ProfileManager()
-            }
-            sourceManager.addProfile(Profile(id: profileID, name: "Restored", birthday: testBirthday))
+            insertProfile(Profile(id: profileID, name: "Restored", birthday: testBirthday), into: source.database)
             insertEvent(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow), into: source.database)
             insertLedgerEntries([
                 TokenLedgerEntry(
@@ -904,17 +899,11 @@ struct SyncPauseTests {
         try await engine.start()
         defer { engine.stop() }
         #expect(controller.isRunning)
-        let manager = withDependencies {
-            $0.defaultDatabase = synced.database
-        } operation: {
-            ProfileManager()
-        }
         let safety = synced.directory.url.appending(path: "Pre-Import Backups")
         let vm = withDependencies {
             $0.defaultDatabase = synced.database
         } operation: {
             ProfileTransferViewModel(
-                profileManager: manager,
                 dismiss: {},
                 notificationScheduler: FakeNotificationScheduler(),
                 appVersion: "1.0",
@@ -930,7 +919,8 @@ struct SyncPauseTests {
         await vm.importConfirmed()
 
         #expect(vm.state.isError == false)
-        #expect(manager.profiles.map(\.id) == [profileID])
+        let restoredIDs = try await synced.database.read { db in try Profile.inListOrder.fetchAll(db) }.map(\.id)
+        #expect(restoredIDs == [profileID])
         #expect(probe.recorded == [true])
         #expect(engine.isRunning)
         #expect(try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix).count == 1)
@@ -1026,19 +1016,10 @@ struct RestoreSafetyBackupTests {
     private let syncedID = UUID(-32)
     private let restoredID = UUID(-33)
 
-    private func makeManager(_ synced: SyncedDatabase) -> ProfileManager {
-        withDependencies {
-            $0.defaultDatabase = synced.database
-        } operation: {
-            ProfileManager()
-        }
-    }
-
     /// A JSON export and a backup package that hold only the restored profile.
     private func restoreSource() throws -> (source: SyncedDatabase, data: Data, package: URL) {
         let source = try SyncedDatabase()
-        let manager = makeManager(source)
-        manager.addProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday))
+        insertProfile(Profile(id: restoredID, name: "Restored", birthday: testBirthday), into: source.database)
         let package = try DataTransfer.writeBackup(
             of: source.database,
             to: source.directory.url.appending(path: "Picked.glistenbackup"),
@@ -1053,7 +1034,6 @@ struct RestoreSafetyBackupTests {
         json: Bool,
         data: Data,
         package: URL,
-        into manager: ProfileManager,
         in synced: SyncedDatabase
     ) throws -> URL {
         let safety = synced.directory.url.appending(path: "Pre-Import Backups")
@@ -1095,8 +1075,7 @@ struct RestoreSafetyBackupTests {
         defer { synced.remove() }
         let (source, data, package) = try restoreSource()
         defer { source.remove() }
-        let manager = makeManager(synced)
-        manager.addProfile(Profile(id: liveID, name: "Live", birthday: testBirthday))
+        insertProfile(Profile(id: liveID, name: "Live", birthday: testBirthday), into: synced.database)
         let syncedProfile = Profile(id: syncedID, name: "From iCloud", birthday: testBirthday)
         let syncWrite = Mutex<Result<Void, any Error>?>(nil)
         synced.database.asyncWrite { db in
@@ -1105,7 +1084,7 @@ struct RestoreSafetyBackupTests {
             syncWrite.withLock { $0 = result }
         }
 
-        let safetyBackup = try importFile(json: json, data: data, package: package, into: manager, in: synced)
+        let safetyBackup = try importFile(json: json, data: data, package: package, in: synced)
 
         #expect(syncWrite.withLock { (try? $0?.get()) != nil })
         #expect(try stagedProfileIDs(safetyBackup, in: synced) == [liveID, syncedID])
@@ -1167,8 +1146,7 @@ struct RestoreSafetyBackupTests {
         defer { synced.remove() }
         let (source, data, package) = try restoreSource()
         defer { source.remove() }
-        let manager = makeManager(synced)
-        manager.addProfile(Profile(id: liveID, name: "Live", birthday: testBirthday))
+        insertProfile(Profile(id: liveID, name: "Live", birthday: testBirthday), into: synced.database)
         try synced.database.writeWithoutTransaction { db in
             try db.execute(sql: """
                 CREATE TEMP TRIGGER glistenTestFail BEFORE INSERT ON profiles
@@ -1177,7 +1155,7 @@ struct RestoreSafetyBackupTests {
         }
 
         #expect(throws: (any Error).self) {
-            try importFile(json: json, data: data, package: package, into: manager, in: synced)
+            try importFile(json: json, data: data, package: package, in: synced)
         }
 
         #expect(try liveProfileIDs(synced) == [liveID])
@@ -1479,7 +1457,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
 
         let backup = try #require(try write(manager, in: directory.url, at: testNow))
 
@@ -1491,7 +1469,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         _ = try write(manager, in: directory.url, at: testNow)
 
         #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
@@ -1503,7 +1481,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
 
         for day in 0..<9 {
@@ -1534,17 +1512,17 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         for day in 0..<BackupPackage.automaticBackupLimit {
             _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
         }
         let before = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
         #expect(before.count == BackupPackage.automaticBackupLimit)
 
-        // Delete with no reload of the cache, as a sync delete does before the observation runs.
+        // Delete all profiles, as a sync delete does.
         @Dependency(\.defaultDatabase) var database
         try database.write { db in try Profile.delete().execute(db) }
-        #expect(manager.profiles.count == 1)
+        #expect(allProfiles().isEmpty)
 
         let later = testNow.addingTimeInterval(Double(BackupPackage.automaticBackupLimit) * 24 * 3600)
         #expect(try write(manager, in: directory.url, at: later) == nil)
@@ -1559,7 +1537,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         _ = try write(manager, in: directory.url, at: testNow)
         let later = testNow.addingTimeInterval(24 * 3600)
         let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
@@ -1580,7 +1558,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         let limit = BackupPackage.automaticBackupLimit
         for day in 0..<limit {
             #expect(try write(manager, in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
@@ -1608,7 +1586,7 @@ struct AutomaticBackupTests {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let manager = ProfileManager()
-        manager.addProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(name: "Emma", birthday: testBirthday))
         _ = try write(manager, in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
 
         #expect(try write(manager, in: directory.url, at: testNow) != nil)

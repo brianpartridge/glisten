@@ -25,7 +25,7 @@ struct ProfileDetailBrushingNavigationTests {
     ) -> ProfileDetailViewModel {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let model = ProfileDetailViewModel(
             profileManager: manager,
             profileId: profile.id,
@@ -211,7 +211,7 @@ struct ProfileDetailBrushingNavigationTests {
         })
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let listVM = ProfileListViewModel(
             profileManager: manager,
             navigationStore: NavigationStore(),

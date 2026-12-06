@@ -29,7 +29,7 @@ struct RewardsShopViewModelTests {
     ) -> (ProfileManager, Profile) {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let today = calendar.startOfDay(for: now)
         for offset in completedDayOffsets {
             let day = calendar.date(byAdding: .day, value: offset, to: today)!
@@ -156,7 +156,7 @@ struct RewardsShopViewModelTests {
         vm.itemTapped(.streakKeeper)
         vm.cancelConfirmation()
         #expect(vm.state.confirmation == nil)
-        #expect(manager.tokenBalance(for: profile.id) == 60)
+        #expect(storedTokenBalance(for: profile.id) == 60)
     }
 
     // MARK: - Purchase
@@ -175,7 +175,7 @@ struct RewardsShopViewModelTests {
         #expect(vm.state.purchaseResult == .init(title: "Streak saved!", message: "Your streak is back to 4 days."))
         #expect(vm.state.errorMessage == nil)
         #expect(purchased == [.streakKeeper])
-        #expect(StreakCalculations.currentStreak(from: manager.events(for: profile.id), referenceDate: now, calendar: calendar) == 4)
+        #expect(StreakCalculations.currentStreak(from: storedEvents(for: profile.id), referenceDate: now, calendar: calendar) == 4)
         // Item is no longer purchasable.
         #expect(vm.state.items.first?.isPurchasable == false)
     }
@@ -185,7 +185,7 @@ struct RewardsShopViewModelTests {
         let vm = makeVM(manager, profile)
         vm.confirmPurchase()
         #expect(vm.state.purchaseResult == nil)
-        #expect(manager.tokenBalance(for: profile.id) == 60)
+        #expect(storedTokenBalance(for: profile.id) == 60)
     }
 
     @Test func purchaseFailsGracefullyWhenTokensSpentElsewhere() async throws {
@@ -257,7 +257,7 @@ struct RewardsShopViewModelTests {
     @Test func brushWithoutProfileChangeUpdatesTheAvailability() async throws {
         let (manager, profile) = makeManager(completedDayOffsets: [-4, -3, -2], tokens: 60)
         let vm = makeVM(manager, profile)
-        let profilesBefore = manager.profiles
+        let profilesBefore = allProfiles()
         #expect(vm.state.items.first?.isPurchasable == true)
 
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
@@ -274,7 +274,7 @@ struct RewardsShopViewModelTests {
         }
         try await vm.$activity.load()
 
-        #expect(manager.profiles == profilesBefore)
+        #expect(allProfiles() == profilesBefore)
         #expect(vm.state.items.first?.availability == .unavailable(reason: "No streak to save right now."))
     }
 

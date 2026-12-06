@@ -87,9 +87,8 @@ struct LastCelebratedMilestoneColumnTests {
 
     @Test func writesReadAndWriteTheColumns() throws {
         @Dependency(\.defaultDatabase) var database
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         #expect(milestoneRecord(for: profile.id) == .none)
 
         setMilestoneRecord(record(14, -20), for: profile.id)
@@ -101,15 +100,14 @@ struct LastCelebratedMilestoneColumnTests {
     }
 
     @Test func updateProfileKeepsTheStoredMilestone() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         setMilestoneRecord(record(7, -9), for: profile.id)
 
         // The edit screen saves a new Profile value that has the default.
-        manager.updateProfile(Profile(id: profile.id, name: "Emma Rose", birthday: testBirthday))
+        updateProfile(Profile(id: profile.id, name: "Emma Rose", birthday: testBirthday))
 
-        #expect(manager.getProfile(by: profile.id)?.name == "Emma Rose")
+        #expect(storedProfile(profile.id)?.name == "Emma Rose")
         #expect(milestoneRecord(for: profile.id) == record(7, -9))
     }
 
@@ -151,7 +149,7 @@ struct StreakMilestoneEvaluateTests {
     @Test func storesTheRecordAndReturnsTheMilestone() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-2 ... 0, to: profile.id, in: manager)
 
         let milestone = try evaluate(profile.id)
@@ -176,7 +174,7 @@ struct StreakMilestoneEvaluateTests {
     @Test func repairedGapHidesAnOldMilestoneAndStoresIt() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // Days -8 to -2 are the broken 7-day streak. Day -1 is the repaired gap.
         addCompleteDays(-8 ... 0, to: profile.id, in: manager)
 
@@ -189,7 +187,7 @@ struct StreakMilestoneEvaluateTests {
     @Test func repairedGapThatIsNoLongerCompleteRestoresNothing() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-10 ... -4, to: profile.id, in: manager)
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
         addCompleteDays(-2 ... 0, to: profile.id, in: manager)
@@ -205,7 +203,7 @@ struct StreakMilestoneEvaluateTests {
     @Test func repairedGapThatTheCurrentStreakNoLongerHoldsRestoresNothing() throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-12 ... -5, to: profile.id, in: manager)
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
         addCompleteDays(-2 ... 0, to: profile.id, in: manager)
@@ -347,7 +345,6 @@ private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
 })
 struct LastCelebratedMilestoneCarryOverTests {
     @Test func migrationCopiesTheStoredMilestone() {
-        let manager = ProfileManager()
 
         // The old record goes to the most recent run of complete days.
         #expect(milestoneRecord(for: carriedProfileID) == record(14, -1))
@@ -355,10 +352,9 @@ struct LastCelebratedMilestoneCarryOverTests {
     }
 
     @Test func legacyImportKeepsAllFieldsWithAllMigrationsApplied() throws {
-        let manager = ProfileManager()
 
-        #expect(manager.profiles.count == 2)
-        let profile = try #require(manager.getProfile(by: carriedProfileID))
+        #expect(allProfiles().count == 2)
+        let profile = try #require(storedProfile(carriedProfileID))
         #expect(profile.name == "Carried")
         #expect(profile.imageRevealStyle == .fade)
         #expect(profile.tintColor == .green)
@@ -367,10 +363,10 @@ struct LastCelebratedMilestoneCarryOverTests {
             morningEnabled: true, morningHour: 6, morningMinute: 45,
             eveningEnabled: false, eveningHour: 19, eveningMinute: 30
         ))
-        let events = manager.events(for: otherProfileID)
+        let events = storedEvents(for: otherProfileID)
         #expect(events.map(\.photoLocalIdentifier) == ["photo-1"])
         #expect(events.map(\.isStreakKeeper) == [false])
-        #expect(manager.events(for: carriedProfileID).count == 3)
+        #expect(storedEvents(for: carriedProfileID).count == 3)
     }
 }
 
@@ -402,7 +398,7 @@ struct ProfileDetailMilestoneTests {
         let manager = ProfileManager()
         let birthday = utcCalendar.date(byAdding: .year, value: -6, to: referenceNow)!
         let profile = Profile(name: "Emma", birthday: birthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-2 ... -1, to: profile.id, in: manager)
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(0, hour: 8)))
 
@@ -418,7 +414,7 @@ struct ProfileDetailMilestoneTests {
     @Test func viewingABrokenStreakKeepsTheRecord() {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-40 ... -2, to: profile.id, in: manager)
         setMilestoneRecord(record(30, -40), for: profile.id)
 
@@ -431,7 +427,7 @@ struct ProfileDetailMilestoneTests {
     @Test func streakKeeperRestoreDoesNotRepeatAnOldMilestone() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // A 79-day streak ends two days ago. Yesterday is missed.
         addCompleteDays(-80 ... -2, to: profile.id, in: manager)
         setMilestoneRecord(record(30, -80), for: profile.id)
@@ -456,7 +452,7 @@ struct ProfileDetailMilestoneTests {
     @Test func streakKeeperRestoreAfterSyncedEventsDoesNotRepeatAnOldMilestone() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let viewModel = makeViewModel(manager, profile)
         #expect(viewModel.state.currentStreak == 0)
 
@@ -481,7 +477,7 @@ struct ProfileDetailMilestoneTests {
     @Test func purchaseCheckUsesTheGapDayStateOfTheRedemption() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-8 ... -2, to: profile.id, in: manager)
         addTokens(manager, profile)
         let viewModel = makeViewModel(manager, profile)
@@ -500,7 +496,7 @@ struct ProfileDetailMilestoneTests {
     @Test func streakKeeperRestoreAfterBrushingTodayDoesNotRepeatAnOldMilestone() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         addCompleteDays(-80 ... -2, to: profile.id, in: manager)
         setMilestoneRecord(record(30, -80), for: profile.id)
         addTokens(manager, profile)
@@ -527,7 +523,7 @@ struct ProfileDetailMilestoneTests {
     @Test func streakKeeperRestoreAfterARebuiltMilestoneDoesNotRepeatAnOldMilestone() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // A 40-day streak, one missed day, then a new 3-day run that celebrated 3.
         addCompleteDays(-44 ... -5, to: profile.id, in: manager)
         addCompleteDays(-3 ... -1, to: profile.id, in: manager)
@@ -548,7 +544,7 @@ struct ProfileDetailMilestoneTests {
     @Test func streakKeeperRestoreThatReachesANewMilestoneShowsIt() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // A 5-day streak that celebrated 3, one missed day, then one complete day.
         addCompleteDays(-7 ... -3, to: profile.id, in: manager)
         addCompleteDays(-1 ... -1, to: profile.id, in: manager)
@@ -568,7 +564,7 @@ struct ProfileDetailMilestoneTests {
     @Test func realLossAndRebuildCelebratesEachMilestoneAgain() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         // A 10-day streak that celebrated 7 ends three days ago. Two days are missed, so a
         // Streak Keeper cannot repair it.
         addCompleteDays(-12 ... -3, to: profile.id, in: manager)
@@ -643,7 +639,7 @@ struct ProfileDetailMilestoneReviewTests {
     @Test func historyBackfillAfterABrokenStreakCelebratesTheRebuiltRun() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let clock = TestClock(day(-10, hour: 8))
         try await withDependencies {
             $0.date = DateGenerator { clock.now }
@@ -675,7 +671,7 @@ struct ProfileDetailMilestoneReviewTests {
     @Test func consecutiveStreakKeeperPurchasesCelebrateANewMilestone() async throws {
         let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
-        manager.addProfile(profile)
+        insertProfile(profile)
         let clock = TestClock(day(-9, hour: 8))
         try await withDependencies {
             $0.date = DateGenerator { clock.now }

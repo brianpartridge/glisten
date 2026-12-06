@@ -38,8 +38,8 @@ struct BackupDiffRestoreTests {
     private let entry2ID = UUID(-22)
 
     private func seed(_ manager: ProfileManager) {
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday, selectedAlbumIdentifier: "album-1"))
-        manager.addProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday, selectedAlbumIdentifier: "album-1"))
+        insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
         insertEvent(BrushingEvent(id: event2ID, profileID: noahID, timestamp: Fixed.brush2))
         insertLedgerEntries([
@@ -112,9 +112,9 @@ struct BackupDiffRestoreTests {
         let package = try writeBackup(manager, in: directory)
 
         // After the backup: a new profile, a renamed profile, a deleted event.
-        manager.addProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
+        insertProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(id: event3ID, profileID: liamID, timestamp: Fixed.brush3))
-        _ = manager.updateProfile(id: emmaID, with: ProfileEdit(
+        _ = updateProfile(id: emmaID, with: ProfileEdit(
             name: "Emma B",
             birthday: Fixed.birthday,
             avatarImageData: nil,
@@ -123,7 +123,7 @@ struct BackupDiffRestoreTests {
             tintColor: .blue,
             brushingReminder: .default
         ))
-        deleteEvent(try #require(manager.events(for: noahID).first))
+        deleteEvent(try #require(storedEvents(for: noahID).first))
 
         try importBackup(manager, package, in: directory)
 
@@ -141,7 +141,7 @@ struct BackupDiffRestoreTests {
         seed(manager)
         let package = try writeBackup(manager, in: directory)
 
-        _ = manager.updateProfile(id: noahID, with: ProfileEdit(
+        _ = updateProfile(id: noahID, with: ProfileEdit(
             name: "Noah B",
             birthday: Fixed.birthday,
             avatarImageData: nil,
@@ -150,7 +150,7 @@ struct BackupDiffRestoreTests {
             tintColor: .blue,
             brushingReminder: .default
         ))
-        manager.addProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
+        insertProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
         try installWriteCounter()
 
         try importBackup(manager, package, in: directory)
@@ -184,7 +184,7 @@ struct BackupDiffRestoreTests {
         let package = try writeBackup(manager, in: directory)
 
         // The delete sets the link of entry 1 to NULL.
-        deleteEvent(try #require(manager.events(for: emmaID).first))
+        deleteEvent(try #require(storedEvents(for: emmaID).first))
         let unlinked = try database.read { try TokenLedgerEntry.find(entry1ID).fetchOne($0) }
         #expect(unlinked?.brushingEventID == nil)
 
@@ -192,7 +192,7 @@ struct BackupDiffRestoreTests {
 
         let entry = try database.read { try TokenLedgerEntry.find(entry1ID).fetchOne($0) }
         #expect(entry?.brushingEventID == event1ID)
-        #expect(manager.events(for: emmaID).map(\.id) == [event1ID])
+        #expect(storedEvents(for: emmaID).map(\.id) == [event1ID])
     }
 
     @Test
@@ -214,7 +214,7 @@ struct BackupDiffRestoreTests {
         let entry = try database.read { try TokenLedgerEntry.find(entry2ID).fetchOne($0) }
         #expect(entry != nil)
         #expect(entry?.brushingEventID == nil)
-        #expect(manager.events(for: noahID).map(\.id) == [event2ID])
+        #expect(storedEvents(for: noahID).map(\.id) == [event2ID])
     }
 
     @Test
@@ -286,7 +286,7 @@ struct BackupDiffRestoreTests {
         try database.write { db in
             try BrushingEvent.find(event1ID).update { $0.photoLocalIdentifier = #bind("photo-2") }.execute(db)
         }
-        manager.addProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
+        insertProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
         try installWriteCounter()
 
         try DataTransfer.importExport(data)
@@ -295,6 +295,6 @@ struct BackupDiffRestoreTests {
             "brushingEvents UPDATE \(event1ID.uuidString.lowercased())",
             "profiles DELETE \(liamID.uuidString.lowercased())"
         ])
-        #expect(manager.events(for: emmaID).first?.photoLocalIdentifier == "photo-1")
+        #expect(storedEvents(for: emmaID).first?.photoLocalIdentifier == "photo-1")
     }
 }

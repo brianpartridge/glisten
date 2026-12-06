@@ -30,7 +30,7 @@ struct BrushingActivityViewModelTimerTests {
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil
     ) -> BrushingActivityViewModel {
         let mgr = manager ?? ProfileManager()
-        if manager == nil { mgr.addProfile(profile) }
+        if manager == nil { insertProfile(profile) }
         return withDependencies {
             $0.continuousClock = time.clock
             $0.date = DateGenerator { time.now }
@@ -209,7 +209,7 @@ struct BrushingActivityViewModelTimerTests {
             let sounds = FakeSoundManager()
             let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday)
-            manager.addProfile(profile)
+            insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
@@ -223,7 +223,7 @@ struct BrushingActivityViewModelTimerTests {
             await time.advance(seconds: 3)
             await time.advance(seconds: 4)
             #expect(vm.state.brushingState == .brushing(elapsed: 4))
-            #expect(manager.events(for: profile.id).isEmpty)
+            #expect(storedEvents(for: profile.id).isEmpty)
 
             await time.advance(seconds: 1)
             #expect(vm.state.brushingState == .completed)
@@ -232,17 +232,17 @@ struct BrushingActivityViewModelTimerTests {
             #expect(sounds.playedSounds.last == .completed)
             #expect(sounds.calls.contains(.stopBackgroundMusic))
 
-            let events = manager.events(for: profile.id)
+            let events = storedEvents(for: profile.id)
             #expect(events.count == 1)
             #expect(events.first?.timestamp == time.now)
-            #expect(manager.tokenBalance(for: profile.id) == 1)
+            #expect(storedTokenBalance(for: profile.id) == 1)
             #expect(vm.state.tokensEarnedThisSession == 1)
             #expect(completedCount == 1)
 
             // The view still forwards state changes; that must not save a second event.
             vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
             await time.advance(seconds: 5)
-            #expect(manager.events(for: profile.id).count == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
             #expect(completedCount == 1)
             #expect(sounds.playedSounds.filter { $0 == .completed }.count == 1)
 
@@ -255,7 +255,7 @@ struct BrushingActivityViewModelTimerTests {
             let time = BrushTime()
             let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
-            manager.addProfile(profile)
+            insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
@@ -271,11 +271,11 @@ struct BrushingActivityViewModelTimerTests {
             #expect(vm.state.brushingState == .completed)
             #expect(vm.state.imagePresentation == .scaledFullScreenImage)
             #expect(completedCount == 1)
-            #expect(manager.events(for: profile.id).count == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
 
             await time.advance(seconds: 5)
             #expect(completedCount == 1)
-            #expect(manager.events(for: profile.id).count == 1)
+            #expect(storedEvents(for: profile.id).count == 1)
 
             vm.viewDisappeared()
         }

@@ -24,7 +24,7 @@ struct AlbumAvailabilityTests {
 
     private func makeDetail(_ availability: AlbumAvailability) -> (ProfileManager, ProfileDetailViewModel) {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumID))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumID))
         let photos = FakePhotoService(albumAvailabilities: [albumID: availability])
         let model = ProfileDetailViewModel(
             profileManager: manager,
@@ -39,7 +39,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func missingAlbumShowsAMessageThatOpensTheParentalGate() async throws {
-        let (manager, model) = makeDetail(.notFound)
+        let (_, model) = makeDetail(.notFound)
         #expect(!model.state.statusMessages.contains { $0.id == "albumNotFound" })
         await model.albumCheckNeeded()
 
@@ -50,7 +50,7 @@ struct AlbumAvailabilityTests {
         model.statusMessageTapped(message)
 
         #expect(model.state.activeSheet == .parentalGate)
-        #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == albumID)
+        #expect(storedProfile(emmaID)?.selectedAlbumIdentifier == albumID)
     }
 
     @Test(arguments: [AlbumAvailability.available, .noAccess])
@@ -64,7 +64,7 @@ struct AlbumAvailabilityTests {
     @Test
     func noMessageWhenTheProfileHasNoAlbum() async {
         let manager = ProfileManager()
-        manager.addProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileManager: manager, profileId: emmaID, photoService: FakePhotoService())
         await model.albumCheckNeeded()
 
@@ -75,7 +75,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func editScreenSaysTheAlbumIsNotFoundAndKeepsTheIdentifier() async throws {
-        let (manager, model) = makeDetail(.notFound)
+        let (_, model) = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 
@@ -86,7 +86,7 @@ struct AlbumAvailabilityTests {
         edit.state.name = "Emma B"
         await edit.saveButtonTapped()
 
-        #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == albumID)
+        #expect(storedProfile(emmaID)?.selectedAlbumIdentifier == albumID)
     }
 
     @Test
@@ -100,7 +100,7 @@ struct AlbumAvailabilityTests {
 
     @Test
     func choosingAnAlbumClearsTheWarning() async throws {
-        let (manager, model) = makeDetail(.notFound)
+        let (_, model) = makeDetail(.notFound)
         model.editButtonTapped()
         let edit = try #require(model.editProfileViewModel)
 
@@ -108,6 +108,6 @@ struct AlbumAvailabilityTests {
         #expect(!edit.state.albumNotOnThisDevice)
         await edit.saveButtonTapped()
 
-        #expect(manager.getProfile(by: emmaID)?.selectedAlbumIdentifier == "album-here")
+        #expect(storedProfile(emmaID)?.selectedAlbumIdentifier == "album-here")
     }
 }

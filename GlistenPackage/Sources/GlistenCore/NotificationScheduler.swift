@@ -5,6 +5,7 @@
 
 import Foundation
 import Observation
+import SQLiteData
 import UserNotifications
 
 /// The result of `scheduleTestNotification(profileId:profileName:)`.
@@ -24,6 +25,19 @@ public protocol NotificationScheduler: AnyObject {
     func scheduleTestNotification(profileId: UUID, profileName: String) async -> TestNotificationResult
 }
 
+extension NotificationScheduler {
+    /// Reads the profiles one time, then reschedules all reminders. A caller runs it after its
+    /// own write, so the read has that write. A failed read is logged, and nothing changes.
+    public func rescheduleAll(readingFrom database: any DatabaseReader, log: GlistenLog) {
+        let profiles = log.withErrorLogging(.database, "The profile read for reminders failed.") {
+            try database.read { db in try Profile.inListOrder.fetchAll(db) }
+        }
+        if let profiles {
+            rescheduleAll(profiles: profiles)
+        }
+    }
+}
+
 /// Test and preview scheduler. It schedules nothing and records each call.
 ///
 /// It is `@Observable`, so a test can wait on a count with `Observations` and need not poll.
@@ -32,6 +46,8 @@ public final class FakeNotificationScheduler: NotificationScheduler {
     /// The value that `requestPermissionIfNeeded()` returns.
     public var permissionGranted: Bool
     public private(set) var rescheduleAllCallCount = 0
+    /// The profile ids of the last `rescheduleAll(profiles:)` call, in order.
+    public private(set) var rescheduledProfileIds: [UUID] = []
     public private(set) var removedProfileIds: [UUID] = []
     public private(set) var permissionRequestCount = 0
     public private(set) var testNotifications: [TestNotification] = []
@@ -50,6 +66,7 @@ public final class FakeNotificationScheduler: NotificationScheduler {
 
     public func rescheduleAll(profiles: [Profile]) {
         rescheduleAllCallCount += 1
+        rescheduledProfileIds = profiles.map(\.id)
     }
 
     public func removeNotifications(for profileId: UUID) {
