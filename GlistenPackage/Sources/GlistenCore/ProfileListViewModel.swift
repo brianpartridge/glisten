@@ -70,12 +70,10 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.refreshSignal) private var refreshSignal
-    /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) private var refreshTask: Task<Void, Never>?
     /// True after the first appearance of the list. The app makes this view model one time, so
     /// the init can run before a profile arrives from iCloud sync.
     @ObservationIgnored private var hasAppeared = false
-    /// The "now" of the rows. The init, `viewAppeared()`, and each refresh signal set it. A
+    /// The "now" of the rows. The init, `task()`, and each refresh signal set it. A
     /// database change does not set it. It is observed, so a new day makes the view read the
     /// rows again.
     private var refreshedAt = Date.distantPast
@@ -133,24 +131,27 @@ public final class ProfileListViewModel {
         autoSelectSingleProfile()
     }
 
-    deinit {
-        refreshTask?.cancel()
-    }
-
     // MARK: - Actions
 
-    /// Sets the "now" of the rows and starts one listener for day and app state changes. A
-    /// signal after midnight moves the streaks and counts to the new day.
-    public func viewAppeared() {
+    /// The view runs it with `.task`, and SwiftUI cancels it when the view goes away, for
+    /// example when the pager is pushed. It sets the "now" of the rows. At the first appearance
+    /// it loads the profiles and selects the only profile. Then each refresh signal sets the
+    /// "now" again until the cancel, so a signal after midnight moves the streaks and counts to
+    /// the new day.
+    public func task() async {
+        let signals = refreshSignal.signals()
         refreshedAt = now
-        startRefreshListener()
+        await firstAppearance()
+        for await _ in signals {
+            refreshedAt = now
+        }
     }
 
     /// Runs one time, when the list shows for the first time. The app makes this view model
     /// before onboarding ends, so one profile can arrive from iCloud sync after the init. This
     /// loads the profiles, then selects the only profile. A selection from a deep link stays.
     /// A failed load is logged, and nothing is selected.
-    public func firstAppearance() async {
+    private func firstAppearance() async {
         guard !hasAppeared else { return }
         hasAppeared = true
         let loaded: Void? = await log.withErrorLogging(.database, "The profile load at the first appearance failed.") {
@@ -245,17 +246,6 @@ public final class ProfileListViewModel {
     }
 
     // MARK: - Private
-
-    private func startRefreshListener() {
-        guard refreshTask == nil else { return }
-        let signals = refreshSignal.signals()
-        refreshTask = Task { [weak self] in
-            for await _ in signals {
-                guard let self else { return }
-                self.refreshedAt = self.now
-            }
-        }
-    }
 
     private func dismissCreationSheet() {
         state.activeSheet = nil

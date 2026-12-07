@@ -40,6 +40,7 @@ private func deleteEventOutside(id: UUID) throws {
 @Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
+    $0.continuousClock = ImmediateClock()
     try $0.bootstrapDatabase()
 })
 struct ProfileDetailFetchTests {
@@ -50,7 +51,6 @@ struct ProfileDetailFetchTests {
             profileId: profile.id,
             photoService: FakePhotoService()
         )
-        viewModel.viewAppeared()
         return (profile, viewModel)
     }
 
@@ -194,7 +194,7 @@ struct ProfileDetailFetchTests {
         )
         #expect(viewModel.state.tipParameters == .init(brushingEventCount: 0, hasReminders: false))
 
-        viewModel.viewAppeared()
+        await viewModel.task()
         #expect(sent.isEmpty)
 
         _ = try insertEventOutside(id: UUID(-1), profileID: profile.id, timestamp: .testDay(0, hour: 8))

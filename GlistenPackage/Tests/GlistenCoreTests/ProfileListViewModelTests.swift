@@ -284,7 +284,20 @@ struct ProfileListViewModelRowsCacheTests {
         return profile
     }
 
-    @Test func aSignalOnANewDayComputesTheRowsAgain() throws {
+    /// Runs `task()` as the view does, and waits until its listener can get a signal. The
+    /// caller cancels the task.
+    private func startTask(
+        _ vm: ProfileListViewModel,
+        signal: ControlledRefreshSignal
+    ) async throws -> Task<Void, Never> {
+        let task = Task { await vm.task() }
+        try await nextValue(of: signal.starts)
+        return task
+    }
+
+    /// The list goes away when the pager is pushed, and SwiftUI cancels its task. When the
+    /// list shows again, `task()` sets the "now" of the rows first.
+    @Test func taskOnANewDayComputesTheRowsAgain() async throws {
         _ = makeProfile(brushedOn: -1 ... -1)
         let date = MovableDate(.testDay(0, hour: 7))
         let signal = ControlledRefreshSignal()
@@ -293,13 +306,17 @@ struct ProfileListViewModelRowsCacheTests {
 
         // A later time on the same day keeps the streak.
         date.set(.testDay(0, hour: 19))
-        vm.viewAppeared()
+        let first = try await startTask(vm, signal: signal)
         #expect(try #require(vm.rows.first).currentStreak == 1)
+        first.cancel()
+        await first.value
 
         // Two days later the streak is broken, but only after a refresh.
         date.set(.testDay(2, hour: 7))
         #expect(try #require(vm.rows.first).currentStreak == 1)
-        vm.viewAppeared()
+        let second = try await startTask(vm, signal: signal)
+        defer { second.cancel() }
+        try await waitUntil { vm.rows.first?.currentStreak == 0 }
         #expect(try #require(vm.rows.first).currentStreak == 0)
     }
 
@@ -310,7 +327,8 @@ struct ProfileListViewModelRowsCacheTests {
         let date = MovableDate(.testDay(0, hour: 21))
         let signal = ControlledRefreshSignal()
         let vm = makeViewModel(date: date, signal: signal)
-        vm.viewAppeared()
+        let task = try await startTask(vm, signal: signal)
+        defer { task.cancel() }
         #expect(try #require(vm.rows.first).currentStreak == 2)
 
         date.set(.testDay(2, hour: 0) + 60)
@@ -320,12 +338,18 @@ struct ProfileListViewModelRowsCacheTests {
         #expect(try #require(vm.rows.first).brushCount == 4)
     }
 
-    @Test func viewAppearedStartsOneListener() {
+    /// SwiftUI cancels the task when the view goes away. The listener then ends.
+    @Test func aCancelEndsTheListener() async throws {
         let signal = ControlledRefreshSignal()
         let vm = makeViewModel(date: MovableDate(.testDay(0, hour: 7)), signal: signal)
-        vm.viewAppeared()
-        vm.viewAppeared()
+        let task = try await startTask(vm, signal: signal)
         #expect(signal.listenerCount == 1)
+
+        task.cancel()
+        await task.value
+        try await nextValue(of: signal.terminations)
+
+        #expect(signal.terminationCount == 1)
     }
 }
 
@@ -436,7 +460,7 @@ struct ProfileListViewModelFirstAppearanceTests {
         let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
 
-        await vm.firstAppearance()
+        await vm.task()
 
         #expect(vm.navigationStore.selectedProfileId == profile.id)
     }
@@ -446,7 +470,7 @@ struct ProfileListViewModelFirstAppearanceTests {
         insertProfile(Profile(id: UUID(-1), name: "Emma", birthday: testBirthday))
         vm.navigationStore.navigateToProfile(id: UUID(-2))
 
-        await vm.firstAppearance()
+        await vm.task()
 
         #expect(vm.navigationStore.selectedProfileId == UUID(-2))
     }
@@ -456,7 +480,7 @@ struct ProfileListViewModelFirstAppearanceTests {
         insertProfile(Profile(id: UUID(-1), name: "Emma", birthday: testBirthday))
         insertProfile(Profile(id: UUID(-2), name: "Liam", birthday: testBirthday))
 
-        await vm.firstAppearance()
+        await vm.task()
 
         #expect(vm.navigationStore.selectedProfileId == nil)
     }
@@ -466,10 +490,10 @@ struct ProfileListViewModelFirstAppearanceTests {
         let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM()
-        await vm.firstAppearance()
+        await vm.task()
         vm.navigationStore.clearNavigation()
 
-        await vm.firstAppearance()
+        await vm.task()
 
         #expect(vm.navigationStore.selectedProfileId == nil)
     }

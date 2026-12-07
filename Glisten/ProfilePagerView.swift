@@ -65,7 +65,7 @@ struct ProfilePagerView: View {
         }
         .onChange(of: selection) { _, newValue in
             viewModel.pageSelected(id: newValue)
-            detailViewModels[newValue]?.viewAppeared()
+            detailViewModels[newValue]?.pageSelected()
         }
         // Only the selected page sends its tip parameters, also after a change from iCloud sync.
         .onChange(of: detailViewModels[selection]?.state.tipParameters, initial: true) {

@@ -3,6 +3,8 @@
 //  GlistenTests
 //
 
+import Clocks
+import ConcurrencyExtras
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -76,9 +78,21 @@ struct ProfileDetailDayChangeTests {
         withDependencies {
             $0.date = DateGenerator { clock.now }
             $0.refreshSignal = signal.dependency
+            $0.continuousClock = ImmediateClock()
         } operation: {
             ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         }
+    }
+
+    /// Runs `task()` as the view does, and waits until its listener can get a signal. The
+    /// caller cancels the task.
+    private func startTask(
+        _ viewModel: ProfileDetailViewModel,
+        signal: ControlledRefreshSignal
+    ) async throws -> Task<Void, Never> {
+        let task = Task { await viewModel.task() }
+        try await nextValue(of: signal.starts)
+        return task
     }
 
     @Test func signalAfterMidnightRefreshesDayBasedState() async throws {
@@ -87,7 +101,8 @@ struct ProfileDetailDayChangeTests {
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         let viewModel = makeViewModel(profile, clock: clock, signal: signal)
-        viewModel.viewAppeared()
+        let task = try await startTask(viewModel, signal: signal)
+        defer { task.cancel() }
 
         #expect(viewModel.state.todayBrushCount == 2)
         #expect(viewModel.state.currentStreak == 3)
@@ -107,17 +122,21 @@ struct ProfileDetailDayChangeTests {
         #expect(viewModel.previousBrushingEvents.first?.timestamp == day(0, hour: 9))
     }
 
-    @Test func viewAppearedAfterADateChangeRefreshesDayBasedState() {
+    /// A pager page off the screen stops listening. When it shows again, `task()` refreshes first.
+    @Test func taskAfterADateChangeRefreshesDayBasedState() async throws {
         let profile = makeProfile()
         addBrushes(-2 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         let viewModel = makeViewModel(profile, clock: clock, signal: signal)
-        viewModel.viewAppeared()
+        let first = try await startTask(viewModel, signal: signal)
         #expect(viewModel.state.todayPrompt?.buttonTitle == "Brush Again Anyway")
+        first.cancel()
+        await first.value
 
         clock.set(day(1, hour: 0) + 60)
-        viewModel.viewAppeared()
+        let second = try await startTask(viewModel, signal: signal)
+        defer { second.cancel() }
 
         #expect(viewModel.state.todayBrushCount == 0)
         #expect(viewModel.state.currentStreak == 3)
@@ -126,13 +145,30 @@ struct ProfileDetailDayChangeTests {
         #expect(viewModel.previousBrushingEvents.first?.timestamp == day(0, hour: 9))
     }
 
+    /// A page next to the selected page can stay alive, so the pager refreshes it when it
+    /// becomes the selected page.
+    @Test func pageSelectedAfterADateChangeRefreshesDayBasedState() {
+        let profile = makeProfile()
+        addBrushes(-2 ... 0, to: profile)
+        let clock = DayClock(day(0, hour: 10))
+        let viewModel = makeViewModel(profile, clock: clock, signal: ControlledRefreshSignal())
+        #expect(viewModel.state.todayPrompt?.buttonTitle == "Brush Again Anyway")
+
+        clock.set(day(1, hour: 0) + 60)
+        viewModel.pageSelected()
+
+        #expect(viewModel.state.todayBrushCount == 0)
+        #expect(viewModel.state.todayPrompt?.buttonTitle == "Start Brushing")
+    }
+
     @Test func signalTwoDaysLaterShowsTheStreakKeeperPrompt() async throws {
         let profile = makeProfile()
         addBrushes(-2 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         let viewModel = makeViewModel(profile, clock: clock, signal: signal)
-        viewModel.viewAppeared()
+        let task = try await startTask(viewModel, signal: signal)
+        defer { task.cancel() }
         #expect(viewModel.state.streakKeeperPrompt == nil)
 
         clock.set(day(2, hour: 7))
@@ -143,42 +179,24 @@ struct ProfileDetailDayChangeTests {
         #expect(viewModel.state.streakKeeperPrompt?.title == "Your 3-day streak broke")
     }
 
-    @Test func secondViewAppearedDoesNotStartASecondListener() async {
+    /// SwiftUI cancels the task when the view goes away. The listener then ends, and the task
+    /// does not keep the view model alive.
+    @Test func aCancelEndsTheListener() async throws {
         let profile = makeProfile()
-        let clock = DayClock(day(0, hour: 10))
-        let signal = ControlledRefreshSignal()
-        let viewModel = makeViewModel(profile, clock: clock, signal: signal)
-
-        #expect(signal.listenerCount == 0)
-        viewModel.viewAppeared()
-        viewModel.viewAppeared()
-        viewModel.viewAppeared()
-
-        #expect(signal.listenerCount == 1)
-    }
-
-    @Test func listenerDoesNotKeepTheViewModelAliveAndStopsAtDeinit() async throws {
-        let profile = makeProfile()
-        addBrushes(0 ... 0, to: profile)
         let clock = DayClock(day(0, hour: 10))
         let signal = ControlledRefreshSignal()
         var viewModel: ProfileDetailViewModel? = makeViewModel(profile, clock: clock, signal: signal)
-        viewModel?.viewAppeared()
         weak let weakViewModel = viewModel
+        let task = try await startTask(try #require(viewModel), signal: signal)
+        #expect(signal.listenerCount == 1)
 
-        // Prove that the listener runs before the release: it handles one signal after midnight.
-        // A listener that held the view model strongly would then keep it alive.
-        do {
-            let model = try #require(viewModel)
-            clock.set(day(1, hour: 0) + 60)
-            signal.send()
-            try await waitUntil { model.state.todayBrushCount == 0 }
-        }
+        task.cancel()
+        await task.value
+        try await nextValue(of: signal.terminations)
 
+        #expect(signal.terminationCount == 1)
         viewModel = nil
         #expect(weakViewModel == nil)
-        try await nextValue(of: signal.terminations)
-        #expect(signal.terminationCount == 1)
     }
 
     @Test func signalOnTheBirthdayShowsTheBirthdayMessage() async throws {
@@ -187,7 +205,8 @@ struct ProfileDetailDayChangeTests {
         let clock = DayClock(day(0, hour: 23))
         let signal = ControlledRefreshSignal()
         let viewModel = makeViewModel(profile, clock: clock, signal: signal)
-        viewModel.viewAppeared()
+        let task = try await startTask(viewModel, signal: signal)
+        defer { task.cancel() }
         #expect(viewModel.state.isBirthday == false)
         #expect(viewModel.state.statusMessages.contains { $0.id == "birthday" } == false)
 
@@ -197,6 +216,40 @@ struct ProfileDetailDayChangeTests {
 
         #expect(viewModel.state.isBirthday)
         #expect(viewModel.state.statusMessages.first?.text == "Happy Birthday, Emma!")
+    }
+}
+
+// MARK: - Thumbnail delay
+
+// The suite does not set `date` or `continuousClock`. The view model captures them at init.
+@MainActor
+@Suite(.serialized, .dependencies {
+    try $0.bootstrapDatabase()
+    $0.calendar = utcCalendar
+})
+struct ProfileDetailThumbnailDelayTests {
+    /// The thumbnails load 0.4 s after the first appearance, so the screen shows first.
+    @Test func taskLoadsTheThumbnailsAfterTheDelay() async {
+        await withMainSerialExecutor {
+            let profile = Profile(id: UUID(-1), name: "Emma", birthday: day(-100, hour: 0))
+            insertProfile(profile)
+            let clock = TestClock()
+            let viewModel = withDependencies {
+                $0.date.now = day(0, hour: 10)
+                $0.continuousClock = clock
+            } operation: {
+                ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
+            }
+            let task = Task { await viewModel.task() }
+
+            await clock.advance(by: .milliseconds(399))
+            #expect(!viewModel.state.shouldLoadThumbnails)
+            await clock.advance(by: .milliseconds(1))
+            #expect(viewModel.state.shouldLoadThumbnails)
+
+            task.cancel()
+            await task.value
+        }
     }
 }
 

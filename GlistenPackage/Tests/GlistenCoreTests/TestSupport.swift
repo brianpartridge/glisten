@@ -340,6 +340,13 @@ final class ControlledRefreshSignal: Sendable {
 
     private let state = Mutex(State())
     private let ended = AsyncStream.makeStream(of: Void.self)
+    private let began = AsyncStream.makeStream(of: Void.self)
+
+    /// Gives one value each time a listener starts, so a test sends a signal only after the
+    /// listener can get it.
+    var starts: AsyncStream<Void> {
+        began.stream
+    }
 
     /// Gives one value each time a listener ends, so a test can wait for the end.
     var terminations: AsyncStream<Void> {
@@ -362,6 +369,7 @@ final class ControlledRefreshSignal: Sendable {
                 ended.continuation.yield()
             }
             state.withLock { $0.continuations.append(continuation) }
+            began.continuation.yield()
             return stream
         }
     }
