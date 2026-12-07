@@ -309,7 +309,7 @@ struct ProfileListViewModelRowsCacheTests {
         let first = try await startTask(vm, signal: signal)
         #expect(try #require(vm.rows.first).currentStreak == 1)
         first.cancel()
-        await first.value
+        try await waitForEnd(of: first)
 
         // Two days later the streak is broken, but only after a refresh.
         date.set(.testDay(2, hour: 7))
@@ -346,7 +346,7 @@ struct ProfileListViewModelRowsCacheTests {
         #expect(signal.listenerCount == 1)
 
         task.cancel()
-        await task.value
+        try await waitForEnd(of: task)
         try await nextValue(of: signal.terminations)
 
         #expect(signal.terminationCount == 1)

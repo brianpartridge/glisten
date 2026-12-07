@@ -274,13 +274,21 @@ struct ReminderSyncTests {
         #expect(scheduler.rescheduleAllCallCount == 1)
     }
 
-    /// The view cancels the task when it goes away. The run then ends.
+    /// The view cancels the task when it goes away. The run then ends. The test cancels only
+    /// after a change rescheduled, so the run listens when the cancel comes.
     @Test
-    func aCancelEndsTheRun() async {
-        let (_, _, task) = await makeSync()
+    func aCancelEndsTheRun() async throws {
+        let (scheduler, _, task) = await makeSync()
+        try writeOutside { db in
+            try Profile.find(emmaID).update {
+                $0.brushingReminder.morningEnabled = true
+            }
+            .execute(db)
+        }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
 
         task.cancel()
-        await task.value
+        try await waitForEnd(of: task)
     }
 
     /// The event commits first. The profile insert after it is the only change to a
