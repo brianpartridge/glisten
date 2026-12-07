@@ -29,6 +29,27 @@ public enum EventWrites {
         try BrushingEvent.find(id).update { $0.timestamp = timestamp }.execute(db)
     }
 
+    /// Sets the cloud identifier of the photo of an event (issue #96, phase 4). The backfill
+    /// owns only this column. It changes the row only while the row still has
+    /// `localIdentifier` and has another cloud identifier. So a second run writes nothing, and
+    /// an event that is not in the database is not created.
+    /// - Returns: True when the row changed.
+    @discardableResult
+    public static func setPhotoCloudIdentifier(
+        _ cloudIdentifier: String,
+        of id: BrushingEvent.ID,
+        localIdentifier: String,
+        in db: Database
+    ) throws -> Bool {
+        let changed = try BrushingEvent
+            .find(id)
+            .where { $0.photoLocalIdentifier.eq(localIdentifier) && $0.photoCloudIdentifier.isNot(Optional(cloudIdentifier)) }
+            .update { $0.photoCloudIdentifier = Optional(cloudIdentifier) }
+            .returning(\.id)
+            .fetchAll(db)
+        return !changed.isEmpty
+    }
+
     /// Deletes an event. The foreign key sets the link of its ledger entries to NULL.
     public static func delete(_ id: BrushingEvent.ID, in db: Database) throws {
         try BrushingEvent.find(id).delete().execute(db)
