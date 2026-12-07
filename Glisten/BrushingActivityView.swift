@@ -366,10 +366,8 @@ struct ConfettiPiece: Identifiable {
 private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel {
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
-    let manager = ProfileManager()
     ProfileWrites.insertForPreview(profile)
     return BrushingActivityViewModel(
-        profileManager: manager,
         profile: profile,
         photoService: FakePhotoService(),
         dismiss: {}

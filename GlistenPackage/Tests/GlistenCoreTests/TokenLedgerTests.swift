@@ -86,7 +86,7 @@ struct TokenLedgerTests {
 
     // MARK: - Streak Keeper Opportunity
 
-    private func seedBrokenStreak(_ manager: ProfileManager, profile: Profile, now: Date, cal: Calendar, days: Int = 1) {
+    private func seedBrokenStreak(profile: Profile, now: Date, cal: Calendar, days: Int = 1) {
         // Complete days -(days+1) ... -2, leaving yesterday empty.
         for offset in -(days + 1) ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: now)!
@@ -113,12 +113,11 @@ struct TokenLedgerTests {
     }
 
     @Test func opportunityWhenYesterdayMissedAfterStreak() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal, days: 3)
+        seedBrokenStreak(profile: profile, now: now, cal: cal, days: 3)
         let opp = try #require(streakKeeperOpportunity(for: profile.id, now: now, calendar: cal))
         #expect(opp.brokenStreakLength == 3)
         #expect(opp.syntheticEventsNeeded == 2)
@@ -141,12 +140,11 @@ struct TokenLedgerTests {
     }
 
     @Test func redeemStreakKeeperFailsWithInsufficientTokens() {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
+        seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost - 1,
@@ -162,13 +160,12 @@ struct TokenLedgerTests {
     }
 
     @Test func redeemStreakKeeperDeductsTokensAndRestoresStreak() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal, days: 2)
+        seedBrokenStreak(profile: profile, now: now, cal: cal, days: 2)
         insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost + 5,
@@ -188,13 +185,12 @@ struct TokenLedgerTests {
     }
 
     @Test func redeemStreakKeeperInsertsStreakKeeperEventsAndLinksDebit() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
+        seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
@@ -215,13 +211,12 @@ struct TokenLedgerTests {
     }
 
     @Test func redeemStreakKeeperInsertsOnlyOneEventForPartialDay() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
+        seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
         insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
@@ -238,12 +233,11 @@ struct TokenLedgerTests {
     }
 
     @Test func redeemStreakKeeperCannotBeRepeated() throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let profile = Profile(name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, now: now, cal: cal)
+        seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost * 2,

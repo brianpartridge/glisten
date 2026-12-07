@@ -323,7 +323,7 @@ enum GlistenSchema {
 /// Opens and migrates the app database. Call it one time, at app launch.
 ///
 /// Throws the error if the database cannot be opened or a migration fails. Then no database
-/// is set, so the caller must not create `ProfileManager` or any view model. Show an error
+/// is set, so the caller must not create `AppModel` or any view model. Show an error
 /// screen in place of the app. Never continue with an empty or temporary database, because
 /// the user could then write new data over the data that is still on the device.
 ///

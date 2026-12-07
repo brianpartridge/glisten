@@ -318,7 +318,7 @@ func redeemStreakKeeper(
 
 /// Records the runtime errors that a test logs, so a test does not read the system log.
 /// Create the object under test inside `withDependencies { $0.glistenLog = recorder.log }`,
-/// because a view model or a manager captures the log at init.
+/// because a view model captures the log at init.
 final class LogRecorder: Sendable {
     private let recorded = LockIsolated<[GlistenLog.Entry]>([])
 

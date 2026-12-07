@@ -61,18 +61,4 @@ public enum AutomaticBackup {
         )
         return backup
     }
-
-    /// `writeIfDue(of:in:now:appVersion:appBuild:)` for `@Dependency(\.defaultDatabase)`.
-    /// The app target uses it, because it does not import SQLiteData.
-    @MainActor
-    @discardableResult
-    public static func writeIfDue(
-        in directory: URL,
-        now: Date,
-        appVersion: String,
-        appBuild: String
-    ) throws -> URL? {
-        @Dependency(\.defaultDatabase) var database
-        return try writeIfDue(of: database, in: directory, now: now, appVersion: appVersion, appBuild: appBuild)
-    }
 }

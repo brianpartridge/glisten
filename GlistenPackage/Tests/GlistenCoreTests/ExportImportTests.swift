@@ -46,7 +46,7 @@ struct ExportImportTests {
 
     /// Two profiles with each kind of data that a profile owns.
     @discardableResult
-    private func seed(_ manager: ProfileManager) -> (brush: BrushingEvent, keeper: BrushingEvent) {
+    private func seed() -> (brush: BrushingEvent, keeper: BrushingEvent) {
         insertProfile(Profile(
             id: emmaID,
             name: "Emma",
@@ -91,8 +91,7 @@ struct ExportImportTests {
 
     @Test
     func roundTripRestoresEachRowAndColumn() throws {
-        let manager = ProfileManager()
-        let seeded = seed(manager)
+        let seeded = seed()
         let before = try DatabaseContents.read()
         #expect(before.profiles.count == 2)
         #expect(before.events.count == 4)
@@ -116,8 +115,7 @@ struct ExportImportTests {
 
     @Test
     func roundTripKeepsBalanceStreakKeeperAndMilestone() throws {
-        let manager = ProfileManager()
-        let seeded = seed(manager)
+        let seeded = seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
         try DataTransfer.importExport(data)
 
@@ -136,8 +134,7 @@ struct ExportImportTests {
 
     @Test
     func importGivesTheProfileCountOfTheFile() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
         insertProfile(Profile(name: "Extra", birthday: testBirthday))
 
@@ -149,9 +146,8 @@ struct ExportImportTests {
 
     @Test
     func emptyDatabaseExportImportsToAnEmptyDatabase() throws {
-        let manager = ProfileManager()
         let data = try DataTransfer.exportData(from: currentDatabase)
-        seed(manager)
+        seed()
 
         try DataTransfer.importExport(data)
 
@@ -161,8 +157,7 @@ struct ExportImportTests {
 
     @Test
     func exportIsVersionTwoWithNestedRows() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
 
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -193,8 +188,7 @@ struct ExportImportTests {
 
     @Test
     func legacyFileImportsProfilesAndEventsWithAnEmptyLedger() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let legacyID = UUID(-3)
         let eventID = UUID(-4)
         let legacy = [
@@ -243,8 +237,7 @@ struct ExportImportTests {
 
     @Test
     func corruptFileChangesNothing() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try DatabaseContents.read()
 
         #expect(throws: (any Error).self) {
@@ -260,8 +253,7 @@ struct ExportImportTests {
 
     @Test
     func ledgerLinkToAnUnknownEventIsRejected() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try DatabaseContents.read()
 
         // The file decodes, but its ledger entry links to an event that does not exist.
@@ -281,8 +273,7 @@ struct ExportImportTests {
     /// event would set the link to NULL with no error. The import must reject the file.
     @Test
     func ledgerLinkToAnEventThatOnlyTheLiveDatabaseHasIsRejected() throws {
-        let manager = ProfileManager()
-        let seeded = seed(manager)
+        let seeded = seed()
         let before = try DatabaseContents.read()
 
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
@@ -301,8 +292,7 @@ struct ExportImportTests {
     /// row with no error. The import must reject the file before any write.
     @Test
     func duplicateIDsOfExistingRowsAreRejected() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try DatabaseContents.read()
         let file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
         let emma = try #require(file.profiles.firstIndex { $0.id == emmaID })
@@ -331,8 +321,7 @@ struct ExportImportTests {
 
     @Test
     func legacyDuplicateIDsOfExistingRowsAreRejected() throws {
-        let manager = ProfileManager()
-        let seeded = seed(manager)
+        let seeded = seed()
         let before = try DatabaseContents.read()
         let profiles = try DatabaseContents.read().profiles
         func legacy(_ profile: Profile, events: [LegacyBrushingEvent]) -> LegacyProfile {
@@ -363,8 +352,7 @@ struct ExportImportTests {
 
     @Test
     func unknownLedgerReasonRollsBack() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try DatabaseContents.read()
 
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
@@ -379,8 +367,7 @@ struct ExportImportTests {
 
     @Test
     func newerFormatVersionIsRejected() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try DatabaseContents.read()
         let data = Data(#"{"formatVersion": 3, "somethingNew": []}"#.utf8)
 

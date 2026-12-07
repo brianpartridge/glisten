@@ -18,23 +18,21 @@ import DependenciesTestSupport
 struct ProfileDetailViewModelTests {
     private let profileID = UUID(-1)
 
-    private func makeManagerWithProfile(
+    private func seedProfile(
         name: String = "Emma",
         tintColor: ProfileColor = .blue,
         birthday: Date = testNow,
         events: [BrushingEvent] = []
-    ) -> (ProfileManager, Profile) {
-        let manager = ProfileManager()
+    ) -> Profile {
         let profile = Profile(id: profileID, name: name, birthday: birthday, tintColor: tintColor)
         insertProfile(profile)
         events.forEach { insertEvent($0) }
-        return (manager, profile)
+        return profile
     }
 
     @Test func stateReflectsProfile() {
-        let (manager, profile) = makeManagerWithProfile(name: "Emma", tintColor: .pink)
+        let profile = seedProfile(name: "Emma", tintColor: .pink)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -46,9 +44,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func birthdayStatusMessageIsDerivedFromState() {
-        let (manager, profile) = makeManagerWithProfile(birthday: testNow)
+        let profile = seedProfile(birthday: testNow)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -58,9 +55,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func editButtonTappedCreatesChildVM() {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -71,9 +67,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func tokenBalanceIsHiddenForNewProfile() {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -83,12 +78,11 @@ struct ProfileDetailViewModelTests {
 
     @Test func tokenBalanceShownAfterBrushing() {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
-        let (manager, profile) = makeManagerWithProfile(events: [event])
+        let profile = seedProfile(events: [event])
         insertLedgerEntries([
             TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
         ])
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -97,9 +91,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func brushingCompletedRefreshesState() async throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -115,9 +108,8 @@ struct ProfileDetailViewModelTests {
         let events = (0..<5).map { i in
             BrushingEvent(profileID: profileID, timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
         }
-        let (manager, profile) = makeManagerWithProfile(events: events)
+        let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -126,9 +118,8 @@ struct ProfileDetailViewModelTests {
 
     @Test func showsViewAllActivityWhenOnlyTodayEvents() {
         let event = BrushingEvent(profileID: profileID, timestamp: testNow)
-        let (manager, profile) = makeManagerWithProfile(events: [event])
+        let profile = seedProfile(events: [event])
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -137,9 +128,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func hidesViewAllActivityWithNoEvents() {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -153,9 +143,8 @@ struct ProfileDetailViewModelTests {
             BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-120)),
             BrushingEvent(profileID: profileID, timestamp: yesterday)
         ]
-        let (manager, profile) = makeManagerWithProfile(events: events)
+        let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -164,9 +153,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func photoTappedAndDismissed() {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -186,9 +174,8 @@ struct ProfileDetailViewModelTests {
             BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
             BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
         ]
-        let (manager, profile) = makeManagerWithProfile(events: events)
+        let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -199,9 +186,8 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func streakStateZeroWithNoEvents() {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -213,9 +199,8 @@ struct ProfileDetailViewModelTests {
 
     @Test func todayPromptEncouragesSecondBrushWhenNoStreakAndOneBrushToday() {
         let events = [BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-300))]
-        let (manager, profile) = makeManagerWithProfile(events: events)
+        let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -236,9 +221,8 @@ struct ProfileDetailViewModelTests {
             BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
             BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
         ]
-        let (manager, profile) = makeManagerWithProfile(events: events)
+        let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService()
         )
@@ -249,10 +233,9 @@ struct ProfileDetailViewModelTests {
 
     /// The view model calls `onProfileDeleted` in a new task, so the test waits for the call.
     @Test func onProfileDeletedCallbackInvoked() async throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let (deletions, deletion) = AsyncStream.makeStream(of: Void.self)
         let vm = ProfileDetailViewModel(
-            profileManager: manager,
             profileId: profile.id,
             photoService: FakePhotoService(),
             onProfileDeleted: { deletion.yield() }
@@ -275,10 +258,9 @@ struct ProfileDetailViewModelTests {
 @MainActor
 struct ProfileDetailViewModelRewardsShopTests {
     @Test func tokensTappedPresentsRewardsShop() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         vm.tokensTapped()
 
@@ -287,10 +269,9 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func rewardsShopDismissedClearsSheet() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.tokensTapped()
 
         vm.rewardsShopViewModel?.doneTapped()
@@ -300,7 +281,6 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func purchaseThroughShopRefreshesParentState() async throws {
-        let manager = ProfileManager()
         let cal = testCalendar
         let now = testNow
         let profile = Profile(name: "Emma", birthday: testBirthday)
@@ -316,7 +296,7 @@ struct ProfileDetailViewModelRewardsShopTests {
             reason: .brushSession,
             timestamp: testNow
         )])
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.currentStreak == 0)
         #expect(vm.state.tokenBalance == RewardItem.streakKeeper.cost)
 
@@ -334,7 +314,7 @@ struct ProfileDetailViewModelRewardsShopTests {
 
     // MARK: - Streak keeper prompt
 
-    private func seedBrokenStreak(_ manager: ProfileManager, profile: Profile, days: Int) {
+    private func seedBrokenStreak(profile: Profile, days: Int) {
         let cal = testCalendar
         for offset in -(days + 1) ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: testNow)!
@@ -344,20 +324,18 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func noPromptWithoutBrokenStreak() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt == nil)
     }
 
     @Test func promptShownWhenAffordable() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, days: 4)
+        seedBrokenStreak(profile: profile, days: 4)
         insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
         #expect(prompt.title == "Your 4-day streak broke")
@@ -367,12 +345,11 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func promptShownWhenNotAffordableMentionsShortfall() throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, days: 2)
+        seedBrokenStreak(profile: profile, days: 2)
         insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 30, reason: .brushSession, timestamp: testNow)])
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
         #expect(prompt.subtitle == "Yesterday was missed. Earn 20 more tokens for a Streak Keeper to bring it back.")
@@ -381,21 +358,19 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func saveStreakTappedOpensShop() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.saveStreakTapped()
         #expect(vm.state.activeSheet == .rewardsShop)
     }
 
     @Test func promptClearsAfterPurchase() async throws {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        seedBrokenStreak(manager, profile: profile, days: 2)
+        seedBrokenStreak(profile: profile, days: 2)
         insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt != nil)
 
         vm.saveStreakTapped()
@@ -410,7 +385,6 @@ struct ProfileDetailViewModelRewardsShopTests {
 
     /// Writes a backup with two events, removes the events, and returns the backup.
     private func backupWithTwoEvents(
-        _ manager: ProfileManager,
         profileID: UUID,
         in directory: TemporaryDirectory
     ) throws -> URL {
@@ -430,7 +404,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         return package
     }
 
-    private func restore(_ manager: ProfileManager, _ package: URL, in directory: TemporaryDirectory) throws {
+    private func restore(_ package: URL, in directory: TemporaryDirectory) throws {
         try DataTransfer.importBackup(
             at: package,
             into: currentDatabase,
@@ -445,15 +419,14 @@ struct ProfileDetailViewModelRewardsShopTests {
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testNow)
         insertProfile(profile)
-        let package = try backupWithTwoEvents(manager, profileID: profile.id, in: directory)
-        let vm = ProfileDetailViewModel(profileManager: manager, profileId: profile.id, photoService: FakePhotoService())
+        let package = try backupWithTwoEvents(profileID: profile.id, in: directory)
+        let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.viewAppeared()
         #expect(vm.state.brushingEventCount == 0)
 
-        try restore(manager, package, in: directory)
+        try restore(package, in: directory)
         try await waitUntil { vm.state.brushingEventCount == 2 }
 
         #expect(vm.state.brushingEventCount == 2)

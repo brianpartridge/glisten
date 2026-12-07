@@ -15,13 +15,11 @@ extension BrushingActivityViewModelTimerTests {
         await withMainSerialExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
-            let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
             insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
-                manager: manager,
                 profile: profile,
                 soundManager: sounds,
                 onBrushingCompleted: { completedCount += 1 }
@@ -62,11 +60,10 @@ extension BrushingActivityViewModelTimerTests {
     @Test func resignActiveAfterTheDurationBeforeTheLastTickCompletes() async {
         await withMainSerialExecutor {
             let time = BrushTime()
-            let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday)
             insertProfile(profile)
             var resignActive: (@MainActor () -> Void)?
-            let vm = makeVM(time: time, manager: manager, profile: profile, onObserveBackground: { handler in
+            let vm = makeVM(time: time, profile: profile, onObserveBackground: { handler in
                 resignActive = handler
                 return "observer"
             })

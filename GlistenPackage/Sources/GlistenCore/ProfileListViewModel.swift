@@ -59,7 +59,6 @@ public final class ProfileListViewModel {
     public var profileCreationViewModel: ProfileCreationViewModel?
     public let muteWarningViewModel: MuteWarningViewModel
 
-    public let profileManager: ProfileManager
     public let navigationStore: NavigationStore
     private let makePhotoService: @MainActor () -> any PhotoService
     private let albumTitleProvider: ((String) -> String?)?
@@ -73,6 +72,9 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Dependency(\.refreshSignal) private var refreshSignal
     /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
     @ObservationIgnored nonisolated(unsafe) private var refreshTask: Task<Void, Never>?
+    /// True after the first appearance of the list. The app makes this view model one time, so
+    /// the init can run before a profile arrives from iCloud sync.
+    @ObservationIgnored private var hasAppeared = false
     /// The "now" of the rows. The init, `viewAppeared()`, and each refresh signal set it. A
     /// database change does not set it. It is observed, so a new day makes the view read the
     /// rows again.
@@ -111,7 +113,6 @@ public final class ProfileListViewModel {
     @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     public init(
-        profileManager: ProfileManager,
         navigationStore: NavigationStore,
         makePhotoService: @MainActor @escaping () -> any PhotoService,
         albumTitleProvider: ((String) -> String?)? = nil,
@@ -120,7 +121,6 @@ public final class ProfileListViewModel {
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
-        self.profileManager = profileManager
         self.navigationStore = navigationStore
         self.makePhotoService = makePhotoService
         self.albumTitleProvider = albumTitleProvider
@@ -146,10 +146,23 @@ public final class ProfileListViewModel {
         startRefreshListener()
     }
 
+    /// Runs one time, when the list shows for the first time. The app makes this view model
+    /// before onboarding ends, so one profile can arrive from iCloud sync after the init. This
+    /// loads the profiles, then selects the only profile. A selection from a deep link stays.
+    /// A failed load is logged, and nothing is selected.
+    public func firstAppearance() async {
+        guard !hasAppeared else { return }
+        hasAppeared = true
+        let loaded: Void? = await log.withErrorLogging(.database, "The profile load at the first appearance failed.") {
+            try await $profiles.load()
+        }
+        guard loaded != nil, navigationStore.selectedProfileId == nil else { return }
+        autoSelectSingleProfile()
+    }
+
     public func addProfileButtonTapped() {
         state.activeSheet = .createProfile
         profileCreationViewModel = ProfileCreationViewModel(
-            profileManager: profileManager,
             dismiss: { [weak self] in
                 self?.dismissCreationSheet()
             },
@@ -183,7 +196,6 @@ public final class ProfileListViewModel {
 
     public func makeProfileDetailViewModel(for profileId: UUID) -> ProfileDetailViewModel {
         ProfileDetailViewModel(
-            profileManager: profileManager,
             profileId: profileId,
             photoService: makePhotoService(),
             onProfileDeleted: { [weak self] in

@@ -22,21 +22,18 @@ import Testing
 struct BrushingActivityViewModelTimerTests {
     func makeVM(
         time: BrushTime,
-        manager: ProfileManager? = nil,
         profile: Profile = Profile(name: "Test", birthday: testBirthday),
         soundManager: FakeSoundManager? = nil,
         onBrushingCompleted: (() -> Void)? = nil,
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
         onObserveBackground: ((@escaping @MainActor () -> Void) -> Any?)? = nil
     ) -> BrushingActivityViewModel {
-        let mgr = manager ?? ProfileManager()
-        if manager == nil { insertProfile(profile) }
+        if storedProfile(profile.id) == nil { insertProfile(profile) }
         return withDependencies {
             $0.continuousClock = time.clock
             $0.date = DateGenerator { time.now }
         } operation: {
             BrushingActivityViewModel(
-                profileManager: mgr,
                 profile: profile,
                 photoService: FakePhotoService(),
                 dismiss: {},
@@ -207,13 +204,11 @@ struct BrushingActivityViewModelTimerTests {
         await withMainSerialExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
-            let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday)
             insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
-                manager: manager,
                 profile: profile,
                 soundManager: sounds,
                 onBrushingCompleted: { completedCount += 1 }
@@ -253,13 +248,11 @@ struct BrushingActivityViewModelTimerTests {
     @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async {
         await withMainSerialExecutor {
             let time = BrushTime()
-            let manager = ProfileManager()
             let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
             insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
                 time: time,
-                manager: manager,
                 profile: profile,
                 onBrushingCompleted: { completedCount += 1 }
             )

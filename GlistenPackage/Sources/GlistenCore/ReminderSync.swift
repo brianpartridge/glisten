@@ -36,7 +36,6 @@ public final class ReminderSync {
         }
     }
 
-    private let profileManager: ProfileManager
     private let notificationScheduler: any NotificationScheduler
     /// The profiles, also the ones from iCloud sync. The fetch observes the profiles table.
     @FetchAll private var profiles: [Profile]
@@ -45,8 +44,7 @@ public final class ReminderSync {
     private(set) var isInForeground = false
     nonisolated(unsafe) private var task: Task<Void, Never>?
 
-    public init(profileManager: ProfileManager, notificationScheduler: any NotificationScheduler) {
-        self.profileManager = profileManager
+    public init(notificationScheduler: any NotificationScheduler) {
         self.notificationScheduler = notificationScheduler
         fingerprint = Fingerprint(profiles)
     }

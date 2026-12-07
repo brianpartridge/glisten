@@ -86,7 +86,6 @@ public final class RewardsShopViewModel {
         set { storedState = newValue }
     }
 
-    private let profileManager: ProfileManager
     private let profileId: UUID
     private let onPurchaseCompleted: ((RewardPurchase) -> Void)?
     private let onDismiss: (() -> Void)?
@@ -100,12 +99,10 @@ public final class RewardsShopViewModel {
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
 
     public init(
-        profileManager: ProfileManager,
         profileId: UUID,
         onPurchaseCompleted: ((RewardPurchase) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
-        self.profileManager = profileManager
         self.profileId = profileId
         self.onPurchaseCompleted = onPurchaseCompleted
         self.onDismiss = onDismiss

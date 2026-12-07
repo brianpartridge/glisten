@@ -37,7 +37,7 @@ struct BackupDiffRestoreTests {
     private let entry1ID = UUID(-21)
     private let entry2ID = UUID(-22)
 
-    private func seed(_ manager: ProfileManager) {
+    private func seed() {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday, selectedAlbumIdentifier: "album-1"))
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(id: event1ID, profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1"))
@@ -55,7 +55,7 @@ struct BackupDiffRestoreTests {
         ])
     }
 
-    private func writeBackup(_ manager: ProfileManager, in directory: TemporaryDirectory) throws -> URL {
+    private func writeBackup(in directory: TemporaryDirectory) throws -> URL {
         try DataTransfer.writeBackup(
             of: currentDatabase,
             to: directory.url.appending(path: "Source.glistenbackup"),
@@ -65,7 +65,7 @@ struct BackupDiffRestoreTests {
         )
     }
 
-    private func importBackup(_ manager: ProfileManager, _ package: URL, in directory: TemporaryDirectory) throws {
+    private func importBackup(_ package: URL, in directory: TemporaryDirectory) throws {
         try DataTransfer.importBackup(
             at: package,
             into: currentDatabase,
@@ -107,9 +107,8 @@ struct BackupDiffRestoreTests {
     func packageRestoreInsertsUpdatesAndDeletesRows() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: directory)
+        seed()
+        let package = try writeBackup(in: directory)
 
         // After the backup: a new profile, a renamed profile, a deleted event.
         insertProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
@@ -125,7 +124,7 @@ struct BackupDiffRestoreTests {
         ))
         deleteEvent(try #require(storedEvents(for: noahID).first))
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
         #expect(Set(try database.read { try BrushingEvent.fetchAll($0) }.map(\.id)) == [event1ID, event2ID])
@@ -137,9 +136,8 @@ struct BackupDiffRestoreTests {
     func packageRestoreWritesOnlyTheRowsThatDiffer() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: directory)
+        seed()
+        let package = try writeBackup(in: directory)
 
         _ = updateProfile(id: noahID, with: ProfileEdit(
             name: "Noah B",
@@ -153,7 +151,7 @@ struct BackupDiffRestoreTests {
         insertProfile(Profile(id: liamID, name: "Liam", birthday: Fixed.birthday))
         try installWriteCounter()
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         #expect(try writeLog() == [
             "profiles UPDATE \(noahID.uuidString.lowercased())",
@@ -165,12 +163,11 @@ struct BackupDiffRestoreTests {
     func packageRestoreOfTheSameDataWritesNothing() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: directory)
+        seed()
+        let package = try writeBackup(in: directory)
         try installWriteCounter()
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         #expect(try writeLog().isEmpty)
     }
@@ -179,16 +176,15 @@ struct BackupDiffRestoreTests {
     func packageRestoreLinksALedgerEntryToAnEventThatItInsertsAgain() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: directory)
+        seed()
+        let package = try writeBackup(in: directory)
 
         // The delete sets the link of entry 1 to NULL.
         deleteEvent(try #require(storedEvents(for: emmaID).first))
         let unlinked = try database.read { try TokenLedgerEntry.find(entry1ID).fetchOne($0) }
         #expect(unlinked?.brushingEventID == nil)
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         let entry = try database.read { try TokenLedgerEntry.find(entry1ID).fetchOne($0) }
         #expect(entry?.brushingEventID == event1ID)
@@ -199,9 +195,8 @@ struct BackupDiffRestoreTests {
     func packageRestoreClearsALinkToAnEventThatTheBackupDoesNotHave() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: directory)
+        seed()
+        let package = try writeBackup(in: directory)
 
         // After the backup, entry 2 links to a new event.
         insertEvent(BrushingEvent(id: event3ID, profileID: noahID, timestamp: Fixed.brush3))
@@ -209,7 +204,7 @@ struct BackupDiffRestoreTests {
             try TokenLedgerEntry.find(entry2ID).update { $0.brushingEventID = #bind(event3ID) }.execute(db)
         }
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         let entry = try database.read { try TokenLedgerEntry.find(entry2ID).fetchOne($0) }
         #expect(entry != nil)
@@ -221,8 +216,7 @@ struct BackupDiffRestoreTests {
     func packageRestoreWritesOnlyTheAlbumSelectionsThatDiffer() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let changed = UUID(-31)
         let removed = UUID(-32)
         let added = UUID(-33)
@@ -239,7 +233,7 @@ struct BackupDiffRestoreTests {
             }
             .execute(db)
         }
-        let package = try writeBackup(manager, in: directory)
+        let package = try writeBackup(in: directory)
 
         try database.write { db in
             try ProfileAlbumSelection.find(changed).update { $0.cloudIdentifier = #bind(nil) }.execute(db)
@@ -251,7 +245,7 @@ struct BackupDiffRestoreTests {
         }
         try installWriteCounter()
 
-        try importBackup(manager, package, in: directory)
+        try importBackup(package, in: directory)
 
         #expect(Set(try writeLog()) == [
             "profileAlbumSelections UPDATE \(changed.uuidString.lowercased())",
@@ -267,8 +261,7 @@ struct BackupDiffRestoreTests {
 
     @Test
     func jsonRestoreOfTheSameDataWritesNothing() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
         try installWriteCounter()
 
@@ -279,8 +272,7 @@ struct BackupDiffRestoreTests {
 
     @Test
     func jsonRestoreUpdatesChangedRowsAndDeletesMissingRows() throws {
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
 
         try database.write { db in

@@ -225,23 +225,20 @@ struct BrushingEventEditorView: View {
 // `EventWrites.insertForPreview` is DEBUG only.
 #if DEBUG
 #Preview {
-    // A preview uses an in-memory database. A failure must stop the preview.
-    // swiftlint:disable:next force_try
-    @Previewable @State var manager = { try! bootstrapGlisten(); return ProfileManager() }()
-    let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
-    let _ = {
+    @Previewable @State var viewModel = {
+        // A preview uses an in-memory database. A failure must stop the preview.
+        // swiftlint:disable:next force_try
+        try! bootstrapGlisten()
+        let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
         ProfileWrites.insertForPreview(profile)
         let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]
         EventWrites.insertForPreview(offsets.map {
             BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
         })
+        return BrushingHistoryViewModel(profileId: profile.id, photoService: RealPhotoService())
     }()
     NavigationStack {
-        BrushingHistoryView(viewModel: BrushingHistoryViewModel(
-            profileManager: manager,
-            profileId: profile.id,
-            photoService: RealPhotoService()
-        ))
+        BrushingHistoryView(viewModel: viewModel)
     }
 }
 #endif

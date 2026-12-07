@@ -63,7 +63,7 @@ struct BackupPackageTests {
 
     /// Two profiles with each kind of data: an avatar, a milestone record, a Streak Keeper
     /// event, and ledger entries that link to events.
-    private func seed(_ manager: ProfileManager) {
+    private func seed() {
         insertProfile(Profile(
             id: emmaID,
             name: "Emma",
@@ -104,7 +104,7 @@ struct BackupPackageTests {
             ),
             TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
-        // ProfileManager has no album selection write yet (issue #96, phase 3).
+        // The album selection has a fixed id and date, so the seed inserts it directly.
         do {
             try database.write { db in
                 try ProfileAlbumSelection.insert {
@@ -122,7 +122,6 @@ struct BackupPackageTests {
     }
 
     private func writeBackup(
-        _ manager: ProfileManager,
         in directory: TemporaryDirectory,
         name: String = "Source.glistenbackup"
     ) throws -> URL {
@@ -143,7 +142,6 @@ struct BackupPackageTests {
 
     @discardableResult
     private func importBackup(
-        _ manager: ProfileManager,
         _ package: URL,
         folders: Folders,
         now: Date = testNow
@@ -199,7 +197,6 @@ struct BackupPackageTests {
     private func expectRejected(
         _ package: URL,
         _ expected: BackupPackageError,
-        manager: ProfileManager,
         folders: Folders,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
@@ -208,7 +205,7 @@ struct BackupPackageTests {
             try DataTransfer.inspectBackup(at: package, workDir: folders.work)
         }
         #expect(throws: expected, sourceLocation: sourceLocation) {
-            try importBackup(manager, package, folders: folders)
+            try importBackup(package, folders: folders)
         }
         #expect(try dumpTables(database) == before, sourceLocation: sourceLocation)
         #expect(!FileManager.default.fileExists(atPath: folders.safety.path), sourceLocation: sourceLocation)
@@ -220,10 +217,9 @@ struct BackupPackageTests {
     func manifestHasTheFieldsAndCounts() throws {
         let root = try TemporaryDirectory()
         defer { root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
 
-        let package = try writeBackup(manager, in: root)
+        let package = try writeBackup(in: root)
         let manifest = try readManifest(package)
 
         #expect(manifest.formatVersion == 1)
@@ -254,9 +250,8 @@ struct BackupPackageTests {
     func summaryHasTheCountDateAndVersion() throws {
         let root = try TemporaryDirectory()
         defer { root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: root)
+        seed()
+        let package = try writeBackup(in: root)
 
         let summary = try DataTransfer.inspectBackup(at: package, workDir: root.url.appending(path: "Work"))
         #expect(summary == BackupSummary(profileCount: 2, createdAt: testNow, appVersion: "1.2"))
@@ -268,8 +263,7 @@ struct BackupPackageTests {
     func roundTripRestoresEveryColumnOfEveryTable() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let before = try dumpTables(database)
         #expect(before.keys.sorted() == ["brushingEvents", "profileAlbumSelections", "profiles", "tokenLedgerEntries"])
         #expect(before["profiles"]?.rows.count == 2)
@@ -277,7 +271,7 @@ struct BackupPackageTests {
         #expect(before["tokenLedgerEntries"]?.rows.count == 4)
         #expect(before["profileAlbumSelections"]?.rows.count == 2)
 
-        let package = try writeBackup(manager, in: folders.root)
+        let package = try writeBackup(in: folders.root)
 
         // Change the data, so the import must restore it.
         deleteEvent(try #require(storedEvents(for: emmaID).first))
@@ -287,7 +281,7 @@ struct BackupPackageTests {
             try ProfileAlbumSelection.find(UUID(-32)).update { $0.localIdentifier = #bind("other") }.execute(db)
         }
 
-        try importBackup(manager, package, folders: folders)
+        try importBackup(package, folders: folders)
 
         #expect(try dumpTables(database) == before)
         #expect(try storedProfiles().map(\.name).sorted() == ["Emma", "Noah"])
@@ -301,14 +295,13 @@ struct BackupPackageTests {
     func importReplacesAndDoesNotMerge() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
-        let package = try writeBackup(manager, in: folders.root)
+        let package = try writeBackup(in: folders.root)
 
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
 
-        try importBackup(manager, package, folders: folders)
+        try importBackup(package, folders: folders)
 
         #expect(try storedProfiles().map(\.name) == ["Emma"])
         #expect(try database.read { try BrushingEvent.fetchCount($0) } == 0)
@@ -320,16 +313,15 @@ struct BackupPackageTests {
     func newerSchemaIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(
             package,
             sql: "INSERT INTO grdb_migrations (identifier) VALUES ('A future migration')",
             manifest: { $0.migrations.append("A future migration") }
         )
 
-        try expectRejected(package, .newerSchema(["A future migration"]), manager: manager, folders: folders)
+        try expectRejected(package, .newerSchema(["A future migration"]), folders: folders)
         #expect(
             BackupPackageError.newerSchema([]).localizedDescription
                 == "This backup was made by a newer version of Glisten. Update Glisten, then try again."
@@ -342,9 +334,8 @@ struct BackupPackageTests {
     func missingMiddleMigrationIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         let second = GlistenSchema.migrationIdentifiers[1]
         try tamper(
             package,
@@ -352,7 +343,7 @@ struct BackupPackageTests {
             manifest: { $0.migrations.removeAll { $0 == second } }
         )
 
-        try expectRejected(package, .divergentHistory, manager: manager, folders: folders)
+        try expectRejected(package, .divergentHistory, folders: folders)
     }
 
     // MARK: - T6 Damaged packages
@@ -361,29 +352,27 @@ struct BackupPackageTests {
     func badHashIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try rewriteManifest(package) { $0.databaseSHA256 = String(repeating: "0", count: 64) }
 
-        try expectRejected(package, .checksumMismatch, manager: manager, folders: folders)
+        try expectRejected(package, .checksumMismatch, folders: folders)
     }
 
     @Test
     func symlinkedDatabaseIsRejectedAndTheTargetIsNotChanged() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let target = try writeBackup(manager, in: folders.root, name: "Target.glistenbackup")
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let target = try writeBackup(in: folders.root, name: "Target.glistenbackup")
+        let package = try writeBackup(in: folders.root)
         let targetDatabase = target.appending(path: BackupPackage.databaseFilename)
         let linkedDatabase = package.appending(path: BackupPackage.databaseFilename)
         try FileManager.default.removeItem(at: linkedDatabase)
         try FileManager.default.createSymbolicLink(at: linkedDatabase, withDestinationURL: targetDatabase)
         let targetBytes = try Data(contentsOf: targetDatabase)
 
-        try expectRejected(package, .damaged("Its database is not a regular file."), manager: manager, folders: folders)
+        try expectRejected(package, .damaged("Its database is not a regular file."), folders: folders)
         #expect(try Data(contentsOf: targetDatabase) == targetBytes)
     }
 
@@ -391,52 +380,48 @@ struct BackupPackageTests {
     func missingManifestIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try FileManager.default.removeItem(at: package.appending(path: "manifest.json"))
 
-        try expectRejected(package, .notABackup, manager: manager, folders: folders)
+        try expectRejected(package, .notABackup, folders: folders)
     }
 
     @Test
     func missingDatabaseIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try FileManager.default.removeItem(at: package.appending(path: "Glisten.sqlite"))
 
-        try expectRejected(package, .damaged("It has no database."), manager: manager, folders: folders)
+        try expectRejected(package, .damaged("It has no database."), folders: folders)
     }
 
     @Test
     func unknownFormatVersionIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try Data(#"{"formatVersion": 99, "somethingNew": true}"#.utf8)
             .write(to: package.appending(path: "manifest.json"))
 
-        try expectRejected(package, .unsupportedFormatVersion(99), manager: manager, folders: folders)
+        try expectRejected(package, .unsupportedFormatVersion(99), folders: folders)
     }
 
     @Test
     func garbageDatabaseIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try Data(repeating: 0x5A, count: 4096).write(to: package.appending(path: "Glisten.sqlite"))
         try rewriteManifest(package)
 
         let before = try dumpTables(database)
         #expect {
-            try importBackup(manager, package, folders: folders)
+            try importBackup(package, folders: folders)
         } throws: { error in
             guard case .damaged = error as? BackupPackageError else { return false }
             return true
@@ -448,24 +433,22 @@ struct BackupPackageTests {
     func garbageFileIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let package = folders.root.url.appending(path: "Garbage.glistenbackup")
         try Data("not a package".utf8).write(to: package)
 
-        try expectRejected(package, .notABackup, manager: manager, folders: folders)
+        try expectRejected(package, .notABackup, folders: folders)
     }
 
     @Test
     func garbageManifestIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try Data([0xFF, 0x00, 0x13]).write(to: package.appending(path: "manifest.json"))
 
-        try expectRejected(package, .notABackup, manager: manager, folders: folders)
+        try expectRejected(package, .notABackup, folders: folders)
     }
 
     // MARK: - T7 Older file
@@ -474,8 +457,7 @@ struct BackupPackageTests {
     func olderFileIsMigratedAndImported() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
 
         let identifiers = GlistenSchema.migrationIdentifiers
         let older = try DatabaseQueue()
@@ -504,7 +486,7 @@ struct BackupPackageTests {
         )
         #expect(try readManifest(package).migrations == Array(identifiers.dropLast()))
 
-        try importBackup(manager, package, folders: folders)
+        try importBackup(package, folders: folders)
 
         let profile = try #require(try storedProfiles().first)
         #expect(try storedProfiles().count == 1)
@@ -521,9 +503,8 @@ struct BackupPackageTests {
     func foreignKeyViolationIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(
             package,
             foreignKeys: false,
@@ -537,7 +518,6 @@ struct BackupPackageTests {
         try expectRejected(
             package,
             .damaged("Some of its data is not linked correctly."),
-            manager: manager,
             folders: folders
         )
     }
@@ -550,9 +530,8 @@ struct BackupPackageTests {
     func ledgerLinkToAnEventThatOnlyTheLiveDatabaseHasIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(
             package,
             foreignKeys: false,
@@ -568,7 +547,6 @@ struct BackupPackageTests {
         try expectRejected(
             package,
             .damaged("Some of its data is not linked correctly."),
-            manager: manager,
             folders: folders
         )
         let links = storedLedgerEntries(for: emmaID).compactMap(\.brushingEventID)
@@ -579,15 +557,13 @@ struct BackupPackageTests {
     func unknownEnumValueIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(package, sql: "UPDATE profiles SET imageRevealStyle = 'Sparkle'")
 
         try expectRejected(
             package,
             .damaged("Some of its data cannot be read by this version of Glisten."),
-            manager: manager,
             folders: folders
         )
     }
@@ -598,9 +574,8 @@ struct BackupPackageTests {
     func idsThatDifferOnlyInCaseAreRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(package, sql: """
             CREATE TEMP TABLE copy AS SELECT * FROM profiles WHERE name = 'Noah';
             UPDATE copy SET id = CASE WHEN id = upper(id) THEN lower(id) ELSE upper(id) END, name = 'Noah 2';
@@ -610,7 +585,6 @@ struct BackupPackageTests {
         try expectRejected(
             package,
             .damaged(ExportImportError.duplicateProfileID(noahID).localizedDescription),
-            manager: manager,
             folders: folders
         )
     }
@@ -619,15 +593,13 @@ struct BackupPackageTests {
     func badLedgerIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try tamper(package, sql: "UPDATE tokenLedgerEntries SET amount = 2000000 WHERE amount = 10")
 
         try expectRejected(
             package,
             .damaged(ExportImportError.ledgerAmountOutOfRange(2_000_000).localizedDescription),
-            manager: manager,
             folders: folders
         )
     }
@@ -636,12 +608,11 @@ struct BackupPackageTests {
     func countMismatchIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try rewriteManifest(package) { $0.profileCount = 3 }
 
-        try expectRejected(package, .countMismatch, manager: manager, folders: folders)
+        try expectRejected(package, .countMismatch, folders: folders)
     }
 
     // MARK: - T9 Source unchanged
@@ -650,15 +621,14 @@ struct BackupPackageTests {
     func importDoesNotChangeTheSourceAndCleansTheWorkFolder() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         let files = try FileManager.default.contentsOfDirectory(atPath: package.path).sorted()
         #expect(files == ["Glisten.sqlite", "manifest.json"])
         let before = try files.map { try Data(contentsOf: package.appending(path: $0)) }
 
         _ = try DataTransfer.inspectBackup(at: package, workDir: folders.work)
-        try importBackup(manager, package, folders: folders)
+        try importBackup(package, folders: folders)
 
         let after = try files.map { try Data(contentsOf: package.appending(path: $0)) }
         #expect(after == before)
@@ -670,9 +640,8 @@ struct BackupPackageTests {
     func importBackupGivesTheProfileCountOfThePackage() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
-        let package = try writeBackup(manager, in: folders.root)
+        let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
         let result = try DataTransfer.importBackup(
@@ -695,21 +664,20 @@ struct BackupPackageTests {
     func importWritesASafetyBackupOfTheCurrentData() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
-        let package = try writeBackup(manager, in: folders.root)
+        let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         let current = try dumpTables(database)
 
-        let safetyBackup = try importBackup(manager, package, folders: folders)
+        let safetyBackup = try importBackup(package, folders: folders)
 
         #expect(safetyBackup.deletingLastPathComponent().lastPathComponent == "Safety")
         #expect(safetyBackup.lastPathComponent == "Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup")
         #expect(try storedProfiles().map(\.name) == ["Emma"])
 
         // Restoring the safety backup gives the data from before the import.
-        try importBackup(manager, safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
+        try importBackup(safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
         #expect(try dumpTables(database) == current)
     }
 
@@ -717,17 +685,15 @@ struct BackupPackageTests {
     func onlyTheNewestFiveSafetyBackupsAreKept() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
         try FileManager.default.createDirectory(at: folders.safety, withIntermediateDirectories: true)
         let other = folders.safety.appending(path: "My Notes.txt")
         try Data("keep".utf8).write(to: other)
 
         var written: [URL] = []
         for minute in 0..<7 {
-            written.append(try importBackup(
-                manager, package, folders: folders, now: testNow.addingTimeInterval(Double(minute) * 60)
+            written.append(try importBackup(package, folders: folders, now: testNow.addingTimeInterval(Double(minute) * 60)
             ))
         }
 
@@ -739,17 +705,15 @@ struct BackupPackageTests {
     func aNewSafetyBackupIsKeptWhenTheClockMovedBack() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
 
         var later: [URL] = []
         for day in 1...5 {
-            later.append(try importBackup(
-                manager, package, folders: folders, now: testNow.addingTimeInterval(Double(day) * 86_400)
+            later.append(try importBackup(package, folders: folders, now: testNow.addingTimeInterval(Double(day) * 86_400)
             ))
         }
-        let newest = try importBackup(manager, package, folders: folders, now: testNow)
+        let newest = try importBackup(package, folders: folders, now: testNow)
 
         let names = try FileManager.default.contentsOfDirectory(atPath: folders.safety.path).sorted()
         #expect(names.count == 5)
@@ -761,12 +725,11 @@ struct BackupPackageTests {
     func twoSafetyBackupsInOneMillisecondGetTwoNames() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
-        let package = try writeBackup(manager, in: folders.root)
+        seed()
+        let package = try writeBackup(in: folders.root)
 
-        let first = try importBackup(manager, package, folders: folders)
-        let second = try importBackup(manager, package, folders: folders)
+        let first = try importBackup(package, folders: folders)
+        let second = try importBackup(package, folders: folders)
 
         #expect(first != second)
         #expect(second.lastPathComponent > first.lastPathComponent)
@@ -776,9 +739,8 @@ struct BackupPackageTests {
     func importStopsWhenTheSafetyBackupFails() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
-        let package = try writeBackup(manager, in: folders.root)
+        let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
         insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
         // A file where the folder must be, so the folder cannot be made.
@@ -786,7 +748,7 @@ struct BackupPackageTests {
         let before = try dumpTables(database)
 
         #expect {
-            try importBackup(manager, package, folders: folders)
+            try importBackup(package, folders: folders)
         } throws: { error in
             guard case .safetyBackupFailed = error as? BackupPackageError else { return false }
             return true
@@ -814,8 +776,7 @@ struct BackupPackageTests {
     func legacyJSONImportStillWorksAndWritesASafetyBackup() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let current = try dumpTables(database)
 
         let safetyBackup = try DataTransfer.importExport(
@@ -828,7 +789,7 @@ struct BackupPackageTests {
         ).safetyBackup
 
         #expect(try storedProfiles().map(\.name).sorted() == ["Ada", "Grace"])
-        try importBackup(manager, safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
+        try importBackup(safetyBackup, folders: folders, now: testNow.addingTimeInterval(1))
         #expect(try dumpTables(database) == current)
     }
 
@@ -836,8 +797,7 @@ struct BackupPackageTests {
     func versionTwoJSONImportStillWorksAndWritesASafetyBackup() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
         let current = try dumpTables(database)
         insertProfile(Profile(name: "Extra", birthday: Fixed.birthday))
@@ -860,8 +820,7 @@ struct BackupPackageTests {
     func jsonImportStopsWhenTheSafetyBackupFails() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
         try Data("blocked".utf8).write(to: folders.safety)
         let before = try dumpTables(database)
 
@@ -885,8 +844,7 @@ struct BackupPackageTests {
     func badJSONWritesNoSafetyBackup() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
-        let manager = ProfileManager()
-        seed(manager)
+        seed()
 
         #expect(throws: (any Error).self) {
             try DataTransfer.importExport(

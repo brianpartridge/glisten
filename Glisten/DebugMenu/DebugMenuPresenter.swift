@@ -15,7 +15,7 @@ import GlistenCore
 @MainActor
 final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
     /// Set by `GlistenApp` after the database opens. The menu does not open before that.
-    var profileManager: ProfileManager?
+    var appModel: AppModel?
     var navigationStore: NavigationStore?
     var syncController: SyncController?
 
@@ -48,7 +48,7 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
 
     private func present() {
         guard presentedController == nil,
-              let profileManager,
+              appModel != nil,
               let navigationStore,
               var topController = window?.rootViewController
         else { return }
@@ -58,7 +58,6 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
 
         let info = Bundle.main.infoDictionary
         let viewModel = DebugMenuViewModel(
-            profileManager: profileManager,
             navigationStore: navigationStore,
             notificationScheduler: RealNotificationScheduler.shared,
             appVersion: info?["CFBundleShortVersionString"] as? String,

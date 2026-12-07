@@ -51,13 +51,11 @@ struct DebugMenuCalculationsTests {
 @MainActor
 struct DebugMenuViewModelTests {
     private func makeViewModel(
-        manager: ProfileManager,
         navigationStore: NavigationStore = NavigationStore(),
         scheduler: FakeNotificationScheduler = FakeNotificationScheduler(),
         onDismiss: @escaping () -> Void = {}
     ) -> DebugMenuViewModel {
         DebugMenuViewModel(
-            profileManager: manager,
             navigationStore: navigationStore,
             notificationScheduler: scheduler,
             appVersion: "1.0",
@@ -66,16 +64,15 @@ struct DebugMenuViewModelTests {
         )
     }
 
-    private func makeManagerWithProfile() -> (ProfileManager, Profile) {
-        let manager = ProfileManager()
+    private func seedProfile() -> Profile {
         let profile = Profile(name: "Emma", birthday: testBirthday)
         insertProfile(profile)
-        return (manager, profile)
+        return profile
     }
 
     @Test func showsVersionAndProfiles() throws {
-        let (manager, profile) = makeManagerWithProfile()
-        let viewModel = makeViewModel(manager: manager)
+        let profile = seedProfile()
+        let viewModel = makeViewModel()
 
         #expect(viewModel.state.versionText == "v1.0 (7)")
         #expect(viewModel.profiles == [.init(id: profile.id, name: "Emma")])
@@ -83,7 +80,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func defaultIsSelectedWhenNoDurationIsStored() {
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
 
         #expect(viewModel.state.brushingDuration == nil)
         #expect(viewModel.state.defaultBrushingDuration == BrushingActivityViewModel.defaultBrushingDuration)
@@ -94,7 +91,7 @@ struct DebugMenuViewModelTests {
     func selectingDefaultRemovesTheStoredValue() throws {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
         viewModel.brushingDurationSelected(10)
 
         viewModel.brushingDurationSelected(nil)
@@ -102,22 +99,22 @@ struct DebugMenuViewModelTests {
         #expect(viewModel.state.brushingDuration == nil)
         #expect(BrushingDurationOverride().value == nil)
         #expect(store.keys.isEmpty)
-        #expect(makeViewModel(manager: ProfileManager()).state.brushingDuration == nil)
+        #expect(makeViewModel().state.brushingDuration == nil)
     }
 
     @Test func brushingDurationSelectedStoresTheValue() {
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
 
         viewModel.brushingDurationSelected(30)
 
         #expect(viewModel.state.brushingDuration == 30)
         #expect(BrushingDurationOverride().value == 30)
         // A new view model reads the stored value.
-        #expect(makeViewModel(manager: ProfileManager()).state.brushingDuration == 30)
+        #expect(makeViewModel().state.brushingDuration == 30)
     }
 
     @Test func legacyControlsAreSelectedWhenNoStyleIsStored() {
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
 
         #expect(viewModel.state.brushingControlStyle == .legacy)
         #expect(viewModel.state.brushingControlStyleOptions == [.legacy, .floating])
@@ -128,14 +125,14 @@ struct DebugMenuViewModelTests {
     func brushingControlStyleSelectedStoresTheValue() throws {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
 
         viewModel.brushingControlStyleSelected(.floating)
 
         #expect(viewModel.state.brushingControlStyle == .floating)
         #expect(BrushingControlStyleOverride().value == .floating)
         // A new view model reads the stored value.
-        #expect(makeViewModel(manager: ProfileManager()).state.brushingControlStyle == .floating)
+        #expect(makeViewModel().state.brushingControlStyle == .floating)
 
         viewModel.brushingControlStyleSelected(.legacy)
 
@@ -145,12 +142,12 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
             photoCloudIdentifier: "cloud-photo"
         ))
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
-        let viewModel = makeViewModel(manager: manager)
+        let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
 
@@ -167,7 +164,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileCopiesTheAlbumEntriesWithNewIDs() throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let source = ProfileAlbumSelection(
             id: UUID(-30),
             profileID: profile.id,
@@ -176,7 +173,7 @@ struct DebugMenuViewModelTests {
             createdAt: testNow
         )
         try currentDatabase.write { db in try ProfileAlbumSelection.insert { source }.execute(db) }
-        let viewModel = makeViewModel(manager: manager)
+        let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
 
@@ -192,9 +189,9 @@ struct DebugMenuViewModelTests {
 
     /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
     @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1)))
-        let viewModel = makeViewModel(manager: manager)
+        let viewModel = makeViewModel()
         try currentDatabase.write { db in
             try #sql("""
                 CREATE TEMP TRIGGER "failEventInsert" BEFORE INSERT ON "brushingEvents"
@@ -213,7 +210,7 @@ struct DebugMenuViewModelTests {
 
     /// A profile from another writer, for example iCloud sync, shows with no call to `load()`.
     @Test func profilesObserveAnInsertFromAnotherWriter() async throws {
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
         #expect(viewModel.profiles.isEmpty)
         let profile = Profile(name: "Ada", birthday: testBirthday)
 
@@ -224,8 +221,8 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func profilesUpdateAfterADelete() async throws {
-        let (manager, profile) = makeManagerWithProfile()
-        let viewModel = makeViewModel(manager: manager)
+        let profile = seedProfile()
+        let viewModel = makeViewModel()
         #expect(viewModel.profiles.count == 1)
 
         deleteProfile(profile)
@@ -235,8 +232,8 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func duplicateProfileDoesNothingForAMissingProfile() {
-        let (manager, _) = makeManagerWithProfile()
-        let viewModel = makeViewModel(manager: manager)
+        let _ = seedProfile()
+        let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: UUID(-1))
 
@@ -245,9 +242,9 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func testNotificationUsesTheInjectedScheduler() async {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let scheduler = FakeNotificationScheduler()
-        let viewModel = makeViewModel(manager: manager, scheduler: scheduler)
+        let viewModel = makeViewModel(scheduler: scheduler)
 
         await viewModel.testNotificationButtonTapped(id: profile.id)
 
@@ -262,10 +259,10 @@ struct DebugMenuViewModelTests {
         (.failed("Oops"), "The notification for Emma failed: Oops")
     ])
     func testNotificationReportsAFailure(result: TestNotificationResult, expected: String) async {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let scheduler = FakeNotificationScheduler()
         scheduler.testNotificationResult = result
-        let viewModel = makeViewModel(manager: manager, scheduler: scheduler)
+        let viewModel = makeViewModel(scheduler: scheduler)
 
         await viewModel.testNotificationButtonTapped(id: profile.id)
 
@@ -273,10 +270,9 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func swipingTheTransferSheetDownRunsTheCleanup() {
-        let manager = ProfileManager()
         let navigationStore = NavigationStore()
         navigationStore.navigateToProfile(id: UUID(-1))
-        let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
+        let viewModel = makeViewModel(navigationStore: navigationStore)
         viewModel.exportImportButtonTapped()
 
         viewModel.transferSheetDismissed()
@@ -287,9 +283,9 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func testNotificationDoesNothingForAMissingProfile() async {
-        let (manager, _) = makeManagerWithProfile()
+        let _ = seedProfile()
         let scheduler = FakeNotificationScheduler()
-        let viewModel = makeViewModel(manager: manager, scheduler: scheduler)
+        let viewModel = makeViewModel(scheduler: scheduler)
 
         await viewModel.testNotificationButtonTapped(id: UUID(-1))
 
@@ -297,7 +293,7 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func exportImportOpensTheTransferSheet() {
-        let viewModel = makeViewModel(manager: ProfileManager())
+        let viewModel = makeViewModel()
 
         viewModel.exportImportButtonTapped()
 
@@ -306,10 +302,10 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func closingTheTransferSheetKeepsAProfileThatStillExists() throws {
-        let (manager, profile) = makeManagerWithProfile()
+        let profile = seedProfile()
         let navigationStore = NavigationStore()
         navigationStore.navigateToProfile(id: profile.id)
-        let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
+        let viewModel = makeViewModel(navigationStore: navigationStore)
         viewModel.exportImportButtonTapped()
 
         try #require(viewModel.profileTransferViewModel).doneButtonTapped()
@@ -320,10 +316,9 @@ struct DebugMenuViewModelTests {
     }
 
     @Test func closingTheTransferSheetLeavesAProfileThatIsGone() throws {
-        let manager = ProfileManager()
         let navigationStore = NavigationStore()
         navigationStore.navigateToProfile(id: UUID(-1))
-        let viewModel = makeViewModel(manager: manager, navigationStore: navigationStore)
+        let viewModel = makeViewModel(navigationStore: navigationStore)
         viewModel.exportImportButtonTapped()
 
         try #require(viewModel.profileTransferViewModel).doneButtonTapped()
@@ -333,7 +328,7 @@ struct DebugMenuViewModelTests {
 
     @Test func doneCallsDismiss() {
         var dismissCount = 0
-        let viewModel = makeViewModel(manager: ProfileManager(), onDismiss: { dismissCount += 1 })
+        let viewModel = makeViewModel(onDismiss: { dismissCount += 1 })
 
         viewModel.doneButtonTapped()
 

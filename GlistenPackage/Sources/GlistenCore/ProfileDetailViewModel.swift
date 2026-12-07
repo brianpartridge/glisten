@@ -143,7 +143,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     public var todayBrushingEvents: [BrushingEvent] { summary?.todayBrushingEvents ?? [] }
     public var previousBrushingEvents: [BrushingEvent] { summary?.previousBrushingEvents ?? [] }
 
-    public let profileManager: ProfileManager
     public let photoService: any PhotoService
     private let profileId: UUID
     private let onProfileDeleted: (() -> Void)?
@@ -177,7 +176,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     @ObservationIgnored var photoRequest = 0
     @ObservationIgnored private var summaryCache: (key: SummaryKey, summary: Summary)?
     public init(
-        profileManager: ProfileManager,
         profileId: UUID,
         photoService: any PhotoService,
         onProfileDeleted: (() -> Void)? = nil,
@@ -187,7 +185,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         notificationScheduler: any NotificationScheduler = FakeNotificationScheduler(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) {
-        self.profileManager = profileManager
         self.profileId = profileId
         self.photoService = photoService
         self.onProfileDeleted = onProfileDeleted
@@ -221,7 +218,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         guard let profile = activity.profile else { return }
         state.activeSheet = .editProfile
         editProfileViewModel = ProfileCreationViewModel(
-            profileManager: profileManager,
             existingProfile: profile,
             dismiss: { [weak self] in
                 self?.state.activeSheet = nil
@@ -250,7 +246,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         guard let profile = activity.profile else { return }
         let services = brushingActivityServices
         brushingActivityViewModel = BrushingActivityViewModel(
-            profileManager: profileManager,
             profile: profile,
             photoService: photoService,
             dismiss: { [weak self] in self?.state.navigateToBrushingActivity = false },
@@ -281,7 +276,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     public func tokensTapped() {
         guard activity.profile != nil else { return }
         rewardsShopViewModel = RewardsShopViewModel(
-            profileManager: profileManager,
             profileId: profileId,
             onPurchaseCompleted: { [weak self] purchase in
                 self?.rewardPurchased(purchase)
@@ -374,7 +368,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             return nil
         }
         return BrushingHistoryViewModel(
-            profileManager: profileManager,
             profileId: profileId,
             photoService: photoService,
             onEventsChanged: { [weak self] in

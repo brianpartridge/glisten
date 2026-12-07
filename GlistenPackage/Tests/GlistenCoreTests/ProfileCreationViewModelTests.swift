@@ -17,8 +17,7 @@ import DependenciesTestSupport
 struct ProfileCreationViewModelTests {
 
     @Test func newProfileDefaultState() {
-        let manager = ProfileManager()
-        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: {})
+        let vm = ProfileCreationViewModel(dismiss: {})
         #expect(vm.state.name == "")
         #expect(vm.state.isEditMode == false)
         #expect(vm.avatarImageData == nil)
@@ -26,19 +25,17 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func editModePopulatesFromProfile() {
-        let manager = ProfileManager()
         let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
         insertProfile(profile)
-        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+        let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
         #expect(vm.state.tintColor == .pink)
         #expect(vm.state.isEditMode == true)
     }
 
     @Test func saveCreatesNewProfile() async {
-        let manager = ProfileManager()
         var dismissed = false
-        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: { dismissed = true })
+        let vm = ProfileCreationViewModel(dismiss: { dismissed = true })
         vm.state.name = "New Kid"
         vm.imageSelected(Data("avatar".utf8))
         #expect(vm.canSave == true)
@@ -49,25 +46,22 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func saveUpdatesExistingProfile() async {
-        let manager = ProfileManager()
         let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
         insertProfile(profile)
         var dismissed = false
-        let vm = ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: { dismissed = true })
+        let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: { dismissed = true })
         vm.state.name = "New Name"
         await vm.saveButtonTapped()
         #expect(allProfiles().first?.name == "New Name")
         #expect(dismissed == true)
     }
 
-    @Test func deleteCallsProfileManagerAndDismisses() {
-        let manager = ProfileManager()
+    @Test func deleteRemovesTheProfileAndDismisses() {
         let profile = Profile(name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
         var dismissed = false
         var deleteCalled = false
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: profile,
             dismiss: { dismissed = true },
             onProfileDeleted: { deleteCalled = true }
@@ -79,9 +73,7 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func deleteButtonTappedShowsConfirmation() {
-        let manager = ProfileManager()
         let vm = ProfileCreationViewModel(
-            profileManager: manager,
             existingProfile: Profile(name: "Test", birthday: testBirthday),
             dismiss: {}
         )
@@ -91,16 +83,14 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func cancelDismisses() {
-        let manager = ProfileManager()
         var dismissed = false
-        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: { dismissed = true })
+        let vm = ProfileCreationViewModel(dismiss: { dismissed = true })
         vm.cancelButtonTapped()
         #expect(dismissed == true)
     }
 
     @Test func albumSelectedUpdatesState() {
-        let manager = ProfileManager()
-        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: {})
+        let vm = ProfileCreationViewModel(dismiss: {})
         vm.albumSelected(identifier: "album-id", title: "My Album")
         #expect(vm.state.selectedAlbumIdentifier == "album-id")
         #expect(vm.state.selectedAlbumTitle == "My Album")
@@ -116,8 +106,7 @@ struct ProfileCreationViewModelTests {
         try await withDependencies {
             $0.calendar = calendar
         } operation: {
-            let manager = ProfileManager()
-            let vm = ProfileCreationViewModel(profileManager: manager, dismiss: {})
+            let vm = ProfileCreationViewModel(dismiss: {})
             vm.state.name = "Kid"
             vm.state.birthdayMonth = 1
             vm.state.birthdayDay = 1
@@ -128,7 +117,7 @@ struct ProfileCreationViewModelTests {
             #expect(saved.birthday == calendar.date(from: DateComponents(year: 2000, month: 1, day: 1)))
 
             // Edit mode reads the month and day back with the same calendar.
-            let editVM = ProfileCreationViewModel(profileManager: manager, existingProfile: saved, dismiss: {})
+            let editVM = ProfileCreationViewModel(existingProfile: saved, dismiss: {})
             #expect(editVM.state.birthdayMonth == 1)
             #expect(editVM.state.birthdayDay == 1)
         }
@@ -139,17 +128,16 @@ struct ProfileCreationViewModelTests {
         let tokyo = Calendar.fixed("Asia/Tokyo")
         let birthday = tokyo.date(from: DateComponents(year: 2000, month: 1, day: 1))!
         let profile = Profile(name: "Kid", birthday: birthday)
-        let manager = ProfileManager()
 
         let tokyoVM = withDependencies {
             $0.calendar = tokyo
         } operation: {
-            ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+            ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         }
         let honoluluVM = withDependencies {
             $0.calendar = Calendar.fixed("Pacific/Honolulu")
         } operation: {
-            ProfileCreationViewModel(profileManager: manager, existingProfile: profile, dismiss: {})
+            ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         }
         #expect(tokyoVM.state.birthdayMonth == 1)
         #expect(tokyoVM.state.birthdayDay == 1)
@@ -163,8 +151,7 @@ struct ProfileCreationViewModelTests {
     })
     func reminderTimeBindingsUseDateAndCalendarDependencies() {
         let calendar = Calendar.fixed("Europe/London")
-        let manager = ProfileManager()
-        let vm = ProfileCreationViewModel(profileManager: manager, dismiss: {})
+        let vm = ProfileCreationViewModel(dismiss: {})
         vm.state.brushingReminder.morningHour = 7
         vm.state.brushingReminder.morningMinute = 15
         vm.state.brushingReminder.eveningHour = 19
