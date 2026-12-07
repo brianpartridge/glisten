@@ -153,6 +153,30 @@ struct SyncSchemaTests {
         }
     }
 
+    /// Each table has the `id` primary key that SQLiteData documents, so an insert of a draft
+    /// with no id gets a new id from the database. A new table must use the same column.
+    @Test
+    func everyTableHasAnIDWithTheUUIDDefault() throws {
+        for table in try userTables() {
+            let primaryKeys = try columns(of: table).filter(\.isPrimaryKey)
+            #expect(primaryKeys.map(\.name) == ["id"], "\(table) must have the primary key \"id\"")
+            let id = try #require(primaryKeys.first, "\(table) has no primary key")
+            #expect(id.isNotNull, "\(table).id must be NOT NULL")
+            #expect(id.defaultValue == "uuid()", "\(table).id must have DEFAULT (uuid())")
+            let tableSQL = try database.read { db in
+                try #sql(
+                    #"SELECT "sql" FROM sqlite_schema WHERE "type" = 'table' AND "name" = \#(bind: table)"#,
+                    as: String.self
+                )
+                .fetchOne(db)
+            }
+            #expect(
+                tableSQL?.contains(#""id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid())"#) == true,
+                "\(table).id must be NOT NULL ON CONFLICT REPLACE, so a draft with a NULL id gets the default"
+            )
+        }
+    }
+
     /// A foreign key column is exempt: each record always carries its parent, and the
     /// columns `profileID` shipped as NOT NULL with no default before sync.
     @Test
