@@ -588,13 +588,25 @@ struct FirstFetchWaitTests {
     }
 
     @Test
-    func theWaitEndsWhenTheConditionIsTrue() async {
+    func theWaitEndsWhenTheConditionBecomesTrue() async throws {
         let flag = Flag()
+        let reads = AsyncStream.makeStream(of: Bool.self)
         // A test clock that never advances never ends the wait, so only the condition can.
         let clock = TestClock()
-        let wait = Task { await waitForCondition(timeout: .seconds(60), clock: clock) { flag.isOn } }
+        let wait = Task {
+            await waitForCondition(timeout: .seconds(60), clock: clock) {
+                reads.continuation.yield(flag.isOn)
+                return flag.isOn
+            }
+        }
+        // The first read is the check before the wait. The second read is the first value of
+        // the observation, so the observation runs before the flag changes.
+        #expect(try await nextValue(of: reads.stream) == false)
+        #expect(try await nextValue(of: reads.stream) == false)
+
         flag.isOn = true
-        await wait.value
+
+        try await waitForEnd(of: wait)
         #expect(flag.isOn)
     }
 
