@@ -49,6 +49,7 @@ final class FakeGatedPhotoService: PhotoService {
     }
 
     func requestAuthorization() async -> Bool { await base.requestAuthorization() }
+    func hasPhotoLibraryAccess() -> Bool { base.hasPhotoLibraryAccess() }
     func getAlbumTitle(for identifier: String) -> String? { base.getAlbumTitle(for: identifier) }
     func albumAvailability(for identifier: String) -> AlbumAvailability { base.albumAvailability(for: identifier) }
     func getRandomPhotoIdentifier(

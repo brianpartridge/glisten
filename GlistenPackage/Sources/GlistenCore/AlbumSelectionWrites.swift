@@ -29,4 +29,29 @@ public enum AlbumSelectionWrites {
         }
         .execute(db)
     }
+
+    /// Sets the cloud identifier of an entry (issue #96, phase 4). The backfill owns only this
+    /// column. It changes the row only while the row still has `localIdentifier`, is not a smart
+    /// album, and has another cloud identifier. So a second run writes nothing, and an entry
+    /// that is not in the database is not created.
+    /// - Returns: True when the row changed.
+    @discardableResult
+    public static func setCloudIdentifier(
+        _ cloudIdentifier: String,
+        of id: ProfileAlbumSelection.ID,
+        localIdentifier: String,
+        in db: Database
+    ) throws -> Bool {
+        let changed = try ProfileAlbumSelection
+            .find(id)
+            .where {
+                $0.localIdentifier.eq(localIdentifier)
+                    && $0.smartAlbumSubtype.is(nil)
+                    && $0.cloudIdentifier.isNot(Optional(cloudIdentifier))
+            }
+            .update { $0.cloudIdentifier = Optional(cloudIdentifier) }
+            .returning(\.id)
+            .fetchAll(db)
+        return !changed.isEmpty
+    }
 }
