@@ -42,6 +42,7 @@ private struct SyncedDatabase {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -192,6 +193,7 @@ struct SyncSchemaTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -211,7 +213,7 @@ struct SyncControllerTests {
     private func addProfile(to synced: SyncedDatabase) throws {
         try synced.database.write { db in
             try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
-            try BrushingEvent.insert { BrushingEvent(profileID: profileID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1001), profileID: profileID, timestamp: testNow) }.execute(db)
         }
     }
 
@@ -532,7 +534,7 @@ struct SyncControllerTests {
         let promptBackup = try #require(controller.accountChangePrompt?.backupURL)
 
         try await synced.database.write { db in
-            try BrushingEvent.insert { BrushingEvent(profileID: profileID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1002), profileID: profileID, timestamp: testNow) }.execute(db)
         }
         controller.removeLocalDataButtonTapped()
         controller.accountChangeParentalGatePassed()
@@ -752,6 +754,7 @@ private final class BackupProbe: Sendable {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -942,7 +945,7 @@ struct SyncPauseTests {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try await synced.database.write { db in
-            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday) }.execute(db)
         }
         let (controller, engine) = try makeController(in: synced)
         try await engine.start()
@@ -972,7 +975,7 @@ struct SyncPauseTests {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try await synced.database.write { db in
-            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1004), name: "Emma", birthday: testBirthday) }.execute(db)
         }
         let recorder = LogRecorder()
         let (controller, engine) = try withDependencies {
@@ -1008,6 +1011,7 @@ struct SyncPauseTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1171,6 +1175,7 @@ struct RestoreSafetyBackupTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1232,7 +1237,7 @@ struct MetadatabaseAttachTests {
                 eraseOnSchemaChange: false
             ).migrate(seed)
             try seed.write { db in
-                try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+                try Profile.insert { Profile(id: UUID(-1005), name: "Emma", birthday: testBirthday) }.execute(db)
             }
             try seed.close()
         }
@@ -1248,7 +1253,7 @@ struct MetadatabaseAttachTests {
         #expect(attachment.error != nil)
         #expect(try database.read { db in try Profile.fetchAll(db).map(\.name) } == ["Emma"])
         try database.write { db in
-            try Profile.insert { Profile(name: "Noah", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1006), name: "Noah", birthday: testBirthday) }.execute(db)
         }
 
         let recorder = LogRecorder()
@@ -1287,6 +1292,7 @@ struct MetadatabaseAttachTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1348,6 +1354,7 @@ struct BackupWithSyncTests {
 #if DEBUG_MENU
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -1442,6 +1449,7 @@ struct OnboardingGuardTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -1455,7 +1463,7 @@ struct AutomaticBackupTests {
     func firstBackupIsWrittenAtOnce() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1007), name: "Emma", birthday: testBirthday))
 
         let backup = try #require(try write(in: directory.url, at: testNow))
 
@@ -1466,7 +1474,7 @@ struct AutomaticBackupTests {
     func nextBackupWaitsFor24Hours() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1008), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow)
 
         #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
@@ -1477,7 +1485,7 @@ struct AutomaticBackupTests {
     func onlyTheNewestSevenAreKept() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1009), name: "Emma", birthday: testBirthday))
         try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
 
         for day in 0..<9 {
@@ -1506,7 +1514,7 @@ struct AutomaticBackupTests {
     func emptyDatabaseWithAStaleCacheKeepsTheOldBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1010), name: "Emma", birthday: testBirthday))
         for day in 0..<BackupPackage.automaticBackupLimit {
             _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
         }
@@ -1530,7 +1538,7 @@ struct AutomaticBackupTests {
     func incompleteNewestBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1011), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow)
         let later = testNow.addingTimeInterval(24 * 3600)
         let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
@@ -1550,7 +1558,7 @@ struct AutomaticBackupTests {
     func incompleteBackupDoesNotPushOutACompleteBackup() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1012), name: "Emma", birthday: testBirthday))
         let limit = BackupPackage.automaticBackupLimit
         for day in 0..<limit {
             #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
@@ -1577,7 +1585,7 @@ struct AutomaticBackupTests {
     func futureBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1013), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
 
         #expect(try write(in: directory.url, at: testNow) != nil)

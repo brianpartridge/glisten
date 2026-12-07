@@ -44,6 +44,7 @@ struct DebugMenuCalculationsTests {
 }
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -65,7 +66,7 @@ struct DebugMenuViewModelTests {
     }
 
     private func seedProfile() -> Profile {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         return profile
     }
@@ -143,10 +144,10 @@ struct DebugMenuViewModelTests {
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
         let profile = seedProfile()
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
+        insertEvent(BrushingEvent(id: UUID(-1002), profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
             photoCloudIdentifier: "cloud-photo"
         ))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
+        insertEvent(BrushingEvent(id: UUID(-1003), profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
         let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
@@ -190,7 +191,7 @@ struct DebugMenuViewModelTests {
     /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
     @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
         let profile = seedProfile()
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(-1)))
+        insertEvent(BrushingEvent(id: UUID(-1004), profileID: profile.id, timestamp: .testDay(-1)))
         let viewModel = makeViewModel()
         try currentDatabase.write { db in
             try #sql("""
@@ -212,7 +213,7 @@ struct DebugMenuViewModelTests {
     @Test func profilesObserveAnInsertFromAnotherWriter() async throws {
         let viewModel = makeViewModel()
         #expect(viewModel.profiles.isEmpty)
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1005), name: "Ada", birthday: testBirthday)
 
         insertProfile(profile)
 

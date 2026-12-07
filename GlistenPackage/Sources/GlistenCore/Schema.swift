@@ -258,7 +258,7 @@ enum GlistenSchema {
                     .select(\.timestamp)
                     .fetchAll(db)
                 let streakStart = StreakMilestoneCalculations.latestRunStart(
-                    events: timestamps.map { BrushingEvent(profileID: profileID, timestamp: $0) },
+                    events: timestamps.map { BrushingEvent(id: dependencies.uuid(), profileID: profileID, timestamp: $0) },
                     calendar: dependencies.calendar
                 )
                 try Profile

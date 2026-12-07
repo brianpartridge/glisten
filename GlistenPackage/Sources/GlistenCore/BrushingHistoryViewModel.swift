@@ -56,6 +56,7 @@ public final class BrushingHistoryViewModel {
     private let profileId: UUID
     private let onEventsChanged: (() -> Void)?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.uuid) private var uuid
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profile and its events. The fetch observes the tables.
@@ -135,7 +136,7 @@ public final class BrushingHistoryViewModel {
                 try EventWrites.setTimestamp(timestamp, of: existingEvent.id, in: db)
             }
         } else {
-            let newEvent = BrushingEvent(profileID: profileId, timestamp: timestamp)
+            let newEvent = BrushingEvent(id: uuid(), profileID: profileId, timestamp: timestamp)
             database.write(logging: log, "The event insert failed.") { db in
                 try EventWrites.insert(newEvent, in: db)
             }

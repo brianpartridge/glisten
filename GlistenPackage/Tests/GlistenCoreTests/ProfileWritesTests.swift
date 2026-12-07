@@ -8,12 +8,15 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct ProfileWritesTests {
 
     @Test func addProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         #expect(allProfiles().count == 1)
         #expect(allProfiles().first?.name == "Test")
@@ -46,13 +49,13 @@ struct ProfileWritesTests {
 
     @Test(arguments: ImageRevealStyle.allCases)
     func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
-        let profile = Profile(name: "Style", birthday: testBirthday, imageRevealStyle: style)
+        let profile = Profile(id: UUID(-1002), name: "Style", birthday: testBirthday, imageRevealStyle: style)
         insertProfile(profile)
         #expect(storedProfile(profile.id)?.imageRevealStyle == style)
     }
 
     @Test func getByID() {
-        let profile = Profile(name: "Lookup", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1003), name: "Lookup", birthday: testBirthday)
         insertProfile(profile)
         let found = storedProfile(profile.id)
         #expect(found?.id == profile.id)
@@ -63,7 +66,7 @@ struct ProfileWritesTests {
     }
 
     @Test func updateWritesTheEditedFields() {
-        var profile = Profile(name: "Original", birthday: testBirthday)
+        var profile = Profile(id: UUID(-1004), name: "Original", birthday: testBirthday)
         insertProfile(profile)
         profile.name = "Updated"
         updateProfile(profile)
@@ -71,16 +74,16 @@ struct ProfileWritesTests {
     }
 
     @Test func deleteRemovesTheProfile() {
-        let profile = Profile(name: "ToDelete", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1005), name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
         deleteProfile(profile)
         #expect(allProfiles().isEmpty)
     }
 
     @Test func eventsForProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1006), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
+        let event = BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         let events = storedEvents(for: profile.id)
         #expect(events.count == 1)
@@ -88,18 +91,18 @@ struct ProfileWritesTests {
     }
 
     @Test func deleteEventRemovesFromProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1008), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
+        let event = BrushingEvent(id: UUID(-1009), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         deleteEvent(event)
         #expect(storedEvents(for: profile.id).isEmpty)
     }
 
     @Test func deleteProfileCascadesToEvents() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1010), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
+        insertEvent(BrushingEvent(id: UUID(-1011), profileID: profile.id, timestamp: testNow))
         deleteProfile(profile)
         #expect(storedEvents(for: profile.id).isEmpty)
     }

@@ -11,7 +11,10 @@ import Testing
 @testable import GlistenCore
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct TokenLedgerOverflowTests {
     private let profileID = UUID(-1)
     private let fixedDate = Date(timeIntervalSince1970: 1_763_100_000)
@@ -60,7 +63,7 @@ struct TokenLedgerOverflowTests {
     private func seedExistingData() {
         insertProfile(Profile(id: profileID, name: "Existing", birthday: fixedDate))
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profileID, amount: 4, reason: .brushSession, timestamp: fixedDate)
+            TokenLedgerEntry(id: UUID(-1001), profileID: profileID, amount: 4, reason: .brushSession, timestamp: fixedDate)
         ])
     }
 
@@ -113,9 +116,21 @@ struct TokenLedgerOverflowTests {
     func fetchedBalanceUsesTheNewestFirstOrder() throws {
         insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
-            TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(1)),
-            TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate.addingTimeInterval(2))
+            TokenLedgerEntry(id: UUID(-1002), profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
+            TokenLedgerEntry(
+                id: UUID(-1003),
+                profileID: profileID,
+                amount: 1,
+                reason: .brushSession,
+                timestamp: fixedDate.addingTimeInterval(1)
+            ),
+            TokenLedgerEntry(
+                id: UUID(-1004),
+                profileID: profileID,
+                amount: -1,
+                reason: .brushSession,
+                timestamp: fixedDate.addingTimeInterval(2)
+            )
         ])
 
         @Dependency(\.defaultDatabase) var database
@@ -132,8 +147,8 @@ struct TokenLedgerOverflowTests {
     func tokenBalanceOfAnOverflowingLedgerLogsAnErrorAndIsZero() {
         insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
-            TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
+            TokenLedgerEntry(id: UUID(-1005), profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
+            TokenLedgerEntry(id: UUID(-1006), profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
 
         #expect(storedTokenBalance(for: profileID, log: recorder.log) == 0)
@@ -148,8 +163,8 @@ struct TokenLedgerOverflowTests {
     func tokenBalanceOfAnUnderflowingLedgerLogsAnErrorAndIsZero() {
         insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profileID, amount: Int.min, reason: .brushSession, timestamp: fixedDate),
-            TokenLedgerEntry(profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate)
+            TokenLedgerEntry(id: UUID(-1007), profileID: profileID, amount: Int.min, reason: .brushSession, timestamp: fixedDate),
+            TokenLedgerEntry(id: UUID(-1008), profileID: profileID, amount: -1, reason: .brushSession, timestamp: fixedDate)
         ])
 
         #expect(storedTokenBalance(for: profileID, log: recorder.log) == 0)
@@ -160,8 +175,8 @@ struct TokenLedgerOverflowTests {
     func redeemWithAnOverflowingLedgerThrowsInsufficientTokens() {
         insertProfile(Profile(id: profileID, name: "Bad", birthday: fixedDate))
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
-            TokenLedgerEntry(profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
+            TokenLedgerEntry(id: UUID(-1009), profileID: profileID, amount: Int.max, reason: .brushSession, timestamp: fixedDate),
+            TokenLedgerEntry(id: UUID(-1010), profileID: profileID, amount: 1, reason: .brushSession, timestamp: fixedDate)
         ])
         // A broken streak, so the Streak Keeper is eligible and the balance check runs.
         var calendar = Calendar(identifier: .gregorian)
@@ -171,6 +186,7 @@ struct TokenLedgerOverflowTests {
             let day = calendar.date(byAdding: .day, value: dayOffset, to: today)!
             for hour in [8, 20] {
                 insertEvent(BrushingEvent(
+                    id: testID(site: 1, day: dayOffset, hour: hour),
                     profileID: profileID,
                     timestamp: calendar.date(byAdding: .hour, value: hour, to: day)!
                 ))

@@ -11,7 +11,10 @@ import Testing
 @testable import GlistenCore
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct WriteLoggingTests {
     @Test func writeLoggingReturnsTheValueAndLogsNothingOnSuccess() {
         let recorder = LogRecorder()
@@ -30,7 +33,7 @@ struct WriteLoggingTests {
 
         let result: Void? = currentDatabase.write(logging: recorder.log, "The test write failed.") { db in
             try Profile.insert { Profile(id: UUID(-1), name: "Ada", birthday: testBirthday) }.execute(db)
-            try EventWrites.insert(BrushingEvent(profileID: UUID(-2), timestamp: testNow), in: db)
+            try EventWrites.insert(BrushingEvent(id: UUID(-1001), profileID: UUID(-2), timestamp: testNow), in: db)
         }
 
         #expect(result == nil)

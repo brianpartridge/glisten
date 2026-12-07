@@ -11,6 +11,7 @@ import SQLiteData
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -82,8 +83,8 @@ struct ProfileTransferViewModelTests {
         for profile in allProfiles() {
             deleteProfile(profile)
         }
-        for name in names {
-            insertProfile(Profile(name: name, birthday: testBirthday))
+        for (index, name) in names.enumerated() {
+            insertProfile(Profile(id: testID(site: 1, hour: index), name: name, birthday: testBirthday))
         }
         return try DataTransfer.writeBackup(
             of: currentDatabase,
@@ -106,8 +107,8 @@ struct ProfileTransferViewModelTests {
     @Test func backUpButtonTappedWritesAPackageAndShowsTheExporter() throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Alice", birthday: testBirthday))
-        insertProfile(Profile(name: "Bob", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1002), name: "Alice", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1003), name: "Bob", birthday: testBirthday))
         let vm = makeVM(folders: folders)
 
         vm.backUpButtonTapped()
@@ -160,7 +161,7 @@ struct ProfileTransferViewModelTests {
     @Test func fileExportedSuccessShowsMessageAndRemovesTheTemporaryPackage() throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Alice", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1004), name: "Alice", birthday: testBirthday))
         let vm = makeVM(folders: folders)
         vm.backUpButtonTapped()
         #expect(contents(of: folders.work).count == 1)
@@ -178,14 +179,14 @@ struct ProfileTransferViewModelTests {
     @Test func backupMessageCountsTheProfilesInThePackage() throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Alice", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1005), name: "Alice", birthday: testBirthday))
         let vm = makeVM(folders: folders)
 
         @Dependency(\.defaultDatabase) var database
         // A full row, so the profile is readable. A row with no `imageRevealStyle` or
         // `tintColor` cannot be read (#91).
         try database.write { db in
-            try Profile.insert { Profile(name: "Ben", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1006), name: "Ben", birthday: testBirthday) }.execute(db)
         }
         #expect(try database.read { db in try Profile.fetchCount(db) } == 2)
         vm.backUpButtonTapped()
@@ -280,8 +281,8 @@ struct ProfileTransferViewModelTests {
     @Test func fileImportedWithVersionTwoFileShowsTheSummary() throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Alice", birthday: testBirthday))
-        insertProfile(Profile(name: "Bob", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1007), name: "Alice", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1008), name: "Bob", birthday: testBirthday))
         let data = try DataTransfer.exportData(from: currentDatabase)
         let vm = makeVM(folders: folders, readFile: { _ in data })
 
@@ -376,7 +377,7 @@ struct ProfileTransferViewModelTests {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1009), name: "Old", birthday: testBirthday))
         let scheduler = FakeNotificationScheduler()
         let vm = makeVM(folders: folders, notificationScheduler: scheduler)
         vm.fileImported(result: .success(package))
@@ -400,7 +401,7 @@ struct ProfileTransferViewModelTests {
     @Test func importConfirmedWithJSONReplacesDataAndNamesTheSafetyBackup() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1010), name: "Old", birthday: testBirthday))
         let data = try legacyJSON(names: ["New1", "New2"])
         let scheduler = FakeNotificationScheduler()
         let vm = makeVM(
@@ -421,7 +422,7 @@ struct ProfileTransferViewModelTests {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1"], folders: folders)
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1011), name: "Old", birthday: testBirthday))
         try Data("blocked".utf8).write(to: folders.safety)
         let scheduler = FakeNotificationScheduler()
         let vm = makeVM(folders: folders, notificationScheduler: scheduler)
@@ -442,7 +443,7 @@ struct ProfileTransferViewModelTests {
     @Test func importConfirmedSyncsBeforeTheRestore() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1012), name: "Old", birthday: testBirthday))
         let data = try legacyJSON(names: ["New1"])
         var namesAtSync: [String]?
         let vm = makeVM(
@@ -462,7 +463,7 @@ struct ProfileTransferViewModelTests {
     @Test func importConfirmedStillRestoresWhenTheSyncFails() async throws {
         let folders = try Folders()
         defer { folders.root.remove() }
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1013), name: "Old", birthday: testBirthday))
         let data = try legacyJSON(names: ["New1"])
         let vm = makeVM(
             folders: folders,
@@ -486,7 +487,7 @@ struct ProfileTransferViewModelTests {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1", "New2"], folders: folders)
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1014), name: "Old", birthday: testBirthday))
         var dismissed = false
         var vmDuringSync: ProfileTransferViewModel?
         var workDuringSync: [String] = []
@@ -529,7 +530,7 @@ struct ProfileTransferViewModelTests {
         let folders = try Folders()
         defer { folders.root.remove() }
         let package = try pickedPackage(names: ["New1"], folders: folders)
-        insertProfile(Profile(name: "Old", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1015), name: "Old", birthday: testBirthday))
         let vm = makeVM(folders: folders)
         vm.fileImported(result: .success(package))
         #expect(contents(of: folders.work).count == 1)

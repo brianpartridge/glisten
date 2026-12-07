@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.calendar = .fixed()
     try $0.bootstrapDatabase()
 })
@@ -25,7 +26,7 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func editModePopulatesFromProfile() {
-        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, tintColor: .pink)
         insertProfile(profile)
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
@@ -46,7 +47,7 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func saveUpdatesExistingProfile() async {
-        let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
+        let profile = Profile(id: UUID(-1002), name: "Old Name", birthday: testBirthday, tintColor: .blue)
         insertProfile(profile)
         var dismissed = false
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: { dismissed = true })
@@ -57,7 +58,7 @@ struct ProfileCreationViewModelTests {
     }
 
     @Test func deleteRemovesTheProfileAndDismisses() {
-        let profile = Profile(name: "ToDelete", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1003), name: "ToDelete", birthday: testBirthday)
         insertProfile(profile)
         var dismissed = false
         var deleteCalled = false
@@ -74,7 +75,7 @@ struct ProfileCreationViewModelTests {
 
     @Test func deleteButtonTappedShowsConfirmation() {
         let vm = ProfileCreationViewModel(
-            existingProfile: Profile(name: "Test", birthday: testBirthday),
+            existingProfile: Profile(id: UUID(-1004), name: "Test", birthday: testBirthday),
             dismiss: {}
         )
         #expect(vm.state.showingDeleteConfirmation == false)
@@ -127,7 +128,7 @@ struct ProfileCreationViewModelTests {
         // Midnight on 1 January in Tokyo is still 31 December in Honolulu.
         let tokyo = Calendar.fixed("Asia/Tokyo")
         let birthday = tokyo.date(from: DateComponents(year: 2000, month: 1, day: 1))!
-        let profile = Profile(name: "Kid", birthday: birthday)
+        let profile = Profile(id: UUID(-1005), name: "Kid", birthday: birthday)
 
         let tokyoVM = withDependencies {
             $0.calendar = tokyo

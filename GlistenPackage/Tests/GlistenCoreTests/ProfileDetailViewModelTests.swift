@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -77,10 +78,10 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func tokenBalanceShownAfterBrushing() {
-        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
+        let event = BrushingEvent(id: UUID(-1001), profileID: profileID, timestamp: testNow)
         let profile = seedProfile(events: [event])
         insertLedgerEntries([
-            TokenLedgerEntry(profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
+            TokenLedgerEntry(id: UUID(-1002), profileID: profile.id, amount: 3, reason: .brushSession, timestamp: testNow)
         ])
         let vm = ProfileDetailViewModel(
             profileId: profile.id,
@@ -96,7 +97,7 @@ struct ProfileDetailViewModelTests {
             profileId: profile.id,
             photoService: FakePhotoService()
         )
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
+        insertEvent(BrushingEvent(id: UUID(-1003), profileID: profile.id, timestamp: testNow))
         vm.brushingCompleted()
         try await vm.$activity.load()
         #expect(vm.state.brushingEventCount == 1)
@@ -106,7 +107,7 @@ struct ProfileDetailViewModelTests {
     @Test func previousEventsLimitedToThree() {
         let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = (0..<5).map { i in
-            BrushingEvent(profileID: profileID, timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
+            BrushingEvent(id: testID(site: 1, hour: i), profileID: profileID, timestamp: yesterday.addingTimeInterval(Double(-i) * 3600))
         }
         let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -117,7 +118,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func showsViewAllActivityWhenOnlyTodayEvents() {
-        let event = BrushingEvent(profileID: profileID, timestamp: testNow)
+        let event = BrushingEvent(id: UUID(-1005), profileID: profileID, timestamp: testNow)
         let profile = seedProfile(events: [event])
         let vm = ProfileDetailViewModel(
             profileId: profile.id,
@@ -139,9 +140,9 @@ struct ProfileDetailViewModelTests {
     @Test func todayEventsAreSeparateFromPrevious() {
         let yesterday = testCalendar.date(byAdding: .day, value: -1, to: testNow)!
         let events = [
-            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-60)),
-            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-120)),
-            BrushingEvent(profileID: profileID, timestamp: yesterday)
+            BrushingEvent(id: UUID(-1006), profileID: profileID, timestamp: testNow.addingTimeInterval(-60)),
+            BrushingEvent(id: UUID(-1007), profileID: profileID, timestamp: testNow.addingTimeInterval(-120)),
+            BrushingEvent(id: UUID(-1008), profileID: profileID, timestamp: yesterday)
         ]
         let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -169,10 +170,18 @@ struct ProfileDetailViewModelTests {
         let today = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let events = [
-            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!)
+            BrushingEvent(id: UUID(-1009), profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(id: UUID(-1010), profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -2, to: today)!),
+            BrushingEvent(
+                id: UUID(-1011),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
+            ),
+            BrushingEvent(
+                id: UUID(-1012),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
+            )
         ]
         let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -198,7 +207,7 @@ struct ProfileDetailViewModelTests {
     }
 
     @Test func todayPromptEncouragesSecondBrushWhenNoStreakAndOneBrushToday() {
-        let events = [BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-300))]
+        let events = [BrushingEvent(id: UUID(-1013), profileID: profileID, timestamp: testNow.addingTimeInterval(-300))]
         let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
             profileId: profile.id,
@@ -215,11 +224,27 @@ struct ProfileDetailViewModelTests {
         let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
         let dayBeforeYesterday = cal.date(byAdding: .day, value: -2, to: today)!
         let events = [
-            BrushingEvent(profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!),
-            BrushingEvent(profileID: profileID, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!)
+            BrushingEvent(id: UUID(-1014), profileID: profileID, timestamp: cal.date(byAdding: .hour, value: -1, to: today)!),
+            BrushingEvent(
+                id: UUID(-1015),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
+            ),
+            BrushingEvent(
+                id: UUID(-1016),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
+            ),
+            BrushingEvent(
+                id: UUID(-1017),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: dayBeforeYesterday)!
+            ),
+            BrushingEvent(
+                id: UUID(-1018),
+                profileID: profileID,
+                timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: dayBeforeYesterday)!
+            )
         ]
         let profile = seedProfile(events: events)
         let vm = ProfileDetailViewModel(
@@ -251,6 +276,7 @@ struct ProfileDetailViewModelTests {
 // MARK: - Rewards Shop
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -258,7 +284,7 @@ struct ProfileDetailViewModelTests {
 @MainActor
 struct ProfileDetailViewModelRewardsShopTests {
     @Test func tokensTappedPresentsRewardsShop() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1019), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
@@ -269,7 +295,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func rewardsShopDismissedClearsSheet() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1020), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.tokensTapped()
@@ -283,14 +309,23 @@ struct ProfileDetailViewModelRewardsShopTests {
     @Test func purchaseThroughShopRefreshesParentState() async throws {
         let cal = testCalendar
         let now = testNow
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1021), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         for offset in -3 ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: now)!
-            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(
+                id: testID(site: 2, day: offset, hour: 8),
+                profileID: profile.id,
+                timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+            ))
+            insertEvent(BrushingEvent(
+                id: testID(site: 2, day: offset, hour: 20),
+                profileID: profile.id,
+                timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
+            ))
         }
         insertLedgerEntries([TokenLedgerEntry(
+            id: UUID(-1024),
             profileID: profile.id,
             amount: RewardItem.streakKeeper.cost,
             reason: .brushSession,
@@ -318,23 +353,37 @@ struct ProfileDetailViewModelRewardsShopTests {
         let cal = testCalendar
         for offset in -(days + 1) ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: testNow)!
-            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!))
-            insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!))
+            insertEvent(BrushingEvent(
+                id: testID(site: 3, day: offset, hour: 8),
+                profileID: profile.id,
+                timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+            ))
+            insertEvent(BrushingEvent(
+                id: testID(site: 3, day: offset, hour: 20),
+                profileID: profile.id,
+                timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
+            ))
         }
     }
 
     @Test func noPromptWithoutBrokenStreak() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1027), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt == nil)
     }
 
     @Test func promptShownWhenAffordable() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1028), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         seedBrokenStreak(profile: profile, days: 4)
-        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(
+            id: UUID(-1029),
+            profileID: profile.id,
+            amount: 50,
+            reason: .brushSession,
+            timestamp: testNow
+        )])
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
@@ -345,10 +394,16 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func promptShownWhenNotAffordableMentionsShortfall() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1030), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         seedBrokenStreak(profile: profile, days: 2)
-        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 30, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(
+            id: UUID(-1031),
+            profileID: profile.id,
+            amount: 30,
+            reason: .brushSession,
+            timestamp: testNow
+        )])
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         let prompt = try #require(vm.state.streakKeeperPrompt)
@@ -358,7 +413,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func saveStreakTappedOpensShop() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1032), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.saveStreakTapped()
@@ -366,10 +421,16 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func promptClearsAfterPurchase() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1033), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         seedBrokenStreak(profile: profile, days: 2)
-        insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: 50, reason: .brushSession, timestamp: testNow)])
+        insertLedgerEntries([TokenLedgerEntry(
+            id: UUID(-1034),
+            profileID: profile.id,
+            amount: 50,
+            reason: .brushSession,
+            timestamp: testNow
+        )])
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt != nil)
 
@@ -389,8 +450,8 @@ struct ProfileDetailViewModelRewardsShopTests {
         in directory: TemporaryDirectory
     ) throws -> URL {
         let events = [
-            BrushingEvent(profileID: profileID, timestamp: testNow),
-            BrushingEvent(profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
+            BrushingEvent(id: UUID(-1035), profileID: profileID, timestamp: testNow),
+            BrushingEvent(id: UUID(-1036), profileID: profileID, timestamp: testNow.addingTimeInterval(-3600))
         ]
         events.forEach { insertEvent($0) }
         let package = try DataTransfer.writeBackup(
@@ -419,7 +480,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let profile = Profile(name: "Emma", birthday: testNow)
+        let profile = Profile(id: UUID(-1037), name: "Emma", birthday: testNow)
         insertProfile(profile)
         let package = try backupWithTwoEvents(profileID: profile.id, in: directory)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())

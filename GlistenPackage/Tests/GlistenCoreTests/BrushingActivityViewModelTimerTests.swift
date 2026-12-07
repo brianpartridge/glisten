@@ -14,6 +14,7 @@ import Testing
 // The suite does not set `date` or `continuousClock`. Each view model captures them from
 // `BrushTime` at init. A value set here would override the captured value inside the timer task.
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
     try $0.bootstrapDatabase()
@@ -22,7 +23,7 @@ import Testing
 struct BrushingActivityViewModelTimerTests {
     func makeVM(
         time: BrushTime,
-        profile: Profile = Profile(name: "Test", birthday: testBirthday),
+        profile: Profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday),
         soundManager: FakeSoundManager? = nil,
         onBrushingCompleted: (() -> Void)? = nil,
         onSetIdleTimerDisabled: ((Bool) -> Void)? = nil,
@@ -204,7 +205,7 @@ struct BrushingActivityViewModelTimerTests {
         await withMainSerialExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
-            let profile = Profile(name: "Test", birthday: testBirthday)
+            let profile = Profile(id: UUID(-1002), name: "Test", birthday: testBirthday)
             insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(
@@ -248,7 +249,7 @@ struct BrushingActivityViewModelTimerTests {
     @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async {
         await withMainSerialExecutor {
             let time = BrushTime()
-            let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
+            let profile = Profile(id: UUID(-1003), name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
             insertProfile(profile)
             var completedCount = 0
             let vm = makeVM(

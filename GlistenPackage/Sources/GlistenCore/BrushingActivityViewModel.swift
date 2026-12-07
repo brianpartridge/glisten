@@ -184,6 +184,7 @@ public final class BrushingActivityViewModel {
     @ObservationIgnored @Dependency(\.continuousClock) private var clock
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.uuid) private var uuid
     @ObservationIgnored @Dependency(\.withRandomNumberGenerator) private var withRandomNumberGenerator
     @ObservationIgnored @Dependency(\.glistenLog) private var log
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
@@ -413,7 +414,9 @@ public final class BrushingActivityViewModel {
     /// fails, the card says that the brush was not saved, and the milestone check does not run.
     private func saveBrushingEvent() {
         let date = now
+        let uuid = uuid
         let newEvent = BrushingEvent(
+            id: uuid(),
             profileID: profile.id,
             timestamp: date,
             photoLocalIdentifier: selectedPhotoLocalIdentifier,
@@ -423,7 +426,7 @@ public final class BrushingActivityViewModel {
         do {
             let calendar = calendar
             save = try database.write { db in
-                try BrushSave.write(newEvent, now: date, calendar: calendar, in: db)
+                try BrushSave.write(newEvent, now: date, calendar: calendar, uuid: uuid, in: db)
             }
         } catch {
             log.error(.database, "The brush save failed. The brush was not saved.", error: error)

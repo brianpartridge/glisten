@@ -3,6 +3,7 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SQLiteData
 
@@ -26,14 +27,15 @@ public enum StreakKeeperWrites {
     /// day. Run it in one write transaction.
     ///
     /// The eligibility and the balance are checked again inside the transaction. The debit entry
-    /// is linked to the first synthetic event. `log` is an argument, because this runs on the
-    /// database queue. Returns the opportunity that was repaired and whether the gap day is now
+    /// is linked to the first synthetic event. `uuid` and `log` are arguments, because this runs
+    /// on the database queue. Returns the opportunity that was repaired and whether the gap day is now
     /// complete, so the caller needs no read after the write.
     @discardableResult
     public static func redeem(
         for profileID: Profile.ID,
         now: Date,
         calendar: Calendar,
+        uuid: UUIDGenerator,
         log: GlistenLog,
         in db: Database
     ) throws -> Redemption {
@@ -57,7 +59,8 @@ public enum StreakKeeperWrites {
             profileID: profileID,
             for: opportunity,
             existingEvents: allEvents,
-            calendar: calendar
+            calendar: calendar,
+            makeID: { uuid() }
         )
         guard !synthetic.isEmpty else {
             throw RewardError.streakKeeperNotEligible
@@ -69,6 +72,7 @@ public enum StreakKeeperWrites {
         try LedgerWrites.insert(
             [
                 TokenLedgerEntry(
+                    id: uuid(),
                     profileID: profileID,
                     amount: -cost,
                     reason: .streakKeeperRedemption,

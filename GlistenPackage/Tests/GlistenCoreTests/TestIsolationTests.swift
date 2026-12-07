@@ -29,7 +29,7 @@ struct BootstrapDatabaseIsolationTests {
             @Dependency(\.defaultDatabase) var database
             #expect(database.path == ":memory:")
 
-            insertProfile(Profile(name: "Emma", birthday: testBirthday))
+            insertProfile(Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday))
             #expect(allProfiles().map(\.name) == ["Emma"])
         }
 
@@ -125,6 +125,7 @@ struct LegacyMigrationTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -134,7 +135,7 @@ struct KeyValueStoreIsolationTests {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let calendar = testCalendar
         let now = testNow
@@ -142,6 +143,7 @@ struct KeyValueStoreIsolationTests {
             let day = calendar.date(byAdding: .day, value: offset, to: now)!
             for hour in [8, 20] {
                 insertEvent(BrushingEvent(
+                    id: testID(site: 1, day: offset, hour: hour),
                     profileID: profile.id,
                     timestamp: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
                 ))

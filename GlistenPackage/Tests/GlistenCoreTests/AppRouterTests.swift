@@ -8,15 +8,18 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct AppRouterTests {
 
     @Test func handleIncomingURLSelectsResolvedProfile() {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let firstProfile = Profile(name: "Emma", birthday: testBirthday)
-        let secondProfile = Profile(name: "Liam", birthday: testBirthday)
+        let firstProfile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday)
+        let secondProfile = Profile(id: UUID(-1002), name: "Liam", birthday: testBirthday)
         insertProfile(firstProfile)
         insertProfile(secondProfile)
         navigationStore.navigateToProfile(id: firstProfile.id)
@@ -28,7 +31,7 @@ struct AppRouterTests {
     @Test func invalidURLLeavesCurrentSelectionUnchanged() {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         navigationStore.navigateToProfile(id: profile.id)
         router.connect(navigationStore: navigationStore)
@@ -39,7 +42,7 @@ struct AppRouterTests {
     @Test func pendingDeepLinkAppliesAfterConnect() {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1004), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         router.handle(.profileDetail(identifier: profile.id.uuidString))
         router.connect(navigationStore: navigationStore)
@@ -49,8 +52,8 @@ struct AppRouterTests {
     @Test func notificationUserInfoSelectsResolvedProfile() {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let firstProfile = Profile(name: "Emma", birthday: testBirthday)
-        let secondProfile = Profile(name: "Liam", birthday: testBirthday)
+        let firstProfile = Profile(id: UUID(-1005), name: "Emma", birthday: testBirthday)
+        let secondProfile = Profile(id: UUID(-1006), name: "Liam", birthday: testBirthday)
         insertProfile(firstProfile)
         insertProfile(secondProfile)
         navigationStore.navigateToProfile(id: firstProfile.id)

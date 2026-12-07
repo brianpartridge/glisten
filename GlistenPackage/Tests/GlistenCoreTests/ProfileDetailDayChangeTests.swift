@@ -50,13 +50,14 @@ private func day(_ offset: Int, hour: Int) -> Date {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
 struct ProfileDetailDayChangeTests {
     /// A profile whose birthday is not near the reference date.
     private func makeProfile(birthday: Date = day(-100, hour: 0)) -> Profile {
-        let profile = Profile(name: "Emma", birthday: birthday)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: birthday)
         insertProfile(profile)
         return profile
     }
@@ -65,7 +66,11 @@ struct ProfileDetailDayChangeTests {
     private func addBrushes(_ offsets: ClosedRange<Int>, to profile: Profile) {
         for offset in offsets {
             for hour in [8, 9] {
-                insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(offset, hour: hour)))
+                insertEvent(BrushingEvent(
+                    id: testID(site: 1, day: offset, hour: hour),
+                    profileID: profile.id,
+                    timestamp: day(offset, hour: hour)
+                ))
             }
         }
     }
@@ -224,6 +229,7 @@ struct ProfileDetailDayChangeTests {
 // The suite does not set `date` or `continuousClock`. The view model captures them at init.
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })

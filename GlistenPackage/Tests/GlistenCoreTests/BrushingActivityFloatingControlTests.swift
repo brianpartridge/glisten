@@ -14,6 +14,7 @@ import Testing
 // The suite does not set `date` or `continuousClock`. Each view model captures them from
 // `BrushTime` at init. A value set here would override the captured value inside the timer task.
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
     try $0.bootstrapDatabase()
@@ -21,7 +22,7 @@ import Testing
 @MainActor
 struct BrushingActivityFloatingControlTests {
     private func makeViewModel(time: BrushTime, controlStyle: BrushingControlStyle) -> BrushingActivityViewModel {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         return withDependencies {
             $0.continuousClock = time.clock

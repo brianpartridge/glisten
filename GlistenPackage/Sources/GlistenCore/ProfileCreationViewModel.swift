@@ -59,6 +59,7 @@ public final class ProfileCreationViewModel: Identifiable {
 
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.uuid) private var uuid
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
 
@@ -153,7 +154,7 @@ public final class ProfileCreationViewModel: Identifiable {
         let trimmedName = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = avatarImageData
         let birthday = birthdayDate()
-        let profileID = existingProfile?.id ?? UUID()
+        let profileID = existingProfile?.id ?? uuid()
         let albumSelection = await makeAlbumSelectionChange(albumIdentifier: pickedAlbumIdentifier, profileID: profileID)
 
         if let existing = existingProfile {
@@ -255,7 +256,7 @@ public final class ProfileCreationViewModel: Identifiable {
             albumIdentifier: albumIdentifier,
             existingSelections: existingSelections,
             photoService: photoService,
-            id: UUID(),
+            id: uuid(),
             now: now
         )
     }

@@ -27,6 +27,7 @@ private let noahID = UUID(-2)
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -84,6 +85,7 @@ struct ProfileListRemoteChangeTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -100,7 +102,7 @@ struct ProfileDetailRemoteChangeTests {
             for day in -6...0 {
                 for hour in [7, 9] {
                     try BrushingEvent.insert {
-                        BrushingEvent(profileID: emmaID, timestamp: .testDay(day, hour: hour))
+                        BrushingEvent(id: testID(site: 1, day: day, hour: hour), profileID: emmaID, timestamp: .testDay(day, hour: hour))
                     }
                     .execute(db)
                 }
@@ -137,9 +139,9 @@ struct ProfileDetailRemoteChangeTests {
         let shop = RewardsShopViewModel(profileId: emmaID)
 
         try writeOutside { db in
-            try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1002), profileID: emmaID, timestamp: testNow) }.execute(db)
             try TokenLedgerEntry.insert {
-                TokenLedgerEntry(profileID: emmaID, amount: 4, reason: .brushSession, timestamp: testNow)
+                TokenLedgerEntry(id: UUID(-1003), profileID: emmaID, amount: 4, reason: .brushSession, timestamp: testNow)
             }
             .execute(db)
         }
@@ -155,6 +157,7 @@ struct ProfileDetailRemoteChangeTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -291,10 +294,10 @@ struct ReminderSyncTests {
         defer { task.cancel() }
 
         try writeOutside { db in
-            try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1004), profileID: emmaID, timestamp: testNow) }.execute(db)
         }
         try writeOutside { db in
-            try Profile.insert { Profile(name: "Ava", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1005), name: "Ava", birthday: testBirthday) }.execute(db)
         }
 
         // The fetch observes only the profiles table, so the event commit wakes nothing. The

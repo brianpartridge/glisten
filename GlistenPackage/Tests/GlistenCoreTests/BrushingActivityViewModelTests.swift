@@ -11,6 +11,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
@@ -20,7 +21,7 @@ import DependenciesTestSupport
 struct BrushingActivityViewModelTests {
 
     private func makeVM(
-        profile: Profile = Profile(name: "Test", birthday: testBirthday, tintColor: .blue)) -> BrushingActivityViewModel {
+        profile: Profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday, tintColor: .blue)) -> BrushingActivityViewModel {
         if storedProfile(profile.id) == nil { insertProfile(profile) }
         return BrushingActivityViewModel(
             profile: profile,
@@ -44,13 +45,13 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func stateReflectsProfileTintColor() {
-        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
+        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday, tintColor: .pink)
         let vm = makeVM(profile: profile)
         #expect(vm.state.profileTintColorRawValue == ProfileColor.pink.rawValue)
     }
 
     @Test func stateReflectsImageRevealStyle() {
-        let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: .fade)
+        let profile = Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday, imageRevealStyle: .fade)
         let vm = makeVM(profile: profile)
         #expect(vm.state.imageRevealStyle == .fade)
     }
@@ -98,7 +99,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func handleBrushingStateChangeToCompletedSavesEvent() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1004), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -108,7 +109,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionNoStreakMessageForFirstBrushOfDay() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1005), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -119,9 +120,9 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionShowsDayCompleteWhenGoalMetNoStreak() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1006), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -131,7 +132,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionEarnsAtLeastOneToken() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1008), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -142,7 +143,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func completionTransitionsToRevealedImageForDefaultStyle() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1009), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -153,7 +154,7 @@ struct BrushingActivityViewModelTests {
 
     @Test(arguments: ImageRevealStyle.allCases)
     func completionTransitionsToRevealedImageForEveryStyle(style: ImageRevealStyle) {
-        let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: style)
+        let profile = Profile(id: UUID(-1010), name: "Test", birthday: testBirthday, imageRevealStyle: style)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -175,7 +176,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func summaryItemsIncludeTokensOnFirstBrush() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1011), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -191,11 +192,19 @@ struct BrushingActivityViewModelTests {
     @Test func summaryItemsIncludeDayCompleteAndStreakWhenApplicable() throws {
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1012), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(
+            id: UUID(-1013),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(
+            id: UUID(-1014),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(id: UUID(-1015), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -207,7 +216,7 @@ struct BrushingActivityViewModelTests {
     }
 
     @Test func leavingCompletedHidesSummaryCard() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1016), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         let vm = makeVM(profile: profile)
 
@@ -221,11 +230,19 @@ struct BrushingActivityViewModelTests {
     @Test func completionEarnsFullBonusOnDailyGoalWithStreak() {
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1017), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(
+            id: UUID(-1018),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(
+            id: UUID(-1019),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(id: UUID(-1020), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)
@@ -237,11 +254,19 @@ struct BrushingActivityViewModelTests {
     @Test func completionShowsStreakMessageWhenStreakExtended() {
         let cal = testCalendar
         let yesterday = cal.date(byAdding: .day, value: -1, to: testNow)!
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1021), name: "Test", birthday: testBirthday)
         insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(
+            id: UUID(-1022),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(
+            id: UUID(-1023),
+            profileID: profile.id,
+            timestamp: cal.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
+        ))
+        insertEvent(BrushingEvent(id: UUID(-1024), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         let vm = makeVM(profile: profile)
 
         vm.handleBrushingStateChange(oldValue: .brushing(elapsed: 5), newValue: .completed)

@@ -5,6 +5,7 @@
 //  Created by Brian Partridge on 11/5/25.
 //
 
+import Dependencies
 import SwiftUI
 import UIKit
 import GlistenCore
@@ -361,9 +362,12 @@ struct ConfettiPiece: Identifiable {
 // `ProfileWrites.insertForPreview` is DEBUG only.
 #if DEBUG
 /// Creates a brushing view model whose profile is saved in the preview database, so a
-/// completed brush can save its event.
+/// completed brush can save its event. `makeProfile` gets the profile id from
+/// `@Dependency(\.uuid)`.
 @MainActor
-private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel {
+private func makePreviewViewModel(_ makeProfile: (UUID) -> Profile) -> BrushingActivityViewModel {
+    @Dependency(\.uuid) var uuid
+    let profile = makeProfile(uuid())
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
     ProfileWrites.insertForPreview(profile)
@@ -375,25 +379,27 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 }
 
 #Preview {
-    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil))
+    @Previewable @State var viewModel = makePreviewViewModel {
+        Profile(id: $0, name: "Emma", birthday: Date(), avatarImageData: nil)
+    }
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo") {
-    @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
-    )
+    @Previewable @State var viewModel = makePreviewViewModel {
+        Profile(id: $0, name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+    }
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo, dark") {
-    @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
-    )
+    @Previewable @State var viewModel = makePreviewViewModel {
+        Profile(id: $0, name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+    }
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }

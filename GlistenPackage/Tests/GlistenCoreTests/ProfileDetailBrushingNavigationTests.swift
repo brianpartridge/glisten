@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -23,7 +24,7 @@ struct ProfileDetailBrushingNavigationTests {
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) -> ProfileDetailViewModel {
-        let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
         insertProfile(profile)
         let model = ProfileDetailViewModel(
             profileId: profile.id,
@@ -207,7 +208,7 @@ struct ProfileDetailBrushingNavigationTests {
             soundManagerCount += 1
             return FakeSoundManager()
         })
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let listVM = ProfileListViewModel(
             navigationStore: NavigationStore(),

@@ -13,6 +13,7 @@ import Testing
 /// A brush saves its event and its tokens in one transaction (issue #68). When the save fails,
 /// the completion card shows no success.
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
@@ -57,9 +58,9 @@ struct BrushSaveTests {
     // MARK: - BrushSave.write in one transaction
 
     @Test func saveBrushWritesTheEventAndItsTokens() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
+        let event = BrushingEvent(id: UUID(-1002), profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
 
         let save = try saveBrush(event, now: testNow, calendar: testCalendar)
 
@@ -72,11 +73,11 @@ struct BrushSaveTests {
     }
 
     @Test func saveBrushCountsTheNewEventForTheDailyGoal() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1003), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
-        let earlier = BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60))
+        let earlier = BrushingEvent(id: UUID(-1004), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60))
         insertEvent(earlier)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
+        let event = BrushingEvent(id: UUID(-1005), profileID: profile.id, timestamp: testNow)
 
         let save = try saveBrush(event, now: testNow, calendar: testCalendar)
 
@@ -86,13 +87,13 @@ struct BrushSaveTests {
     }
 
     @Test func saveBrushWritesNothingWhenTheLedgerInsertFails() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1006), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         try failLedgerInserts()
 
         #expect(throws: DatabaseError.self) {
             try saveBrush(
-                BrushingEvent(profileID: profile.id, timestamp: testNow),
+                BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
             )
@@ -106,7 +107,7 @@ struct BrushSaveTests {
     @Test func saveBrushThrowsForAProfileThatIsNotInTheDatabase() throws {
         #expect(throws: DatabaseError.self) {
             try saveBrush(
-                BrushingEvent(profileID: UUID(-1), timestamp: testNow),
+                BrushingEvent(id: UUID(-1008), profileID: UUID(-1), timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
             )
@@ -120,10 +121,10 @@ struct BrushSaveTests {
     // MARK: - Completion card
 
     @Test func completionAfterAFailedSaveShowsNoSuccess() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1009), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         // The first brush of today is in the database, so a saved brush would complete the day.
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent(id: UUID(-1010), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         try failLedgerInserts()
         var completedCount = 0
         let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
@@ -145,7 +146,7 @@ struct BrushSaveTests {
     }
 
     @Test func aFailedSaveIsLogged() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1011), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         try failLedgerInserts()
         let recorder = LogRecorder()
@@ -165,7 +166,7 @@ struct BrushSaveTests {
     }
 
     @Test func noConfettiAfterAFailedSave() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1012), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         try failLedgerInserts()
         let vm = makeVM(profile: profile)
@@ -178,7 +179,7 @@ struct BrushSaveTests {
     }
 
     @Test func completionAfterASuccessfulSaveShowsTheSavedTokens() throws {
-        let profile = Profile(name: "Ada", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1013), name: "Ada", birthday: testBirthday)
         insertProfile(profile)
         var completedCount = 0
         let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
@@ -192,5 +193,8 @@ struct BrushSaveTests {
         let counts = try rowCounts()
         #expect(counts.events == 1)
         #expect(counts.ledger == 1)
+        // The ids come from `@Dependency(\.uuid)`: the event, then its ledger entry.
+        #expect(storedEvents(for: profile.id).map(\.id) == [UUID(0)])
+        #expect(storedLedgerEntries(for: profile.id).map(\.id) == [UUID(1)])
     }
 }

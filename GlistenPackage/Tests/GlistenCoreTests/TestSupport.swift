@@ -114,6 +114,14 @@ func storedProfile(_ id: Profile.ID, sourceLocation: SourceLocation = #_sourceLo
     } ?? nil
 }
 
+/// A test id for a row that one call site makes many times, for example an event in a loop
+/// over days and hours. Give each call site its own `site` number, so two sites never make the
+/// same id. The id is negative, as each test id is (see "Test ids" in `AGENTS.md`). `day` is a
+/// day offset from -1000 to 1000, and `hour` is from 0 to 23.
+func testID(site: Int, day: Int = 0, hour: Int = 0) -> UUID {
+    UUID(-(site * 100_000 + (day + 1_000) * 24 + hour))
+}
+
 /// Inserts a profile with `ProfileWrites.insert`. A failure records an issue at the caller.
 func insertProfile(
     _ profile: Profile,
@@ -296,14 +304,17 @@ func setMilestoneRecord(
     }
 }
 
-/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does.
+/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does. The ledger
+/// entry ids come from `@Dependency(\.uuid)`, so the suite sets `$0.uuid = .incrementing`.
 func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
-    try currentDatabase.write { db in
-        try BrushSave.write(event, now: now, calendar: calendar, in: db)
+    @Dependency(\.uuid) var uuid
+    return try currentDatabase.write { db in
+        try BrushSave.write(event, now: now, calendar: calendar, uuid: uuid, in: db)
     }
 }
 
-/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does.
+/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does. The row
+/// ids come from `@Dependency(\.uuid)`, so the suite sets `$0.uuid = .incrementing`.
 @discardableResult
 func redeemStreakKeeper(
     for profileID: Profile.ID,
@@ -311,8 +322,9 @@ func redeemStreakKeeper(
     calendar: Calendar,
     log: GlistenLog = .none
 ) throws -> StreakKeeperWrites.Redemption {
-    try currentDatabase.write { db in
-        try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, log: log, in: db)
+    @Dependency(\.uuid) var uuid
+    return try currentDatabase.write { db in
+        try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, uuid: uuid, log: log, in: db)
     }
 }
 

@@ -38,6 +38,7 @@ private func deleteEventOutside(id: UUID) throws {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     $0.continuousClock = ImmediateClock()
@@ -45,7 +46,7 @@ private func deleteEventOutside(id: UUID) throws {
 })
 struct ProfileDetailFetchTests {
     private func makeViewModel() -> (Profile, ProfileDetailViewModel) {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         let viewModel = ProfileDetailViewModel(
             profileId: profile.id,
@@ -117,7 +118,7 @@ struct ProfileDetailFetchTests {
         #expect(!viewModel.state.showConfetti)
         #expect(milestoneRecord(for: profile.id) == .none)
 
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
+        insertEvent(BrushingEvent(id: UUID(-1002), profileID: profile.id, timestamp: .testDay(0, hour: 8)))
         viewModel.brushingCompleted()
 
         #expect(viewModel.state.streakMilestoneMessage == StreakMilestoneCalculations.message(for: 3))
@@ -131,11 +132,15 @@ struct ProfileDetailFetchTests {
         let (profile, viewModel) = makeViewModel()
         for offset in -2 ... -1 {
             for hour in [8, 20] {
-                insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(offset, hour: hour)))
+                insertEvent(BrushingEvent(
+                    id: testID(site: 1, day: offset, hour: hour),
+                    profileID: profile.id,
+                    timestamp: .testDay(offset, hour: hour)
+                ))
             }
         }
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)))
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 9)))
+        insertEvent(BrushingEvent(id: UUID(-1004), profileID: profile.id, timestamp: .testDay(0, hour: 8)))
+        insertEvent(BrushingEvent(id: UUID(-1005), profileID: profile.id, timestamp: .testDay(0, hour: 9)))
 
         viewModel.brushingCompleted()
 
@@ -143,11 +148,11 @@ struct ProfileDetailFetchTests {
     }
 
     @Test func summaryComputesTheDayBasedState() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1006), name: "Emma", birthday: testBirthday)
         let events = [
-            BrushingEvent(profileID: profile.id, timestamp: .testDay(0, hour: 8)),
-            BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: 20)),
-            BrushingEvent(profileID: profile.id, timestamp: .testDay(-1, hour: 8))
+            BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: .testDay(0, hour: 8)),
+            BrushingEvent(id: UUID(-1008), profileID: profile.id, timestamp: .testDay(-1, hour: 20)),
+            BrushingEvent(id: UUID(-1009), profileID: profile.id, timestamp: .testDay(-1, hour: 8))
         ]
         let summary = ProfileDetailViewModel.summary(
             profile: profile,
@@ -168,7 +173,7 @@ struct ProfileDetailFetchTests {
     }
 
     @Test func summaryTipParametersReadTheReminders() {
-        var profile = Profile(name: "Emma", birthday: testBirthday)
+        var profile = Profile(id: UUID(-1010), name: "Emma", birthday: testBirthday)
         profile.brushingReminder.eveningEnabled = true
         let summary = ProfileDetailViewModel.summary(
             profile: profile,
@@ -184,7 +189,7 @@ struct ProfileDetailFetchTests {
     /// The tip parameters come from the fetch, so a brush from another device also updates
     /// them. The view sends them with `tipParametersChanged()`.
     @Test func remoteBrushUpdatesTheTipParameters() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1011), name: "Emma", birthday: testBirthday)
         insertProfile(profile)
         var sent: [ProfileDetailViewModel.ViewState.TipParameters] = []
         let viewModel = ProfileDetailViewModel(

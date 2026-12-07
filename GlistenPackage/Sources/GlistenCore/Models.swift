@@ -106,7 +106,7 @@ struct UnknownRawValueError: Error, Equatable {
     public var photoCloudIdentifier: String?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         timestamp: Date,
         photoLocalIdentifier: String? = nil,
@@ -146,7 +146,7 @@ public struct ProfileAlbumSelection: Identifiable, Codable, Equatable, Sendable 
     public var createdAt: Date?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         localIdentifier: String,
         cloudIdentifier: String? = nil,
@@ -184,7 +184,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var brushingEventID: UUID?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         amount: Int,
         reason: TokenLedgerReason,
@@ -219,7 +219,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var celebratedStreakStart: Date?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         name: String,
         birthday: Date,
         avatarImageData: Data? = nil,
