@@ -131,7 +131,7 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
         )) { wrapper in
             FullscreenPhotoView(photoIdentifier: wrapper.id)
         }
-        .onAppear(perform: viewModel.viewAppeared)
+        .task { await viewModel.task() }
         .albumCheck(viewModel)
         .onChange(of: viewModel.state.tipParameters, initial: true) {
             // In the pager, only the selected page sends. A page next to it can stay alive.

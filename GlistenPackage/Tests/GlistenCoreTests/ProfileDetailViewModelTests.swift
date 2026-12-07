@@ -423,7 +423,6 @@ struct ProfileDetailViewModelRewardsShopTests {
         insertProfile(profile)
         let package = try backupWithTwoEvents(profileID: profile.id, in: directory)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
-        vm.viewAppeared()
         #expect(vm.state.brushingEventCount == 0)
 
         try restore(package, in: directory)

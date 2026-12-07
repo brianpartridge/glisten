@@ -27,6 +27,7 @@ private final class FakeMuteSwitch {
 @Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
+    $0.continuousClock = ImmediateClock()
     try $0.bootstrapDatabase()
 })
 @MainActor
@@ -145,13 +146,13 @@ struct MuteWarningTests {
         #expect(warning.state.isPopoverPresented == false)
     }
 
-    @Test func muteShowsIndicatorOnPagerAndBrushingScreens() {
+    @Test func muteShowsIndicatorOnPagerAndBrushingScreens() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
         let profile = Profile(name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
-        detail.viewAppeared()
+        await detail.task()
         let brushing = makeBrushingViewModel(from: detail, profile: profile)
 
         #expect(list.muteWarningViewModel.state.isIndicatorVisible == false)
@@ -179,7 +180,7 @@ struct MuteWarningTests {
         #expect(brushing.deviceMuteMonitor === monitor)
     }
 
-    @Test func secondProfilePageDoesNotStealTheCallback() {
+    @Test func secondProfilePageDoesNotStealTheCallback() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
         let first = Profile(name: "Emma", birthday: testBirthday)
@@ -188,9 +189,9 @@ struct MuteWarningTests {
         let firstPage = list.makeProfileDetailViewModel(for: first.id)
         let secondPage = list.makeProfileDetailViewModel(for: second.id)
 
-        firstPage.viewAppeared()
-        secondPage.viewAppeared()
-        firstPage.viewAppeared()
+        await firstPage.task()
+        await secondPage.task()
+        await firstPage.task()
         muteSwitch.set(muted: true)
 
         #expect(muteSwitch.registrationCount == 1)
@@ -199,13 +200,13 @@ struct MuteWarningTests {
         #expect(list.muteWarningViewModel.state.isIndicatorVisible == true)
     }
 
-    @Test func eachScreenHasItsOwnPopover() {
+    @Test func eachScreenHasItsOwnPopover() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
         let profile = Profile(name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
-        detail.viewAppeared()
+        await detail.task()
         let brushing = makeBrushingViewModel(from: detail, profile: profile)
         muteSwitch.set(muted: true)
 
@@ -215,13 +216,13 @@ struct MuteWarningTests {
         #expect(list.muteWarningViewModel.state.isPopoverPresented == false)
     }
 
-    @Test func muteDoesNotAddAStatusMessage() {
+    @Test func muteDoesNotAddAStatusMessage() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
         let profile = Profile(name: "Emma", birthday: testNow)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
-        detail.viewAppeared()
+        await detail.task()
 
         muteSwitch.set(muted: true)
 

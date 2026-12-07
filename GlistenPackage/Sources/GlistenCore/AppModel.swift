@@ -14,7 +14,8 @@ import SQLiteData
 /// - The profile count for the onboarding checks. The fetch observes the profiles table, also
 ///   changes from iCloud sync.
 /// - The one `ProfileListViewModel`, made one time.
-/// - The app-active work: the automatic backup and `ReminderSync`.
+/// - The app-active work: the automatic backup and `ReminderSync`. `task()` runs the listener
+///   of `ReminderSync`.
 @MainActor @Observable
 public final class AppModel {
     /// The root view model. The app makes it with the factory that it gives to `init`.
@@ -55,9 +56,13 @@ public final class AppModel {
         self.automaticBackupDirectory = automaticBackupDirectory
         self.appVersion = appVersion
         self.appBuild = appBuild
-        let reminderSync = ReminderSync(notificationScheduler: notificationScheduler)
-        reminderSync.start()
-        self.reminderSync = reminderSync
+        self.reminderSync = ReminderSync(notificationScheduler: notificationScheduler)
+    }
+
+    /// The root view runs it with `.task`, and SwiftUI cancels it when the view goes away. It
+    /// runs `ReminderSync` until the cancel.
+    public func task() async {
+        await reminderSync.run()
     }
 
     // MARK: - App state
