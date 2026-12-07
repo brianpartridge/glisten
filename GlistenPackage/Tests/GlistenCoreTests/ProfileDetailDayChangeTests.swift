@@ -236,7 +236,7 @@ struct ProfileDetailDayChangeTests {
 struct ProfileDetailThumbnailDelayTests {
     /// The thumbnails load 0.4 s after the first appearance, so the screen shows first.
     @Test func taskLoadsTheThumbnailsAfterTheDelay() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: day(-100, hour: 0))))
             let clock = TestClock()
             let viewModel = withDependencies {
@@ -260,7 +260,7 @@ struct ProfileDetailThumbnailDelayTests {
     /// A quick swipe in the pager can cancel the task during the delay. The thumbnails then
     /// stay off and the listener ends. The next task starts again and loads them.
     @Test func aCancelDuringTheThumbnailDelayLeavesTheThumbnailsOff() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: day(-100, hour: 0))))
             let clock = TestClock()
             let signal = ControlledRefreshSignal()

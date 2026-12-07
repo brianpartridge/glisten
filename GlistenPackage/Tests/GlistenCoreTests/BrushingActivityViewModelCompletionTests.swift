@@ -12,7 +12,7 @@ import Testing
 /// brush, not freeze it at the full duration.
 extension BrushingActivityViewModelTimerTests {
     @Test func pauseAfterTheDurationBeforeTheLastTickCompletes() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)))
@@ -57,7 +57,7 @@ extension BrushingActivityViewModelTimerTests {
     }
 
     @Test func resignActiveAfterTheDurationBeforeTheLastTickCompletes() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let time = BrushTime()
             let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
             var resignActive: (@MainActor () -> Void)?

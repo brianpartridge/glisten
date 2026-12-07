@@ -69,6 +69,33 @@ final class BrushTime: Sendable {
     }
 }
 
+/// The number of tests that run in `withSerialTestExecutor` now.
+private let serialTestExecutorUsers = Mutex(0)
+
+/// Runs `operation` with each global executor job on the main serial executor, so the timer
+/// task and the `TestClock` steps run in a fixed order. Use this, not `withMainSerialExecutor`.
+///
+/// The executor hook is one global value for the process. `withMainSerialExecutor` saves the
+/// value at its start and puts it back at its end. Serialized suites still run in parallel
+/// with other suites. So a test that ends turns the hook off while another test still needs
+/// it, and the timer ticks of that test then run on other threads, behind the clock steps.
+/// This function counts its users. It turns the hook on for the first user and off after the
+/// last user, so the hook stays on while any test needs it.
+@MainActor
+func withSerialTestExecutor(_ operation: @MainActor () async throws -> Void) async rethrows {
+    serialTestExecutorUsers.withLock { users in
+        if users == 0 { uncheckedUseMainSerialExecutor = true }
+        users += 1
+    }
+    defer {
+        serialTestExecutorUsers.withLock { users in
+            users -= 1
+            if users == 0 { uncheckedUseMainSerialExecutor = false }
+        }
+    }
+    try await operation()
+}
+
 /// A new, empty folder in the temporary directory for one test. Call `remove()` in a `defer`.
 /// Backup tests may write files only here.
 final class TemporaryDirectory {

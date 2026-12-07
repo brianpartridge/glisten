@@ -49,7 +49,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func countdownShowsThreeTwoOneThenBrushing() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let vm = makeVM(time: time, soundManager: sounds)
@@ -75,7 +75,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func elapsedMovesWithTheClock() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let vm = makeVM(time: time)
 
@@ -94,7 +94,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func eachCueFiresOneTime() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let vm = makeVM(time: time, soundManager: sounds)
@@ -121,7 +121,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func pauseStopsProgressAndResumeContinues() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             var idleTimerValues: [Bool] = []
@@ -161,7 +161,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func pauseDuringCountdownDoesNothing() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let vm = makeVM(time: time)
 
@@ -177,7 +177,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func resignActivePausesTheBrush() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             var resignActive: (@MainActor () -> Void)?
             let vm = makeVM(time: time, onObserveBackground: { handler in
@@ -202,7 +202,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func completionAtTheDurationSavesOneEventAndCreditsTokens() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
@@ -246,7 +246,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async throws {
-        try await withMainSerialExecutor {
+        try await withSerialTestExecutor {
             let time = BrushTime()
             let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)))
             var completedCount = 0
@@ -274,7 +274,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func viewDisappearedStopsTheTimer() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let vm = makeVM(time: time)
 
@@ -289,7 +289,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func viewDisappearedDuringCountdownStopsTheCountdown() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let vm = makeVM(time: time)
 
@@ -303,7 +303,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func timerTaskDoesNotKeepTheViewModelAlive() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             weak var weakVM: BrushingActivityViewModel?
             do {
@@ -319,7 +319,7 @@ struct BrushingActivityViewModelTimerTests {
     }
 
     @Test func seedIsSetOneTimeWhenTheBrushStarts() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let vm = makeVM(time: time)
             #expect(vm.state.seed == 0)
