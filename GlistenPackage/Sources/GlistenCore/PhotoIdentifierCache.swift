@@ -22,6 +22,9 @@ import Foundation
 @MainActor
 public final class PhotoIdentifierCache {
     private var localMappingsByCloudIdentifier: [String: PhotoIdentifierMapping] = [:]
+    /// Grows at each `removeAll()`. A mapping that started before a clear stores nothing, so
+    /// a result from before the clear never comes back into the cache.
+    public private(set) var generation = 0
 
     public init() {}
 
@@ -49,6 +52,7 @@ public final class PhotoIdentifierCache {
 
     public func removeAll() {
         localMappingsByCloudIdentifier.removeAll()
+        generation += 1
     }
 }
 
@@ -79,8 +83,13 @@ public final class CachingPhotoService: PhotoService {
         }
         let missed = Set(misses).sorted()
         guard !missed.isEmpty else { return result }
+        let generation = cache.generation
         let mapped = await base.localIdentifiers(forCloudIdentifiers: missed)
-        cache.store(localMappings: mapped)
+        // A clear while Photos mapped makes this result older than the clear, so it is not
+        // stored. The caller still gets it, because it was current when the caller asked.
+        if cache.generation == generation {
+            cache.store(localMappings: mapped)
+        }
         result.merge(mapped) { cached, _ in cached }
         return result
     }

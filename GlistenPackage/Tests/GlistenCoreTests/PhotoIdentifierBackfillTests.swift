@@ -17,6 +17,7 @@ import Testing
 @Suite(.dependencies {
     $0.date.now = testNow
     $0.calendar = testCalendar
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
 })
 struct PhotoIdentifierBackfillTests {
@@ -61,7 +62,17 @@ struct PhotoIdentifierBackfillTests {
     }
 
     private func run(_ photos: any PhotoService, log: GlistenLog = .none) async -> Int? {
-        await PhotoIdentifierBackfill.run(database: currentDatabase, photoService: photos, log: log)
+        await withDependencies {
+            $0.uuid = .incrementing
+        } operation: {
+            @Dependency(\.uuid) var uuid
+            return await PhotoIdentifierBackfill.run(
+                database: currentDatabase,
+                photoService: photos,
+                log: log,
+                makeID: { uuid() }
+            )
+        }
     }
 
     // MARK: - Updates (pure)
@@ -87,7 +98,7 @@ struct PhotoIdentifierBackfillTests {
             "photo-same": .found("photo-cloud-same")
         ]
 
-        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings)
+        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings, makeID: { UUID(-999) })
 
         #expect(updates.albums == [
             .init(id: UUID(-11), localIdentifier: "album-null", cloudIdentifier: "cloud-1"),
@@ -119,7 +130,7 @@ struct PhotoIdentifierBackfillTests {
             "photo-multiple": .multipleFound(["a", "b"])
         ]
 
-        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings)
+        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings, makeID: { UUID(-999) })
 
         #expect(updates.isEmpty)
     }
@@ -213,6 +224,93 @@ struct PhotoIdentifierBackfillTests {
         #expect(await run(FakePhotoService()) == 0)
     }
 
+    // MARK: - Album columns from before #96
+
+    private func addProfile(_ number: Int, album: String?) {
+        insertProfile(Profile(id: UUID(-(200 + number)), name: "Kid \(number)", birthday: testBirthday, selectedAlbumIdentifier: album))
+    }
+
+    private func storedSelections(of profileNumber: Int) throws -> [ProfileAlbumSelection] {
+        let profileID = UUID(-(200 + profileNumber))
+        return try currentDatabase.read { db in
+            try ProfileAlbumSelection.where { $0.profileID.eq(profileID) }.fetchAll(db)
+        }
+    }
+
+    @Test
+    func runAddsOneEntryForAnAlbumColumnThatResolvesHereAndASecondRunAddsNothing() async throws {
+        addProfile(1, album: "album-here")
+        addProfile(2, album: "album-smart")
+        addProfile(3, album: "album-other-device")
+        addProfile(4, album: nil)
+        let photos = FakePhotoService(
+            albumAvailabilities: ["album-other-device": .notFound],
+            cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-album", "album-smart": "smart-cloud-is-local"],
+            smartAlbumSubtypesByLocalIdentifier: ["album-smart": 203]
+        )
+
+        #expect(await run(photos) == 2)
+
+        let here = try #require(try storedSelections(of: 1).first)
+        #expect(try storedSelections(of: 1).count == 1)
+        #expect(here.localIdentifier == "album-here")
+        #expect(here.cloudIdentifier == "cloud-album")
+        #expect(here.smartAlbumSubtype == nil)
+        #expect(here.createdAt == nil)
+        let smart = try #require(try storedSelections(of: 2).first)
+        #expect(smart.localIdentifier == "album-smart")
+        #expect(smart.cloudIdentifier == nil)
+        #expect(smart.smartAlbumSubtype == 203)
+        #expect(try storedSelections(of: 3).isEmpty)
+        #expect(try storedSelections(of: 4).isEmpty)
+
+        #expect(await run(photos) == 0)
+        #expect(try storedSelections(of: 1).count == 1)
+        #expect(try storedSelections(of: 2).count == 1)
+    }
+
+    @Test
+    func anEntryWithNoCloudIdentifierIsFilledByALaterRun() async throws {
+        addProfile(1, album: "album-here")
+        let failing = FakePhotoService(failedMappings: ["album-here": .failed])
+
+        #expect(await run(failing) == 1)
+        #expect(try storedSelections(of: 1).first?.cloudIdentifier == nil)
+
+        #expect(await run(FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-album"])) == 1)
+        #expect(try storedSelections(of: 1).count == 1)
+        #expect(try storedSelections(of: 1).first?.cloudIdentifier == "cloud-album")
+    }
+
+    @Test
+    func aProfileWithAnEntryGetsNoEntryForItsAlbumColumn() async throws {
+        addProfile(1, album: "album-column")
+        try insertSelections([
+            ProfileAlbumSelection(id: UUID(-31), profileID: UUID(-201), localIdentifier: "album-other-device")
+        ])
+        let photos = FakePhotoService(albumAvailabilities: ["album-other-device": .notFound])
+
+        #expect(await run(photos) == 0)
+        #expect(try storedSelections(of: 1).map(\.id) == [UUID(-31)])
+    }
+
+    @Test
+    func insertForAlbumColumnAddsNothingWhenTheProfileChanged() throws {
+        addProfile(1, album: "album-new")
+        let entry = ProfileAlbumSelection(id: UUID(-31), profileID: UUID(-201), localIdentifier: "album-old")
+        let missing = ProfileAlbumSelection(id: UUID(-32), profileID: UUID(-299), localIdentifier: "album-old")
+
+        let inserted = try currentDatabase.write { db in
+            [
+                try AlbumSelectionWrites.insertForAlbumColumn(entry, in: db),
+                try AlbumSelectionWrites.insertForAlbumColumn(missing, in: db)
+            ]
+        }
+
+        #expect(inserted == [false, false])
+        #expect(try storedSelections(of: 1).isEmpty)
+    }
+
     // MARK: - Writes
 
     @Test
@@ -281,7 +379,7 @@ struct PhotoIdentifierBackfillTests {
     // MARK: - Runner
 
     @Test
-    func theRunnerClearsTheCacheWaitsForTheFirstSyncThenRuns() async throws {
+    func theRunnerClearsTheCacheWaitsForTheFirstFetchThenRuns() async throws {
         addEmma()
         insertEvent(event(1, local: "photo-here"))
         let cache = PhotoIdentifierCache()
@@ -291,7 +389,7 @@ struct PhotoIdentifierBackfillTests {
         let runner = PhotoIdentifierBackfillRunner(
             photoService: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-here": "cloud-photo"]),
             cache: cache,
-            waitForFirstSync: {
+            waitForFirstFetch: {
                 entered.continuation.yield()
                 for await _ in sync.stream { return }
             }
@@ -330,7 +428,7 @@ struct PhotoIdentifierBackfillTests {
             photoIdentifierBackfill: PhotoIdentifierBackfillRunner(
                 photoService: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["album-here": "cloud-album"]),
                 cache: nil,
-                waitForFirstSync: {}
+                waitForFirstFetch: {}
             ),
             automaticBackupDirectory: directory.url,
             appVersion: "1.0",
@@ -446,6 +544,24 @@ struct PhotoIdentifierCacheTests {
     }
 
     @Test
+    func aMappingThatStartedBeforeAClearStoresNothing() async throws {
+        let cache = PhotoIdentifierCache()
+        let gated = FakeGatedPhotoService(
+            base: FakePhotoService(cloudIdentifiersByLocalIdentifier: ["local-a": "cloud-a"]),
+            gatesCloudToLocal: true
+        )
+        let service = CachingPhotoService(base: gated, cache: cache)
+
+        let request = Task { await service.localIdentifiers(forCloudIdentifiers: ["cloud-a"]) }
+        try await nextValue(of: gated.entered)
+        cache.removeAll()
+        gated.open()
+
+        #expect(await request.value == ["cloud-a": .found("local-a")])
+        #expect(cache.count == 0)
+    }
+
+    @Test
     func anEmptyRequestDoesNotCallPhotos() async {
         let (service, recording) = makeService(cache: PhotoIdentifierCache())
 
@@ -462,7 +578,7 @@ private final class Flag {
 }
 
 @MainActor
-struct FirstSyncWaitTests {
+struct FirstFetchWaitTests {
     @Test
     func theWaitEndsAtTheTimeLimit() async {
         let flag = Flag()
@@ -489,7 +605,7 @@ struct FirstSyncWaitTests {
         await withDependencies {
             $0.continuousClock = TestClock()
         } operation: {
-            await controller.waitForFirstSyncEnd(timeout: .seconds(60))
+            await controller.waitForFirstFetchEnd(timeout: .seconds(60))
         }
         #expect(!controller.isRunning)
     }

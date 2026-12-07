@@ -71,7 +71,7 @@ public final class AppModel {
     /// Call it each time the app becomes active. It writes the daily backup when one is due.
     /// Then `ReminderSync` asks for notification permission when a synced profile has a
     /// reminder, and reschedules all reminders. Last, the photo identifier backfill waits for
-    /// the first sync of this launch and runs.
+    /// the first fetch of this launch and runs.
     public func appBecameActive() async {
         writeAutomaticBackupIfDue()
         await reminderSync.appBecameActive()

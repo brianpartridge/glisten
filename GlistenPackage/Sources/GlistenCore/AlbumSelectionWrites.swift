@@ -54,4 +54,22 @@ public enum AlbumSelectionWrites {
             .fetchAll(db)
         return !changed.isEmpty
     }
+
+    /// Adds the entry for the album column of a profile from before #96 (issue #96, phase 4).
+    /// It adds it only while the profile has no entry and still has this album column, so a
+    /// second run adds nothing, and a deleted profile gets no entry.
+    /// - Returns: True when the entry was added.
+    @discardableResult
+    public static func insertForAlbumColumn(_ selection: ProfileAlbumSelection, in db: Database) throws -> Bool {
+        let profileHasColumn = try Profile
+            .find(selection.profileID)
+            .where { $0.selectedAlbumIdentifier.eq(Optional(selection.localIdentifier)) }
+            .fetchCount(db) > 0
+        let profileHasEntry = try ProfileAlbumSelection
+            .where { $0.profileID.eq(selection.profileID) }
+            .fetchCount(db) > 0
+        guard profileHasColumn, !profileHasEntry else { return false }
+        try apply(AlbumSelectionChange(selection: selection, replacedSelectionIDs: []), in: db)
+        return true
+    }
 }

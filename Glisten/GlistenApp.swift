@@ -178,8 +178,8 @@ struct GlistenApp: App {
             photoIdentifierBackfill: PhotoIdentifierBackfillRunner(
                 photoService: RealPhotoService(),
                 cache: photoIdentifierCache,
-                waitForFirstSync: {
-                    await syncController.waitForFirstSyncEnd(timeout: SyncController.firstSyncTimeLimit)
+                waitForFirstFetch: {
+                    await syncController.waitForFirstFetchEnd(timeout: SyncController.firstFetchTimeLimit)
                 }
             ),
             appVersion: appVersion,

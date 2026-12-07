@@ -1,5 +1,5 @@
 //
-//  SyncController+FirstSync.swift
+//  SyncController+FirstFetch.swift
 //  Glisten
 //
 
@@ -7,18 +7,19 @@ import Dependencies
 import Foundation
 
 extension SyncController {
-    /// The time limit of `waitForFirstSyncEnd` in the app. The photo identifier backfill then
-    /// runs also when no sync ends, for example with no iCloud account.
-    public static let firstSyncTimeLimit: Duration = .seconds(60)
+    /// The time limit of `waitForFirstFetchEnd` in the app. The photo identifier backfill then
+    /// runs also when no fetch ends, for example with no iCloud account.
+    public static let firstFetchTimeLimit: Duration = .seconds(60)
 
-    /// Returns when the first sync of this launch ended, when sync does not run, or after
+    /// Returns when the first fetch of this launch ended, when sync does not run, or after
     /// `timeout` on `@Dependency(\.continuousClock)`. The photo identifier backfill waits on it,
-    /// so rows from other devices are in the database before it runs (issue #96, phase 4).
-    public func waitForFirstSyncEnd(timeout: Duration) async {
+    /// so rows from other devices are in the database before it runs (issue #96, phase 4). A
+    /// send alone does not end the wait, because it brings no rows from other devices.
+    public func waitForFirstFetchEnd(timeout: Duration) async {
         @Dependency(\.continuousClock) var clock
         await waitForCondition(timeout: timeout, clock: clock) { [weak self] in
             guard let self else { return true }
-            return !self.isRunning || self.lastSyncEnded != nil
+            return !self.isRunning || self.lastFetchEnded != nil
         }
     }
 }
