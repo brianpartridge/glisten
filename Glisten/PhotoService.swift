@@ -25,6 +25,11 @@ final class RealPhotoService: PhotoService {
         return status == .authorized || status == .limited
     }
 
+    func hasPhotoLibraryAccess() -> Bool {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        return status == .authorized || status == .limited
+    }
+
     // MARK: - Albums
 
     func fetchUserAlbums() -> [PHAssetCollection] {

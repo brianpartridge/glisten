@@ -16,7 +16,7 @@ import DependenciesTestSupport
 struct ProfileWritesTests {
 
     @Test func addProfile() throws {
-        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
+        insertProfile(Profile.Draft(name: "Test", birthday: testBirthday))
         #expect(allProfiles().count == 1)
         #expect(allProfiles().first?.name == "Test")
     }

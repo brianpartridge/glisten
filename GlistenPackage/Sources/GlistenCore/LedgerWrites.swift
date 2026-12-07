@@ -14,7 +14,8 @@ public enum LedgerWrites {
     @discardableResult
     public static func insert(_ entries: [TokenLedgerEntry.Draft], in db: Database) throws -> [TokenLedgerEntry] {
         try entries.map { entry in
-            guard let inserted = try TokenLedgerEntry.insert { entry }.returning(\.self).fetchOne(db) else {
+            let row = try TokenLedgerEntry.insert { entry }.returning(\.self).fetchOne(db)
+            guard let inserted = row else {
                 preconditionFailure("An insert with RETURNING returns its row.")
             }
             return inserted

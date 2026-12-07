@@ -46,7 +46,8 @@ struct GlistenApp: App {
             try bootstrapGlisten(syncController: syncController)
             _appModel = State(initialValue: Self.makeAppModel(
                 navigationStore: navigationStore,
-                deviceMuteMonitor: deviceMuteMonitor
+                deviceMuteMonitor: deviceMuteMonitor,
+                syncController: syncController
             ))
             _databaseErrorDescription = State(initialValue: nil)
         } catch {
@@ -152,15 +153,19 @@ struct GlistenApp: App {
 
     /// Makes the app model and its one `ProfileListViewModel`, with the real services. Call it
     /// only after a good bootstrap.
+    /// The screens share one device-only cache of resolved local identifiers (issue #96). The
+    /// backfill clears it each time the app becomes active.
     private static func makeAppModel(
         navigationStore: NavigationStore,
-        deviceMuteMonitor: DeviceMuteMonitor
+        deviceMuteMonitor: DeviceMuteMonitor,
+        syncController: SyncController
     ) -> AppModel {
-        AppModel(
+        let photoIdentifierCache = PhotoIdentifierCache()
+        return AppModel(
             makeProfileListViewModel: {
                 ProfileListViewModel(
                     navigationStore: navigationStore,
-                    makePhotoService: { RealPhotoService() },
+                    makePhotoService: { CachingPhotoService(base: RealPhotoService(), cache: photoIdentifierCache) },
                     albumTitleProvider: { RealPhotoService().getAlbumTitle(for: $0) },
                     onUpdateTipParameters: { count, hasReminders in
                         StartBrushingTip.brushingEventCount = count
@@ -174,6 +179,13 @@ struct GlistenApp: App {
                 )
             },
             notificationScheduler: RealNotificationScheduler.shared,
+            photoIdentifierBackfill: PhotoIdentifierBackfillRunner(
+                photoService: RealPhotoService(),
+                cache: photoIdentifierCache,
+                waitForFirstFetch: {
+                    await syncController.waitForFirstFetchEnd(timeout: SyncController.firstFetchTimeLimit)
+                }
+            ),
             appVersion: appVersion,
             appBuild: appBuild
         )
@@ -188,7 +200,11 @@ struct GlistenApp: App {
             databaseErrorDescription = String(describing: error)
             return
         }
-        let appModel = Self.makeAppModel(navigationStore: navigationStore, deviceMuteMonitor: deviceMuteMonitor)
+        let appModel = Self.makeAppModel(
+            navigationStore: navigationStore,
+            deviceMuteMonitor: deviceMuteMonitor,
+            syncController: syncController
+        )
         self.appModel = appModel
         appRouter.connect(navigationStore: navigationStore)
         appDelegate.appRouter = appRouter

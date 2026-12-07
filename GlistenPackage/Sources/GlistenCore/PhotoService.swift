@@ -20,6 +20,9 @@ public enum AlbumAvailability: Equatable, Sendable {
 @MainActor
 public protocol PhotoService {
     func requestAuthorization() async -> Bool
+    /// True with full or limited photo access. It never asks for access, so background work,
+    /// for example the cloud identifier backfill, can check it.
+    func hasPhotoLibraryAccess() -> Bool
     func getAlbumTitle(for identifier: String) -> String?
     /// Never use this to clear a stored identifier. The album can be on another device.
     func albumAvailability(for identifier: String) -> AlbumAvailability
@@ -99,6 +102,7 @@ public struct FakePhotoService: PhotoService {
     }
 
     public func requestAuthorization() async -> Bool { authorizationGranted }
+    public func hasPhotoLibraryAccess() -> Bool { authorizationGranted }
     /// The identifier is the title of an available album. Other albums have no title.
     public func getAlbumTitle(for identifier: String) -> String? {
         albumAvailability(for: identifier) == .available ? identifier : nil

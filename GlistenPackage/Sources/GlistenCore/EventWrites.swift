@@ -14,7 +14,8 @@ public enum EventWrites {
     /// `uuid()` default of the id column.
     @discardableResult
     public static func insert(_ event: BrushingEvent.Draft, in db: Database) throws -> BrushingEvent {
-        guard let inserted = try BrushingEvent.insert { event }.returning(\.self).fetchOne(db) else {
+        let row = try BrushingEvent.insert { event }.returning(\.self).fetchOne(db)
+        guard let inserted = row else {
             preconditionFailure("An insert with RETURNING returns its row.")
         }
         return inserted
@@ -24,6 +25,27 @@ public enum EventWrites {
     /// not in the database is not created.
     public static func setTimestamp(_ timestamp: Date, of id: BrushingEvent.ID, in db: Database) throws {
         try BrushingEvent.find(id).update { $0.timestamp = timestamp }.execute(db)
+    }
+
+    /// Sets the cloud identifier of the photo of an event (issue #96, phase 4). The backfill
+    /// owns only this column. It changes the row only while the row still has
+    /// `localIdentifier` and has another cloud identifier. So a second run writes nothing, and
+    /// an event that is not in the database is not created.
+    /// - Returns: True when the row changed.
+    @discardableResult
+    public static func setPhotoCloudIdentifier(
+        _ cloudIdentifier: String,
+        of id: BrushingEvent.ID,
+        localIdentifier: String,
+        in db: Database
+    ) throws -> Bool {
+        let changed = try BrushingEvent
+            .find(id)
+            .where { $0.photoLocalIdentifier.eq(localIdentifier) && $0.photoCloudIdentifier.isNot(Optional(cloudIdentifier)) }
+            .update { $0.photoCloudIdentifier = Optional(cloudIdentifier) }
+            .returning(\.id)
+            .fetchAll(db)
+        return !changed.isEmpty
     }
 
     /// Deletes an event. The foreign key sets the link of its ledger entries to NULL.

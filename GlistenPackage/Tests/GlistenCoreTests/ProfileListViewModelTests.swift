@@ -427,7 +427,7 @@ struct ProfileListCreateTests {
 
     /// The reschedule after a create reads the profiles after the write, so it has the new one.
     @Test func createSheetReschedulesWithTheNewProfile() async throws {
-        let existing = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
+        insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday))
         let scheduler = FakeNotificationScheduler(permissionGranted: true)
         let vm = makeVM(scheduler: scheduler)
 
@@ -487,7 +487,7 @@ struct ProfileListViewModelFirstAppearanceTests {
 
     /// The user goes back to the list. A later appearance does not open the profile again.
     @Test func onlyTheFirstAppearanceSelects() async throws {
-        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
+        insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday))
         let vm = makeVM()
         await vm.task()
         vm.navigationStore.clearNavigation()

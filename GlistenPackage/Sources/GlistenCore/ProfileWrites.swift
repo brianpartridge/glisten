@@ -18,7 +18,8 @@ public enum ProfileWrites {
         albumSelection: AlbumSelectionChange? = nil,
         in db: Database
     ) throws -> Profile {
-        guard let inserted = try Profile.insert { profile }.returning(\.self).fetchOne(db) else {
+        let row = try Profile.insert { profile }.returning(\.self).fetchOne(db)
+        guard let inserted = row else {
             preconditionFailure("An insert with RETURNING returns its row.")
         }
         if let albumSelection {

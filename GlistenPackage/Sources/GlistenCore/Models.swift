@@ -331,3 +331,8 @@ extension Profile.Draft {
         )
     }
 }
+
+extension BrushingEvent.Draft: Equatable, Sendable {}
+extension ProfileAlbumSelection.Draft: Equatable, Sendable {}
+extension TokenLedgerEntry.Draft: Equatable, Sendable {}
+extension Profile.Draft: Equatable, Sendable {}

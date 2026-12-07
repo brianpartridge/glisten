@@ -14,8 +14,8 @@ import SQLiteData
 /// - The profile count for the onboarding checks. The fetch observes the profiles table, also
 ///   changes from iCloud sync.
 /// - The one `ProfileListViewModel`, made one time.
-/// - The app-active work: the automatic backup and `ReminderSync`. `task()` runs the listener
-///   of `ReminderSync`.
+/// - The app-active work: the automatic backup, `ReminderSync`, and the photo identifier
+///   backfill. `task()` runs the listener of `ReminderSync`.
 @MainActor @Observable
 public final class AppModel {
     /// The root view model. The app makes it with the factory that it gives to `init`.
@@ -23,6 +23,7 @@ public final class AppModel {
     /// Reschedules reminders when a reminder changes, also by iCloud sync.
     public let reminderSync: ReminderSync
 
+    private let photoIdentifierBackfill: PhotoIdentifierBackfillRunner?
     private let automaticBackupDirectory: URL
     private let appVersion: String
     private let appBuild: String
@@ -45,14 +46,18 @@ public final class AppModel {
     ///   - notificationScheduler: The scheduler for `ReminderSync`.
     ///   - automaticBackupDirectory: The folder of the daily backups. A test gives a temporary
     ///     folder.
+    ///   - photoIdentifierBackfill: Fills and refreshes the photo cloud identifiers each time
+    ///     the app becomes active (issue #96). Nil runs no backfill.
     public init(
         makeProfileListViewModel: @MainActor () -> ProfileListViewModel,
         notificationScheduler: any NotificationScheduler,
+        photoIdentifierBackfill: PhotoIdentifierBackfillRunner? = nil,
         automaticBackupDirectory: URL = AutomaticBackup.defaultDirectory,
         appVersion: String,
         appBuild: String
     ) {
         self.profileListViewModel = makeProfileListViewModel()
+        self.photoIdentifierBackfill = photoIdentifierBackfill
         self.automaticBackupDirectory = automaticBackupDirectory
         self.appVersion = appVersion
         self.appBuild = appBuild
@@ -69,10 +74,12 @@ public final class AppModel {
 
     /// Call it each time the app becomes active. It writes the daily backup when one is due.
     /// Then `ReminderSync` asks for notification permission when a synced profile has a
-    /// reminder, and reschedules all reminders.
+    /// reminder, and reschedules all reminders. Last, the photo identifier backfill waits for
+    /// the first fetch of this launch and runs.
     public func appBecameActive() async {
         writeAutomaticBackupIfDue()
         await reminderSync.appBecameActive()
+        await photoIdentifierBackfill?.appBecameActive()
     }
 
     /// Call it when the app goes to the background.

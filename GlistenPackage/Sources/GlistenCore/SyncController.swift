@@ -169,6 +169,9 @@ public final class SyncController {
     public private(set) var lastAccountChange: AccountChange?
     /// The time when the engine last went from synchronizing to not synchronizing.
     public private(set) var lastSyncEnded: Date?
+    /// The time when the engine last went from fetching to not fetching. A send alone does not
+    /// set it. The photo identifier backfill waits for the first one (issue #96).
+    public private(set) var lastFetchEnded: Date?
     public private(set) var isSynchronizing = false
     /// The iCloud account status, for example "Available". Nil until the first check.
     public private(set) var accountStatus: String?
@@ -344,12 +347,19 @@ public final class SyncController {
         statusTask?.cancel()
         statusTask = Task { [weak self] in
             var wasSynchronizing = false
-            for await isSynchronizing in Observations({ engine.isSynchronizing }) {
+            var wasFetching = false
+            for await (isSynchronizing, isFetching) in Observations({
+                (engine.isSynchronizing, engine.isFetchingChanges)
+            }) {
                 guard let self else { return }
                 if wasSynchronizing && !isSynchronizing {
                     self.lastSyncEnded = self.now
                 }
+                if wasFetching && !isFetching {
+                    self.lastFetchEnded = self.now
+                }
                 wasSynchronizing = isSynchronizing
+                wasFetching = isFetching
                 self.isSynchronizing = isSynchronizing
             }
         }
