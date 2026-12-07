@@ -25,9 +25,8 @@ struct ProfileCreationViewModelTests {
         #expect(vm.canSave == false)
     }
 
-    @Test func editModePopulatesFromProfile() {
-        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, tintColor: .pink)
-        insertProfile(profile)
+    @Test func editModePopulatesFromProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday, tintColor: .pink)))
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
         #expect(vm.state.tintColor == .pink)
@@ -46,9 +45,8 @@ struct ProfileCreationViewModelTests {
         #expect(dismissed == true)
     }
 
-    @Test func saveUpdatesExistingProfile() async {
-        let profile = Profile(id: UUID(-1002), name: "Old Name", birthday: testBirthday, tintColor: .blue)
-        insertProfile(profile)
+    @Test func saveUpdatesExistingProfile() async throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Old Name", birthday: testBirthday, tintColor: .blue)))
         var dismissed = false
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: { dismissed = true })
         vm.state.name = "New Name"
@@ -57,9 +55,8 @@ struct ProfileCreationViewModelTests {
         #expect(dismissed == true)
     }
 
-    @Test func deleteRemovesTheProfileAndDismisses() {
-        let profile = Profile(id: UUID(-1003), name: "ToDelete", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func deleteRemovesTheProfileAndDismisses() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "ToDelete", birthday: testBirthday)))
         var dismissed = false
         var deleteCalled = false
         let vm = ProfileCreationViewModel(

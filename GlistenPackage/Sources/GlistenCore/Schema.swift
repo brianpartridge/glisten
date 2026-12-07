@@ -63,7 +63,9 @@ extension DependencyValues {
             configuration.traceQueriesInDebug(context: .preview)
             return try DatabaseQueue(configuration: configuration)
         case .test:
-            return try DatabaseQueue()
+            var configuration = Configuration()
+            configuration.addTestUUIDFunction(uuid)
+            return try DatabaseQueue(configuration: configuration)
         }
     }
 }
@@ -253,12 +255,12 @@ enum GlistenSchema {
             for profileID in profileIDs {
                 let milestone = keyValueStore.integer(forKey: "streakMilestone.\(profileID.uuidString)")
                 guard milestone > 0 else { continue }
-                let timestamps = try BrushingEvent
+                let rows = try BrushingEvent
                     .where { $0.profileID.eq(profileID) }
-                    .select(\.timestamp)
+                    .select { ($0.id, $0.timestamp) }
                     .fetchAll(db)
                 let streakStart = StreakMilestoneCalculations.latestRunStart(
-                    events: timestamps.map { BrushingEvent(id: dependencies.uuid(), profileID: profileID, timestamp: $0) },
+                    events: rows.map { BrushingEvent(id: $0.0, profileID: profileID, timestamp: $0.1) },
                     calendar: dependencies.calendar
                 )
                 try Profile
@@ -312,6 +314,10 @@ enum GlistenSchema {
                 ADD COLUMN "photoCloudIdentifier" TEXT
                 """)
                 .execute(db)
+        }
+
+        migrator.registerMigration("Add uuid() defaults to the id columns") { db in
+            try addIDDefaults(db)
         }
 
         return migrator

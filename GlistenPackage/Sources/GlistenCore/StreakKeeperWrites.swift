@@ -3,7 +3,6 @@
 //  Glisten
 //
 
-import Dependencies
 import Foundation
 import SQLiteData
 
@@ -27,15 +26,14 @@ public enum StreakKeeperWrites {
     /// day. Run it in one write transaction.
     ///
     /// The eligibility and the balance are checked again inside the transaction. The debit entry
-    /// is linked to the first synthetic event. `uuid` and `log` are arguments, because this runs
-    /// on the database queue. Returns the opportunity that was repaired and whether the gap day is now
-    /// complete, so the caller needs no read after the write.
+    /// is linked to the first synthetic event. The database gives the ids. `log` is an argument,
+    /// because this runs on the database queue. Returns the opportunity that was repaired and
+    /// whether the gap day is now complete, so the caller needs no read after the write.
     @discardableResult
     public static func redeem(
         for profileID: Profile.ID,
         now: Date,
         calendar: Calendar,
-        uuid: UUIDGenerator,
         log: GlistenLog,
         in db: Database
     ) throws -> Redemption {
@@ -59,25 +57,21 @@ public enum StreakKeeperWrites {
             profileID: profileID,
             for: opportunity,
             existingEvents: allEvents,
-            calendar: calendar,
-            makeID: { uuid() }
+            calendar: calendar
         )
         guard !synthetic.isEmpty else {
             throw RewardError.streakKeeperNotEligible
         }
 
-        for event in synthetic {
-            try EventWrites.insert(event, in: db)
-        }
+        let inserted = try synthetic.map { try EventWrites.insert($0, in: db) }
         try LedgerWrites.insert(
             [
-                TokenLedgerEntry(
-                    id: uuid(),
+                TokenLedgerEntry.Draft(
                     profileID: profileID,
                     amount: -cost,
                     reason: .streakKeeperRedemption,
                     timestamp: now,
-                    brushingEventID: synthetic.first?.id
+                    brushingEventID: inserted.first?.id
                 )
             ],
             in: db
@@ -86,7 +80,7 @@ public enum StreakKeeperWrites {
             opportunity: opportunity,
             isGapDayComplete: StreakCalculations.isDayComplete(
                 opportunity.gapDay,
-                events: allEvents + synthetic,
+                events: allEvents + inserted,
                 calendar: calendar
             )
         )

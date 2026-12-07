@@ -11,12 +11,11 @@ import Testing
 /// The brush duration can end between two timer ticks. A pause in that gap must complete the
 /// brush, not freeze it at the full duration.
 extension BrushingActivityViewModelTimerTests {
-    @Test func pauseAfterTheDurationBeforeTheLastTickCompletes() async {
-        await withMainSerialExecutor {
+    @Test func pauseAfterTheDurationBeforeTheLastTickCompletes() async throws {
+        try await withMainSerialExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
-            let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)))
             var completedCount = 0
             let vm = makeVM(
                 time: time,
@@ -57,11 +56,10 @@ extension BrushingActivityViewModelTimerTests {
         }
     }
 
-    @Test func resignActiveAfterTheDurationBeforeTheLastTickCompletes() async {
-        await withMainSerialExecutor {
+    @Test func resignActiveAfterTheDurationBeforeTheLastTickCompletes() async throws {
+        try await withMainSerialExecutor {
             let time = BrushTime()
-            let profile = Profile(id: UUID(-1002), name: "Test", birthday: testBirthday)
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
             var resignActive: (@MainActor () -> Void)?
             let vm = makeVM(time: time, profile: profile, onObserveBackground: { handler in
                 resignActive = handler

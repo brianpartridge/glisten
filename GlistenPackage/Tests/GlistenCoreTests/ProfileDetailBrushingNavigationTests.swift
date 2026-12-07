@@ -202,14 +202,13 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(first.state.controlStyle == .floating)
     }
 
-    @Test func listViewModelPassesServicesToDetailViewModel() {
+    @Test func listViewModelPassesServicesToDetailViewModel() throws {
         var soundManagerCount = 0
         let services = BrushingActivityServices(makeSoundManager: {
             soundManagerCount += 1
             return FakeSoundManager()
         })
-        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let listVM = ProfileListViewModel(
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },

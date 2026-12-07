@@ -91,7 +91,6 @@ public final class RewardsShopViewModel {
     private let onDismiss: (() -> Void)?
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
-    @ObservationIgnored @Dependency(\.uuid) private var uuid
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profile, its events, and its token balance. The fetch observes the three tables.
@@ -135,9 +134,9 @@ public final class RewardsShopViewModel {
             let purchase: RewardPurchase
             switch confirmation.item {
             case .streakKeeper:
-                let (profileId, now, calendar, uuid, log) = (profileId, now, calendar, uuid, log)
+                let (profileId, now, calendar, log) = (profileId, now, calendar, log)
                 let redemption = try database.write { db in
-                    try StreakKeeperWrites.redeem(for: profileId, now: now, calendar: calendar, uuid: uuid, log: log, in: db)
+                    try StreakKeeperWrites.redeem(for: profileId, now: now, calendar: calendar, log: log, in: db)
                 }
                 state.purchaseResult = ViewState.PurchaseResultModel(
                     title: "Streak saved!",

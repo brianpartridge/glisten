@@ -9,22 +9,23 @@ import SQLiteData
 /// The writes of the album entries of a profile (issue #96). Each function runs inside the
 /// caller's write transaction and names its columns.
 public enum AlbumSelectionWrites {
-    /// Removes the replaced entries of the profile, then inserts the new entry. It removes only
-    /// entries of the same profile.
-    public static func apply(_ change: AlbumSelectionChange, in db: Database) throws {
-        let selection = change.selection
+    /// Removes the replaced entries of the profile, then inserts the new entry for the profile.
+    /// It removes only entries of the same profile. The `uuid()` default of the id column gives
+    /// the id of the new entry.
+    public static func apply(_ change: AlbumSelectionChange, to profileID: Profile.ID, in db: Database) throws {
         if !change.replacedSelectionIDs.isEmpty {
             try ProfileAlbumSelection
-                .where { $0.profileID.eq(selection.profileID) && $0.id.in(change.replacedSelectionIDs) }
+                .where { $0.profileID.eq(profileID) && $0.id.in(change.replacedSelectionIDs) }
                 .delete()
                 .execute(db)
         }
         try ProfileAlbumSelection.insert {
-            ($0.id, $0.profileID, $0.localIdentifier, $0.cloudIdentifier, $0.smartAlbumSubtype, $0.createdAt)
-        } values: {
-            (
-                selection.id, selection.profileID, selection.localIdentifier, selection.cloudIdentifier,
-                selection.smartAlbumSubtype, selection.createdAt
+            ProfileAlbumSelection.Draft(
+                profileID: profileID,
+                localIdentifier: change.localIdentifier,
+                cloudIdentifier: change.cloudIdentifier,
+                smartAlbumSubtype: change.smartAlbumSubtype,
+                createdAt: change.createdAt
             )
         }
         .execute(db)

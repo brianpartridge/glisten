@@ -22,9 +22,24 @@ private struct SyncedDatabase {
     let directory: TemporaryDirectory
     let database: DatabasePool
 
-    init() throws {
+    /// Migrates the database up to `lastMigration`, or with all migrations when it is nil.
+    init(upTo lastMigration: String? = nil) throws {
         directory = try TemporaryDirectory()
         database = try DatabasePool(path: directory.url.appending(path: "Glisten.sqlite").path)
+        let migrator = GlistenSchema.makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues._current,
+            eraseOnSchemaChange: false
+        )
+        if let lastMigration {
+            try migrator.migrate(database, upTo: lastMigration)
+        } else {
+            try migrator.migrate(database)
+        }
+    }
+
+    /// Runs the migrations that are not applied yet.
+    func migrateAll() throws {
         try GlistenSchema.makeMigrator(
             keyValueStore: FakeKeyValueStore(),
             dependencies: DependencyValues._current,
@@ -1601,5 +1616,114 @@ struct AutomaticBackupTests {
             fromFilename: "Glisten-Automatic-garbage.glistenbackup",
             prefix: BackupPackage.automaticBackupPrefix
         ) == nil)
+    }
+}
+
+// MARK: - The uuid() default migration with sync
+
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct IDDefaultSyncTests {
+    /// A device that synced before the migration "Add uuid() defaults to the id columns". At the
+    /// next start, the engine sees a new schema for each table. Only the primary key changed,
+    /// so the engine changes no row and no sync metadata, and sends nothing.
+    @Test
+    func theMigrationChangesNoRowAndSendsNothing() async throws {
+        let synced = try SyncedDatabase(upTo: IDDefaultMigrationTests.predecessor)
+        defer { synced.remove() }
+        let profileID = UUID(-1)
+        let eventID = UUID(-2)
+        try await synced.database.write { db in
+            try ProfileWrites.insert(Profile.Draft(Profile(id: profileID, name: "Emma", birthday: testBirthday)), in: db)
+            try EventWrites.insert(BrushingEvent.Draft(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow)), in: db)
+            try LedgerWrites.insert(
+                [
+                    TokenLedgerEntry.Draft(
+                        TokenLedgerEntry(
+                            id: UUID(-3),
+                            profileID: profileID,
+                            amount: 1,
+                            reason: .brushSession,
+                            timestamp: testNow,
+                            brushingEventID: eventID
+                        )
+                    )
+                ],
+                in: db
+            )
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection.Draft(ProfileAlbumSelection(id: UUID(-4), profileID: profileID, localIdentifier: "album"))
+            }
+            .execute(db)
+        }
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        let engine = try #require(controller.start(database: synced.database, startImmediately: false))
+        try await engine.start()
+        defer { engine.stop() }
+        try await engine.syncChanges()
+        engine.stop()
+        let metadataBefore = try await metadata(synced)
+        let rowsBefore = try await rows(synced)
+        #expect(try await cachedSchemas(synced).allSatisfy { !$0.contains("uuid()") })
+        try #require(metadataBefore.count == 4)
+        #expect(metadataBefore.allSatisfy { $0.hasLastKnownServerRecord })
+
+        try synced.migrateAll()
+        try await engine.start()
+        try await engine.syncChanges()
+
+        // The engine saw the new schema of each table.
+        let schemasAfter = try await cachedSchemas(synced)
+        #expect(schemasAfter.count == 4)
+        #expect(schemasAfter.allSatisfy { $0.contains("DEFAULT (uuid())") })
+        #expect(try await rows(synced) == rowsBefore)
+        let metadataAfter = try await metadata(synced)
+        #expect(metadataAfter.map(\.recordPrimaryKey) == metadataBefore.map(\.recordPrimaryKey))
+        #expect(metadataAfter.map(\.userModificationTime) == metadataBefore.map(\.userModificationTime))
+        // A send would give each sent record a new change tag.
+        #expect(
+            metadataAfter.map(\.lastKnownServerRecord?.recordChangeTag)
+                == metadataBefore.map(\.lastKnownServerRecord?.recordChangeTag)
+        )
+    }
+
+    private struct Rows: Equatable {
+        let profiles: [Profile]
+        let events: [BrushingEvent]
+        let entries: [TokenLedgerEntry]
+        let selections: [ProfileAlbumSelection]
+    }
+
+    private func rows(_ synced: SyncedDatabase) async throws -> Rows {
+        try await synced.database.read { db in
+            Rows(
+                profiles: try Profile.fetchAll(db),
+                events: try BrushingEvent.fetchAll(db),
+                entries: try TokenLedgerEntry.fetchAll(db),
+                selections: try ProfileAlbumSelection.fetchAll(db)
+            )
+        }
+    }
+
+    /// The table schemas that the engine stored at its last start.
+    private func cachedSchemas(_ synced: SyncedDatabase) async throws -> [String] {
+        try await synced.database.write { db in
+            try #sql(#"SELECT "schema" FROM "sqlitedata_icloud_recordTypes""#, as: String.self).fetchAll(db)
+        }
+    }
+
+    private func metadata(_ synced: SyncedDatabase) async throws -> [SyncMetadata] {
+        // The metadatabase is attached on the write connection.
+        try await synced.database.write { db in
+            try SyncMetadata.order(by: \.recordPrimaryKey).fetchAll(db)
+        }
     }
 }

@@ -122,16 +122,29 @@ func testID(site: Int, day: Int = 0, hour: Int = 0) -> UUID {
     UUID(-(site * 100_000 + (day + 1_000) * 24 + hour))
 }
 
-/// Inserts a profile with `ProfileWrites.insert`. A failure records an issue at the caller.
+/// Inserts a profile with `ProfileWrites.insert` and returns the stored row. A draft with no id
+/// gets its id from the `uuid()` default. A failure records an issue at the caller and returns
+/// nil.
+@discardableResult
+func insertProfile(
+    _ profile: Profile.Draft,
+    albumSelection: AlbumSelectionChange? = nil,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> Profile? {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db) }
+    }
+}
+
+/// Inserts a profile with a known id. See `insertProfile(_:albumSelection:into:sourceLocation:)`.
 func insertProfile(
     _ profile: Profile,
     albumSelection: AlbumSelectionChange? = nil,
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    recordingIssue(sourceLocation) {
-        try database.write { db in try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db) }
-    }
+    insertProfile(Profile.Draft(profile), albumSelection: albumSelection, into: database, sourceLocation: sourceLocation)
 }
 
 /// Updates a profile with `ProfileWrites.update`. Returns the stored profile, or nil when it is
@@ -230,30 +243,49 @@ extension DataTransfer {
 
 // MARK: - Test rows
 
-/// Inserts an event with `EventWrites.insert`. A failure records an issue at the caller.
+/// Inserts an event with `EventWrites.insert` and returns the stored row. A draft with no id
+/// gets its id from the `uuid()` default. A failure records an issue at the caller and returns
+/// nil.
+@discardableResult
+func insertEvent(
+    _ event: BrushingEvent.Draft,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> BrushingEvent? {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try EventWrites.insert(event, in: db) }
+    }
+}
+
+/// Inserts an event with a known id. See `insertEvent(_:into:sourceLocation:)`.
 func insertEvent(
     _ event: BrushingEvent,
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    do {
-        try database.write { db in try EventWrites.insert(event, in: db) }
-    } catch {
-        Issue.record(error, sourceLocation: sourceLocation)
-    }
+    insertEvent(BrushingEvent.Draft(event), into: database, sourceLocation: sourceLocation)
 }
 
-/// Inserts ledger entries with `LedgerWrites.insert`. A failure records an issue at the caller.
+/// Inserts ledger entries with `LedgerWrites.insert` and returns the stored rows. A draft with no
+/// id gets its id from the `uuid()` default. A failure records an issue at the caller.
+@discardableResult
+func insertLedgerEntries(
+    _ entries: [TokenLedgerEntry.Draft],
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> [TokenLedgerEntry] {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try LedgerWrites.insert(entries, in: db) }
+    } ?? []
+}
+
+/// Inserts ledger entries with known ids. See `insertLedgerEntries(_:into:sourceLocation:)`.
 func insertLedgerEntries(
     _ entries: [TokenLedgerEntry],
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    do {
-        try database.write { db in try LedgerWrites.insert(entries, in: db) }
-    } catch {
-        Issue.record(error, sourceLocation: sourceLocation)
-    }
+    insertLedgerEntries(entries.map(TokenLedgerEntry.Draft.init), into: database, sourceLocation: sourceLocation)
 }
 
 /// Deletes an event with `EventWrites.delete`. A failure records an issue at the caller.
@@ -304,17 +336,16 @@ func setMilestoneRecord(
     }
 }
 
-/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does. The ledger
-/// entry ids come from `@Dependency(\.uuid)`, so the suite sets `$0.uuid = .incrementing`.
-func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
-    @Dependency(\.uuid) var uuid
-    return try currentDatabase.write { db in
-        try BrushSave.write(event, now: now, calendar: calendar, uuid: uuid, in: db)
+/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does. The database
+/// gives the ids.
+func saveBrush(_ event: BrushingEvent.Draft, now: Date, calendar: Calendar) throws -> BrushSave {
+    try currentDatabase.write { db in
+        try BrushSave.write(event, now: now, calendar: calendar, in: db)
     }
 }
 
-/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does. The row
-/// ids come from `@Dependency(\.uuid)`, so the suite sets `$0.uuid = .incrementing`.
+/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does. The
+/// database gives the ids.
 @discardableResult
 func redeemStreakKeeper(
     for profileID: Profile.ID,
@@ -322,9 +353,8 @@ func redeemStreakKeeper(
     calendar: Calendar,
     log: GlistenLog = .none
 ) throws -> StreakKeeperWrites.Redemption {
-    @Dependency(\.uuid) var uuid
-    return try currentDatabase.write { db in
-        try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, uuid: uuid, log: log, in: db)
+    try currentDatabase.write { db in
+        try StreakKeeperWrites.redeem(for: profileID, now: now, calendar: calendar, log: log, in: db)
     }
 }
 

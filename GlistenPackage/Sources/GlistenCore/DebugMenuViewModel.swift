@@ -153,7 +153,6 @@ public final class DebugMenuViewModel {
     private let safetyBackupDirectory: URL
     private let syncController: SyncController?
     @ObservationIgnored @Dependency(\.calendar) private var calendar
-    @ObservationIgnored @Dependency(\.uuid) private var uuid
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profiles that the duplicate and notification rows show. The fetch observes the
@@ -328,21 +327,21 @@ public final class DebugMenuViewModel {
     public func duplicateProfileButtonTapped(id: UUID) {
         guard let row = profiles.first(where: { $0.id == id }) else { return }
         // One transaction, so a failure leaves no copy with only some of its rows.
-        let uuid = uuid
         let result = database.write(logging: log, "The profile copy failed.") { db -> Profile? in
             guard let profile = try Profile.find(id).fetchOne(db) else { return nil }
-            let copy = Profile(
-                id: uuid(),
-                name: "\(profile.name) COPY",
-                birthday: profile.birthday,
-                avatarImageData: profile.avatarImageData,
-                selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-                imageRevealStyle: profile.imageRevealStyle,
-                tintColor: profile.tintColor,
-                brushingReminder: profile.brushingReminder
+            let copy = try ProfileWrites.insert(
+                Profile.Draft(
+                    name: "\(profile.name) COPY",
+                    birthday: profile.birthday,
+                    avatarImageData: profile.avatarImageData,
+                    selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+                    imageRevealStyle: profile.imageRevealStyle,
+                    tintColor: profile.tintColor,
+                    brushingReminder: profile.brushingReminder
+                ),
+                in: db
             )
-            try ProfileWrites.insert(copy, in: db)
-            try Self.copyRows(of: profile.id, to: copy.id, uuid: uuid, in: db)
+            try Self.copyRows(of: profile.id, to: copy.id, in: db)
             return copy
         }
         guard let result else {
@@ -355,35 +354,24 @@ public final class DebugMenuViewModel {
         }
     }
 
-    /// Copies the album entries and the brushing events of a profile to its copy, each with a
-    /// new id. It runs in the write transaction of the copy, on the database queue, so it gets
-    /// `uuid` as an argument.
-    private static func copyRows(
-        of sourceID: Profile.ID,
-        to copyID: Profile.ID,
-        uuid: UUIDGenerator,
-        in db: Database
-    ) throws {
+    /// Copies the album entries and the brushing events of a profile to its copy. The database
+    /// gives each copied row a new id.
+    private static func copyRows(of sourceID: Profile.ID, to copyID: Profile.ID, in db: Database) throws {
         for selection in try ProfileAlbumSelection.forProfile(sourceID).fetchAll(db) {
-            try AlbumSelectionWrites.apply(
-                AlbumSelectionChange(
-                    selection: ProfileAlbumSelection(
-                        id: uuid(),
-                        profileID: copyID,
-                        localIdentifier: selection.localIdentifier,
-                        cloudIdentifier: selection.cloudIdentifier,
-                        smartAlbumSubtype: selection.smartAlbumSubtype,
-                        createdAt: selection.createdAt
-                    ),
-                    replacedSelectionIDs: []
-                ),
-                in: db
-            )
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection.Draft(
+                    profileID: copyID,
+                    localIdentifier: selection.localIdentifier,
+                    cloudIdentifier: selection.cloudIdentifier,
+                    smartAlbumSubtype: selection.smartAlbumSubtype,
+                    createdAt: selection.createdAt
+                )
+            }
+            .execute(db)
         }
         for event in try BrushingEvent.forProfile(sourceID).fetchAll(db) {
             try EventWrites.insert(
-                BrushingEvent(
-                    id: uuid(),
+                BrushingEvent.Draft(
                     profileID: copyID,
                     timestamp: event.timestamp,
                     photoLocalIdentifier: event.photoLocalIdentifier,

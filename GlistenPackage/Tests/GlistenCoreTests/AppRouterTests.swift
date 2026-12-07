@@ -28,22 +28,20 @@ struct AppRouterTests {
         #expect(navigationStore.selectedProfileId == secondProfile.id)
     }
 
-    @Test func invalidURLLeavesCurrentSelectionUnchanged() {
+    @Test func invalidURLLeavesCurrentSelectionUnchanged() throws {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let profile = Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         navigationStore.navigateToProfile(id: profile.id)
         router.connect(navigationStore: navigationStore)
         router.handleIncomingURL(URL(string: "glisten:/unknown/\(profile.id.uuidString)")!)
         #expect(navigationStore.selectedProfileId == profile.id)
     }
 
-    @Test func pendingDeepLinkAppliesAfterConnect() {
+    @Test func pendingDeepLinkAppliesAfterConnect() throws {
         let navigationStore = NavigationStore()
         let router = AppRouter()
-        let profile = Profile(id: UUID(-1004), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         router.handle(.profileDetail(identifier: profile.id.uuidString))
         router.connect(navigationStore: navigationStore)
         #expect(navigationStore.selectedProfileId == profile.id)
@@ -63,12 +61,11 @@ struct AppRouterTests {
     }
 
     /// The router reads the database at the link, so a profile that was just written opens.
-    @Test func linkToAProfileWrittenJustBeforeOpensIt() {
+    @Test func linkToAProfileWrittenJustBeforeOpensIt() throws {
         let navigationStore = NavigationStore()
         let router = AppRouter()
         router.connect(navigationStore: navigationStore)
-        let profile = Profile(id: UUID(-1), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         router.handle(.profileDetail(identifier: "emma"))
         #expect(navigationStore.selectedProfileId == profile.id)
     }

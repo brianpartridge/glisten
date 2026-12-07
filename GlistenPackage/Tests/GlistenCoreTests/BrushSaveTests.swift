@@ -58,14 +58,16 @@ struct BrushSaveTests {
     // MARK: - BrushSave.write in one transaction
 
     @Test func saveBrushWritesTheEventAndItsTokens() throws {
-        let profile = Profile(id: UUID(-1001), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
-        let event = BrushingEvent(id: UUID(-1002), profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
+        let draft = BrushingEvent.Draft(profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
 
-        let save = try saveBrush(event, now: testNow, calendar: testCalendar)
+        let save = try saveBrush(draft, now: testNow, calendar: testCalendar)
 
+        // The `uuid()` default gives the ids, from the test generator: the profile got UUID(0).
+        let event = BrushingEvent(id: UUID(1), profileID: profile.id, timestamp: testNow, photoLocalIdentifier: "photo-1")
         #expect(save.event == event)
         #expect(save.allEvents == [event])
+        #expect(save.ledgerEntries.map(\.id) == [UUID(2)])
         #expect(save.ledgerEntries.map(\.reason) == [.brushSession])
         #expect(save.ledgerEntries.allSatisfy { $0.brushingEventID == event.id })
         #expect(storedEvents(for: profile.id) == [event])
@@ -73,27 +75,25 @@ struct BrushSaveTests {
     }
 
     @Test func saveBrushCountsTheNewEventForTheDailyGoal() throws {
-        let profile = Profile(id: UUID(-1003), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
-        let earlier = BrushingEvent(id: UUID(-1004), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60))
-        insertEvent(earlier)
-        let event = BrushingEvent(id: UUID(-1005), profileID: profile.id, timestamp: testNow)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
+        let earlier = try #require(
+            insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        )
 
-        let save = try saveBrush(event, now: testNow, calendar: testCalendar)
+        let save = try saveBrush(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow), now: testNow, calendar: testCalendar)
 
-        #expect(save.allEvents.map(\.id) == [event.id, earlier.id])
+        #expect(save.allEvents.map(\.id) == [save.event.id, earlier.id])
         #expect(save.ledgerEntries.map(\.reason) == [.brushSession, .dailyGoalBonus])
         #expect(storedTokenBalance(for: profile.id) == 2)
     }
 
     @Test func saveBrushWritesNothingWhenTheLedgerInsertFails() throws {
-        let profile = Profile(id: UUID(-1006), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
         try failLedgerInserts()
 
         #expect(throws: DatabaseError.self) {
             try saveBrush(
-                BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow),
+                BrushingEvent.Draft(profileID: profile.id, timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
             )
@@ -107,7 +107,7 @@ struct BrushSaveTests {
     @Test func saveBrushThrowsForAProfileThatIsNotInTheDatabase() throws {
         #expect(throws: DatabaseError.self) {
             try saveBrush(
-                BrushingEvent(id: UUID(-1008), profileID: UUID(-1), timestamp: testNow),
+                BrushingEvent.Draft(profileID: UUID(-1), timestamp: testNow),
                 now: testNow,
                 calendar: testCalendar
             )
@@ -121,10 +121,9 @@ struct BrushSaveTests {
     // MARK: - Completion card
 
     @Test func completionAfterAFailedSaveShowsNoSuccess() throws {
-        let profile = Profile(id: UUID(-1009), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
         // The first brush of today is in the database, so a saved brush would complete the day.
-        insertEvent(BrushingEvent(id: UUID(-1010), profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow.addingTimeInterval(-60)))
         try failLedgerInserts()
         var completedCount = 0
         let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
@@ -146,8 +145,7 @@ struct BrushSaveTests {
     }
 
     @Test func aFailedSaveIsLogged() throws {
-        let profile = Profile(id: UUID(-1011), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
         try failLedgerInserts()
         let recorder = LogRecorder()
         let vm = withDependencies {
@@ -166,8 +164,7 @@ struct BrushSaveTests {
     }
 
     @Test func noConfettiAfterAFailedSave() throws {
-        let profile = Profile(id: UUID(-1012), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
         try failLedgerInserts()
         let vm = makeVM(profile: profile)
 
@@ -179,8 +176,7 @@ struct BrushSaveTests {
     }
 
     @Test func completionAfterASuccessfulSaveShowsTheSavedTokens() throws {
-        let profile = Profile(id: UUID(-1013), name: "Ada", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
         var completedCount = 0
         let vm = makeVM(profile: profile, onBrushingCompleted: { completedCount += 1 })
 
@@ -193,8 +189,9 @@ struct BrushSaveTests {
         let counts = try rowCounts()
         #expect(counts.events == 1)
         #expect(counts.ledger == 1)
-        // The ids come from `@Dependency(\.uuid)`: the event, then its ledger entry.
-        #expect(storedEvents(for: profile.id).map(\.id) == [UUID(0)])
-        #expect(storedLedgerEntries(for: profile.id).map(\.id) == [UUID(1)])
+        // The `uuid()` default gives the ids from `@Dependency(\.uuid)`: the profile got
+        // UUID(0), then the event, then its ledger entry.
+        #expect(storedEvents(for: profile.id).map(\.id) == [UUID(1)])
+        #expect(storedLedgerEntries(for: profile.id).map(\.id) == [UUID(2)])
     }
 }

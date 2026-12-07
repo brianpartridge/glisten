@@ -15,9 +15,8 @@ import DependenciesTestSupport
 @MainActor
 struct ProfileWritesTests {
 
-    @Test func addProfile() {
-        let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func addProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         #expect(allProfiles().count == 1)
         #expect(allProfiles().first?.name == "Test")
     }
@@ -48,15 +47,13 @@ struct ProfileWritesTests {
     }
 
     @Test(arguments: ImageRevealStyle.allCases)
-    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
-        let profile = Profile(id: UUID(-1002), name: "Style", birthday: testBirthday, imageRevealStyle: style)
-        insertProfile(profile)
+    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Style", birthday: testBirthday, imageRevealStyle: style)))
         #expect(storedProfile(profile.id)?.imageRevealStyle == style)
     }
 
-    @Test func getByID() {
-        let profile = Profile(id: UUID(-1003), name: "Lookup", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func getByID() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Lookup", birthday: testBirthday)))
         let found = storedProfile(profile.id)
         #expect(found?.id == profile.id)
     }
@@ -73,16 +70,14 @@ struct ProfileWritesTests {
         #expect(allProfiles().first?.name == "Updated")
     }
 
-    @Test func deleteRemovesTheProfile() {
-        let profile = Profile(id: UUID(-1005), name: "ToDelete", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func deleteRemovesTheProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "ToDelete", birthday: testBirthday)))
         deleteProfile(profile)
         #expect(allProfiles().isEmpty)
     }
 
-    @Test func eventsForProfile() {
-        let profile = Profile(id: UUID(-1006), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func eventsForProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         let event = BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         let events = storedEvents(for: profile.id)
@@ -90,19 +85,17 @@ struct ProfileWritesTests {
         #expect(events.first?.id == event.id)
     }
 
-    @Test func deleteEventRemovesFromProfile() {
-        let profile = Profile(id: UUID(-1008), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func deleteEventRemovesFromProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         let event = BrushingEvent(id: UUID(-1009), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         deleteEvent(event)
         #expect(storedEvents(for: profile.id).isEmpty)
     }
 
-    @Test func deleteProfileCascadesToEvents() {
-        let profile = Profile(id: UUID(-1010), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
-        insertEvent(BrushingEvent(id: UUID(-1011), profileID: profile.id, timestamp: testNow))
+    @Test func deleteProfileCascadesToEvents() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow))
         deleteProfile(profile)
         #expect(storedEvents(for: profile.id).isEmpty)
     }

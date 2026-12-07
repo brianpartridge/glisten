@@ -72,9 +72,9 @@ struct ExportImportTests {
         let brush = BrushingEvent(id: UUID(-1001), profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
         let keeper = BrushingEvent(id: UUID(-1002), profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         insertEvent(brush)
-        insertEvent(BrushingEvent(id: UUID(-1003), profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: emmaID, timestamp: Fixed.brush2))
         insertEvent(keeper)
-        insertEvent(BrushingEvent(id: UUID(-1004), profileID: noahID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush2))
         insertLedgerEntries([
             TokenLedgerEntry(
                 id: UUID(-1005),

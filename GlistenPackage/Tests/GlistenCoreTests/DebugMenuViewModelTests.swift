@@ -144,10 +144,10 @@ struct DebugMenuViewModelTests {
 
     @Test func duplicateProfileCopiesTheProfileAndItsEvents() async throws {
         let profile = seedProfile()
-        insertEvent(BrushingEvent(id: UUID(-1002), profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: .testDay(-1), photoLocalIdentifier: "photo",
             photoCloudIdentifier: "cloud-photo"
         ))
-        insertEvent(BrushingEvent(id: UUID(-1003), profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: .testDay(-2), isStreakKeeper: true))
         let viewModel = makeViewModel()
 
         viewModel.duplicateProfileButtonTapped(id: profile.id)
@@ -191,7 +191,7 @@ struct DebugMenuViewModelTests {
     /// The copy is one transaction, so a failed event insert leaves no copy of the profile.
     @Test func duplicateProfileWritesNothingWhenAnEventInsertFails() throws {
         let profile = seedProfile()
-        insertEvent(BrushingEvent(id: UUID(-1004), profileID: profile.id, timestamp: .testDay(-1)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: .testDay(-1)))
         let viewModel = makeViewModel()
         try currentDatabase.write { db in
             try #sql("""
@@ -213,9 +213,7 @@ struct DebugMenuViewModelTests {
     @Test func profilesObserveAnInsertFromAnotherWriter() async throws {
         let viewModel = makeViewModel()
         #expect(viewModel.profiles.isEmpty)
-        let profile = Profile(id: UUID(-1005), name: "Ada", birthday: testBirthday)
-
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Ada", birthday: testBirthday)))
 
         try await waitUntil { !viewModel.profiles.isEmpty }
         #expect(viewModel.profiles == [.init(id: profile.id, name: "Ada")])

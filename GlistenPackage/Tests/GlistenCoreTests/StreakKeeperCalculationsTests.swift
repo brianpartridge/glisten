@@ -11,7 +11,6 @@ import Foundation
 struct StreakKeeperCalculationsTests {
     // These events are never stored, so they need no real profile.
     private let profileID = UUID(-1)
-    private let uuid = UUIDGenerator.incrementing
 
     private let calendar = testCalendar
     // Fixed reference: 2026-10-11 at 15:00 UTC
@@ -149,16 +148,14 @@ struct StreakKeeperCalculationsTests {
             profileID: profileID,
             for: opp,
             existingEvents: events,
-            calendar: calendar,
-            makeID: { uuid() }
+            calendar: calendar
         )
         #expect(synthetic.count == 2)
         #expect(synthetic.allSatisfy { $0.isStreakKeeper && $0.profileID == profileID })
         #expect(synthetic.allSatisfy { calendar.isDate($0.timestamp, inSameDayAs: day(-1)) })
         let hours = synthetic.map { calendar.component(.hour, from: $0.timestamp) }.sorted()
         #expect(hours == [StreakKeeperCalculations.morningHour, StreakKeeperCalculations.eveningHour])
-        // Each event gets its id from `makeID`, in order.
-        #expect(synthetic.map(\.id) == [UUID(0), UUID(1)])
+        #expect(synthetic.allSatisfy { $0.id == nil })
     }
 
     @Test func syntheticEventAvoidsSlotNearExistingMorningBrush() throws {
@@ -168,8 +165,7 @@ struct StreakKeeperCalculationsTests {
             profileID: UUID(-2),
             for: opp,
             existingEvents: events,
-            calendar: calendar,
-            makeID: { uuid() }
+            calendar: calendar
         )
         try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.eveningHour)
@@ -182,8 +178,7 @@ struct StreakKeeperCalculationsTests {
             profileID: UUID(-2),
             for: opp,
             existingEvents: events,
-            calendar: calendar,
-            makeID: { uuid() }
+            calendar: calendar
         )
         try #require(synthetic.count == 1)
         #expect(calendar.component(.hour, from: synthetic[0].timestamp) == StreakKeeperCalculations.morningHour)
@@ -196,10 +191,12 @@ struct StreakKeeperCalculationsTests {
             profileID: UUID(-2),
             for: opp,
             existingEvents: events,
-            calendar: calendar,
-            makeID: { uuid() }
+            calendar: calendar
         )
-        let restored = StreakCalculations.currentStreak(from: events + synthetic, referenceDate: now, calendar: calendar)
+        let stored = synthetic.enumerated().map { index, draft in
+            BrushingEvent(id: UUID(-(500 + index)), profileID: draft.profileID, timestamp: draft.timestamp, isStreakKeeper: true)
+        }
+        let restored = StreakCalculations.currentStreak(from: events + stored, referenceDate: now, calendar: calendar)
         #expect(restored == opp.resultingStreakLength)
     }
 

@@ -17,15 +17,13 @@ struct TokenLedgerTests {
 
     // MARK: - Balance
 
-    @Test func tokenBalanceStartsAtZero() {
-        let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func tokenBalanceStartsAtZero() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         #expect(storedTokenBalance(for: profile.id) == 0)
     }
 
-    @Test func addingEntriesIncreasesBalance() {
-        let profile = Profile(id: UUID(-1002), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func addingEntriesIncreasesBalance() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         insertLedgerEntries([
             TokenLedgerEntry(id: UUID(-1003), profileID: profile.id, amount: 1, reason: .brushSession, timestamp: testNow),
             TokenLedgerEntry(id: UUID(-1004), profileID: profile.id, amount: 1, reason: .dailyGoalBonus, timestamp: testNow)
@@ -33,9 +31,8 @@ struct TokenLedgerTests {
         #expect(storedTokenBalance(for: profile.id) == 2)
     }
 
-    @Test func balanceClampsToZeroOnOverdraft() {
-        let profile = Profile(id: UUID(-1005), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func balanceClampsToZeroOnOverdraft() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         insertLedgerEntries([
             TokenLedgerEntry(id: UUID(-1006), profileID: profile.id, amount: -50, reason: .streakKeeperRedemption, timestamp: testNow)
         ])
@@ -52,9 +49,8 @@ struct TokenLedgerTests {
         #expect(storedTokenBalance(for: p2.id) == 0)
     }
 
-    @Test func ledgerEntryPreservesBrushingEventID() {
-        let profile = Profile(id: UUID(-1010), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func ledgerEntryPreservesBrushingEventID() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         let event = BrushingEvent(id: UUID(-1011), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         insertLedgerEntries([
@@ -72,9 +68,8 @@ struct TokenLedgerTests {
         #expect(entries.first?.brushingEventID == event.id)
     }
 
-    @Test func ledgerBrushingEventIDIsNulledWhenBrushingEventDeleted() {
-        let profile = Profile(id: UUID(-1013), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func ledgerBrushingEventIDIsNulledWhenBrushingEventDeleted() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         let event = BrushingEvent(id: UUID(-1014), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         insertLedgerEntries([
@@ -93,9 +88,8 @@ struct TokenLedgerTests {
         #expect(entries.first?.brushingEventID == nil)
     }
 
-    @Test func ledgerEntriesCascadeDeleteWithProfile() {
-        let profile = Profile(id: UUID(-1016), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func ledgerEntriesCascadeDeleteWithProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1017),
             profileID: profile.id,
@@ -126,18 +120,16 @@ struct TokenLedgerTests {
         }
     }
 
-    @Test func noOpportunityWithNoHistory() {
-        let profile = Profile(id: UUID(-1020), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func noOpportunityWithNoHistory() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         #expect(streakKeeperOpportunity(for: profile.id, now: testNow, calendar: testCalendar) == nil)
     }
 
-    @Test func noOpportunityWhenYesterdayComplete() {
+    @Test func noOpportunityWhenYesterdayComplete() throws {
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
-        let profile = Profile(id: UUID(-1021), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         insertEvent(BrushingEvent(
             id: UUID(-1022),
             profileID: profile.id,
@@ -154,8 +146,7 @@ struct TokenLedgerTests {
     @Test func opportunityWhenYesterdayMissedAfterStreak() throws {
         let cal = testCalendar
         let now = testNow
-        let profile = Profile(id: UUID(-1024), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal, days: 3)
         let opp = try #require(streakKeeperOpportunity(for: profile.id, now: now, calendar: cal))
         #expect(opp.brokenStreakLength == 3)
@@ -164,9 +155,8 @@ struct TokenLedgerTests {
 
     // MARK: - Streak Keeper Redemption
 
-    @Test func redeemStreakKeeperFailsWhenNotEligible() {
-        let profile = Profile(id: UUID(-1025), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func redeemStreakKeeperFailsWhenNotEligible() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1026),
             profileID: profile.id,
@@ -179,11 +169,10 @@ struct TokenLedgerTests {
         }
     }
 
-    @Test func redeemStreakKeeperFailsWithInsufficientTokens() {
+    @Test func redeemStreakKeeperFailsWithInsufficientTokens() throws {
         let cal = testCalendar
         let now = testNow
-        let profile = Profile(id: UUID(-1027), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1028),
@@ -204,8 +193,7 @@ struct TokenLedgerTests {
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
-        let profile = Profile(id: UUID(-1029), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal, days: 2)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1030),
@@ -230,8 +218,7 @@ struct TokenLedgerTests {
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
-        let profile = Profile(id: UUID(-1031), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1032),
@@ -251,18 +238,18 @@ struct TokenLedgerTests {
         let debit = try #require(storedLedgerEntries(for: profile.id).first { $0.reason == .streakKeeperRedemption })
         #expect(debit.amount == -RewardItem.streakKeeper.cost)
         #expect(yesterdayEvents.contains { $0.id == debit.brushingEventID })
-        // The ids come from `@Dependency(\.uuid)`: the synthetic events, then the debit.
-        #expect(Set(yesterdayEvents.map(\.id)) == [UUID(0), UUID(1)])
-        #expect(debit.id == UUID(2))
-        #expect(debit.brushingEventID == UUID(0))
+        // The `uuid()` default gives the ids from `@Dependency(\.uuid)`: the profile got
+        // UUID(0), then the synthetic events, then the debit.
+        #expect(Set(yesterdayEvents.map(\.id)) == [UUID(1), UUID(2)])
+        #expect(debit.id == UUID(3))
+        #expect(debit.brushingEventID == UUID(1))
     }
 
     @Test func redeemStreakKeeperInsertsOnlyOneEventForPartialDay() throws {
         let cal = testCalendar
         let now = testNow
         let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
-        let profile = Profile(id: UUID(-1033), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertEvent(BrushingEvent(
             id: UUID(-1034),
@@ -287,8 +274,7 @@ struct TokenLedgerTests {
     @Test func redeemStreakKeeperCannotBeRepeated() throws {
         let cal = testCalendar
         let now = testNow
-        let profile = Profile(id: UUID(-1036), name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, now: now, cal: cal)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1037),

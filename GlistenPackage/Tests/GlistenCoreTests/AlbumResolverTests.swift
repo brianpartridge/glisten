@@ -173,22 +173,16 @@ struct AlbumResolverTests {
         ]
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "album-new",
             existingSelections: existing,
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
         #expect(change == AlbumSelectionChange(
-            selection: ProfileAlbumSelection(
-                id: UUID(-20),
-                profileID: profileID,
-                localIdentifier: "album-new",
-                cloudIdentifier: "cloud-new",
-                createdAt: testNow
-            ),
+            localIdentifier: "album-new",
+            cloudIdentifier: "cloud-new",
+            createdAt: testNow,
             replacedSelectionIDs: [UUID(-11)]
         ))
     }
@@ -201,16 +195,14 @@ struct AlbumResolverTests {
         )
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "favorites-here",
             existingSelections: [],
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
-        #expect(change.selection.smartAlbumSubtype == 203)
-        #expect(change.selection.cloudIdentifier == nil)
+        #expect(change.smartAlbumSubtype == 203)
+        #expect(change.cloudIdentifier == nil)
     }
 
     @Test
@@ -218,16 +210,14 @@ struct AlbumResolverTests {
         let photos = FakePhotoService(failedMappings: ["album-new": .failed])
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "album-new",
             existingSelections: [],
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
-        #expect(change.selection.localIdentifier == "album-new")
-        #expect(change.selection.cloudIdentifier == nil)
+        #expect(change.localIdentifier == "album-new")
+        #expect(change.cloudIdentifier == nil)
     }
 
     // MARK: - Event photos

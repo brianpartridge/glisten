@@ -135,8 +135,7 @@ struct KeyValueStoreIsolationTests {
         @Dependency(\.keyValueStore) var keyValueStore
         let store = try #require(keyValueStore as? FakeKeyValueStore)
 
-        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let calendar = testCalendar
         let now = testNow
         for offset in -3 ... -1 {

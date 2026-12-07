@@ -91,9 +91,9 @@ struct BackupPackageTests {
         )
         let keeper = BrushingEvent(id: UUID(-1002), profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         insertEvent(brush)
-        insertEvent(BrushingEvent(id: UUID(-1003), profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: emmaID, timestamp: Fixed.brush2))
         insertEvent(keeper)
-        insertEvent(BrushingEvent(id: UUID(-1004), profileID: noahID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush2))
         insertLedgerEntries([
             TokenLedgerEntry(
                 id: UUID(-1005),
@@ -303,7 +303,7 @@ struct BackupPackageTests {
         let package = try writeBackup(in: folders.root)
 
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(id: UUID(-1009), profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
 
         try importBackup(package, folders: folders)
 
@@ -671,7 +671,7 @@ struct BackupPackageTests {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(id: UUID(-1010), profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
         let current = try dumpTables(database)
 
         let safetyBackup = try importBackup(package, folders: folders)
@@ -746,7 +746,7 @@ struct BackupPackageTests {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(id: UUID(-1011), profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
         // A file where the folder must be, so the folder cannot be made.
         try Data("blocked".utf8).write(to: folders.safety)
         let before = try dumpTables(database)

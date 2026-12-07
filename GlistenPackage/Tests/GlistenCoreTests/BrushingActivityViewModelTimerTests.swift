@@ -201,12 +201,11 @@ struct BrushingActivityViewModelTimerTests {
         }
     }
 
-    @Test func completionAtTheDurationSavesOneEventAndCreditsTokens() async {
-        await withMainSerialExecutor {
+    @Test func completionAtTheDurationSavesOneEventAndCreditsTokens() async throws {
+        try await withMainSerialExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
-            let profile = Profile(id: UUID(-1002), name: "Test", birthday: testBirthday)
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
             var completedCount = 0
             let vm = makeVM(
                 time: time,
@@ -246,11 +245,10 @@ struct BrushingActivityViewModelTimerTests {
         }
     }
 
-    @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async {
-        await withMainSerialExecutor {
+    @Test func flipCompletionRevealsTheImageOneTimeWithoutAViewCallback() async throws {
+        try await withMainSerialExecutor {
             let time = BrushTime()
-            let profile = Profile(id: UUID(-1003), name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)))
             var completedCount = 0
             let vm = makeVM(
                 time: time,

@@ -20,7 +20,7 @@ struct WriteLoggingTests {
         let recorder = LogRecorder()
 
         let count = currentDatabase.write(logging: recorder.log, "The test write failed.") { db in
-            try Profile.insert { Profile(id: UUID(-1), name: "Ada", birthday: testBirthday) }.execute(db)
+            try ProfileWrites.insert(Profile.Draft(name: "Ada", birthday: testBirthday), in: db)
             return try Profile.fetchCount(db)
         }
 
@@ -32,8 +32,8 @@ struct WriteLoggingTests {
         let recorder = LogRecorder()
 
         let result: Void? = currentDatabase.write(logging: recorder.log, "The test write failed.") { db in
-            try Profile.insert { Profile(id: UUID(-1), name: "Ada", birthday: testBirthday) }.execute(db)
-            try EventWrites.insert(BrushingEvent(id: UUID(-1001), profileID: UUID(-2), timestamp: testNow), in: db)
+            try ProfileWrites.insert(Profile.Draft(name: "Ada", birthday: testBirthday), in: db)
+            try EventWrites.insert(BrushingEvent.Draft(profileID: UUID(-2), timestamp: testNow), in: db)
         }
 
         #expect(result == nil)

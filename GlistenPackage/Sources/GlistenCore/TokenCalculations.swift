@@ -9,20 +9,17 @@ public enum TokenCalculations {
     /// Returns the ledger entries to record after a brushing session completes.
     ///
     /// Pass `allEventsAfterSave` — the full event list including the just-saved event.
-    /// `makeID` gives the id of each entry. The caller passes the `@Dependency(\.uuid)`
-    /// generator, so a test gets known ids.
+    /// The entries are drafts: the insert gives each its id.
     public static func entries(
         profileID: UUID,
         brushingEventID: UUID,
         allEventsAfterSave: [BrushingEvent],
         now: Date,
-        calendar: Calendar,
-        makeID: () -> UUID
-    ) -> [TokenLedgerEntry] {
-        var result: [TokenLedgerEntry] = []
+        calendar: Calendar
+    ) -> [TokenLedgerEntry.Draft] {
+        var result: [TokenLedgerEntry.Draft] = []
 
-        result.append(TokenLedgerEntry(
-            id: makeID(),
+        result.append(TokenLedgerEntry.Draft(
             profileID: profileID,
             amount: 1,
             reason: .brushSession,
@@ -38,8 +35,7 @@ public enum TokenCalculations {
 
         guard todayCount == StreakCalculations.dailyGoal else { return result }
 
-        result.append(TokenLedgerEntry(
-            id: makeID(),
+        result.append(TokenLedgerEntry.Draft(
             profileID: profileID,
             amount: 1,
             reason: .dailyGoalBonus,
@@ -53,8 +49,7 @@ public enum TokenCalculations {
             calendar: calendar
         )
         if streak >= 2 {
-            result.append(TokenLedgerEntry(
-                id: makeID(),
+            result.append(TokenLedgerEntry.Draft(
                 profileID: profileID,
                 amount: 1,
                 reason: .streakBonus,

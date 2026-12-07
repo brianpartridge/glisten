@@ -97,7 +97,7 @@ struct ProfileDetailViewModelTests {
             profileId: profile.id,
             photoService: FakePhotoService()
         )
-        insertEvent(BrushingEvent(id: UUID(-1003), profileID: profile.id, timestamp: testNow))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow))
         vm.brushingCompleted()
         try await vm.$activity.load()
         #expect(vm.state.brushingEventCount == 1)
@@ -283,9 +283,8 @@ struct ProfileDetailViewModelTests {
 })
 @MainActor
 struct ProfileDetailViewModelRewardsShopTests {
-    @Test func tokensTappedPresentsRewardsShop() {
-        let profile = Profile(id: UUID(-1019), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func tokensTappedPresentsRewardsShop() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
 
         vm.tokensTapped()
@@ -294,9 +293,8 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(vm.rewardsShopViewModel != nil)
     }
 
-    @Test func rewardsShopDismissedClearsSheet() {
-        let profile = Profile(id: UUID(-1020), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func rewardsShopDismissedClearsSheet() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.tokensTapped()
 
@@ -309,8 +307,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     @Test func purchaseThroughShopRefreshesParentState() async throws {
         let cal = testCalendar
         let now = testNow
-        let profile = Profile(id: UUID(-1021), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         for offset in -3 ... -2 {
             let day = cal.date(byAdding: .day, value: offset, to: now)!
             insertEvent(BrushingEvent(
@@ -366,16 +363,14 @@ struct ProfileDetailViewModelRewardsShopTests {
         }
     }
 
-    @Test func noPromptWithoutBrokenStreak() {
-        let profile = Profile(id: UUID(-1027), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func noPromptWithoutBrokenStreak() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.streakKeeperPrompt == nil)
     }
 
     @Test func promptShownWhenAffordable() throws {
-        let profile = Profile(id: UUID(-1028), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, days: 4)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1029),
@@ -394,8 +389,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     }
 
     @Test func promptShownWhenNotAffordableMentionsShortfall() throws {
-        let profile = Profile(id: UUID(-1030), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, days: 2)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1031),
@@ -412,17 +406,15 @@ struct ProfileDetailViewModelRewardsShopTests {
         #expect(prompt.canAfford == false)
     }
 
-    @Test func saveStreakTappedOpensShop() {
-        let profile = Profile(id: UUID(-1032), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func saveStreakTappedOpensShop() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         vm.saveStreakTapped()
         #expect(vm.state.activeSheet == .rewardsShop)
     }
 
     @Test func promptClearsAfterPurchase() async throws {
-        let profile = Profile(id: UUID(-1033), name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         seedBrokenStreak(profile: profile, days: 2)
         insertLedgerEntries([TokenLedgerEntry(
             id: UUID(-1034),
@@ -480,8 +472,7 @@ struct ProfileDetailViewModelRewardsShopTests {
     @Test func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        let profile = Profile(id: UUID(-1037), name: "Emma", birthday: testNow)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testNow)))
         let package = try backupWithTwoEvents(profileID: profile.id, in: directory)
         let vm = ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
         #expect(vm.state.brushingEventCount == 0)
