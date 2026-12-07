@@ -503,6 +503,23 @@ func waitUntil(
     }
 }
 
+/// Waits until `task` ends, with a timeout. A task that does not end, for example a listener
+/// that ignores its cancel, then fails the test in seconds and does not hang the run.
+func waitForEnd(
+    of task: Task<Void, Never>,
+    timeout: Duration = defaultWaitTimeout,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+    let (ended, continuation) = AsyncStream.makeStream(of: Void.self)
+    let watcher = Task {
+        await task.value
+        continuation.yield()
+        continuation.finish()
+    }
+    defer { watcher.cancel() }
+    try await nextValue(of: ended, timeout: timeout, sourceLocation: sourceLocation)
+}
+
 /// Waits for the next value of `stream`, for at most `timeout`. Throws `WaitTimeoutError` after
 /// that, and also when the stream finishes with no value.
 ///

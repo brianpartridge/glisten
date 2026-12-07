@@ -137,7 +137,7 @@ struct ProfileDetailDayChangeTests {
         let first = try await startTask(viewModel, signal: signal)
         #expect(viewModel.state.todayPrompt?.buttonTitle == "Brush Again Anyway")
         first.cancel()
-        await first.value
+        try await waitForEnd(of: first)
 
         clock.set(day(1, hour: 0) + 60)
         let second = try await startTask(viewModel, signal: signal)
@@ -196,7 +196,7 @@ struct ProfileDetailDayChangeTests {
         #expect(signal.listenerCount == 1)
 
         task.cancel()
-        await task.value
+        try await waitForEnd(of: task)
         try await nextValue(of: signal.terminations)
 
         #expect(signal.terminationCount == 1)
@@ -235,8 +235,8 @@ struct ProfileDetailDayChangeTests {
 })
 struct ProfileDetailThumbnailDelayTests {
     /// The thumbnails load 0.4 s after the first appearance, so the screen shows first.
-    @Test func taskLoadsTheThumbnailsAfterTheDelay() async {
-        await withMainSerialExecutor {
+    @Test func taskLoadsTheThumbnailsAfterTheDelay() async throws {
+        try await withMainSerialExecutor {
             let profile = Profile(id: UUID(-1), name: "Emma", birthday: day(-100, hour: 0))
             insertProfile(profile)
             let clock = TestClock()
@@ -254,7 +254,41 @@ struct ProfileDetailThumbnailDelayTests {
             #expect(viewModel.state.shouldLoadThumbnails)
 
             task.cancel()
-            await task.value
+            try await waitForEnd(of: task)
+        }
+    }
+
+    /// A quick swipe in the pager can cancel the task during the delay. The thumbnails then
+    /// stay off and the listener ends. The next task starts again and loads them.
+    @Test func aCancelDuringTheThumbnailDelayLeavesTheThumbnailsOff() async throws {
+        try await withMainSerialExecutor {
+            let profile = Profile(id: UUID(-1), name: "Emma", birthday: day(-100, hour: 0))
+            insertProfile(profile)
+            let clock = TestClock()
+            let signal = ControlledRefreshSignal()
+            let viewModel = withDependencies {
+                $0.date.now = day(0, hour: 10)
+                $0.continuousClock = clock
+                $0.refreshSignal = signal.dependency
+            } operation: {
+                ProfileDetailViewModel(profileId: profile.id, photoService: FakePhotoService())
+            }
+
+            let first = Task { await viewModel.task() }
+            await clock.advance(by: .milliseconds(200))
+            first.cancel()
+            try await waitForEnd(of: first)
+            try await nextValue(of: signal.terminations)
+            #expect(!viewModel.state.shouldLoadThumbnails)
+            #expect(signal.terminationCount == 1)
+
+            let second = Task { await viewModel.task() }
+            await clock.advance(by: .milliseconds(400))
+            #expect(viewModel.state.shouldLoadThumbnails)
+            #expect(signal.listenerCount == 2)
+
+            second.cancel()
+            try await waitForEnd(of: second)
         }
     }
 }
