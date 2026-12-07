@@ -6,3 +6,14 @@ disabled_rules:
   - file_length
   - function_body_length
   - force_unwrapping
+
+# The executor hook is one global value. Only the counted wrapper in TestSupport.swift may set it.
+custom_rules:
+  shared_serial_test_executor:
+    name: "Shared serial test executor"
+    regex: '\b(withMainSerialExecutor|uncheckedUseMainSerialExecutor)\b'
+    excluded: 'TestSupport\.swift$'
+    match_kinds:
+      - identifier
+    message: "Use withSerialTestExecutor from TestSupport.swift. See \"Conventions\" in AGENTS.md."
+    severity: error

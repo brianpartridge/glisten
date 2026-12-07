@@ -12,7 +12,7 @@ import Testing
 /// brush, not freeze it at the full duration.
 extension BrushingActivityViewModelTimerTests {
     @Test func pauseAfterTheDurationBeforeTheLastTickCompletes() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let sounds = FakeSoundManager()
             let profile = Profile(name: "Test", birthday: testBirthday, imageRevealStyle: .flip)
@@ -58,7 +58,7 @@ extension BrushingActivityViewModelTimerTests {
     }
 
     @Test func resignActiveAfterTheDurationBeforeTheLastTickCompletes() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let profile = Profile(name: "Test", birthday: testBirthday)
             insertProfile(profile)
