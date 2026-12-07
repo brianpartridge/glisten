@@ -85,6 +85,10 @@ struct GlistenApp: App {
                 appDelegate.appRouter = appRouter
                 connectDebugMenu(appModel: appModel)
             }
+            // Keyed by the app model, so a model that `retryBootstrap` makes starts its own task.
+            .task(id: appModel.map(ObjectIdentifier.init)) {
+                await appModel?.task()
+            }
             .onOpenURL { url in
                 appRouter.handleIncomingURL(url)
             }

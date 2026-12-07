@@ -75,6 +75,25 @@ struct AppModelTests {
         #expect(model.hasProfiles)
     }
 
+    // MARK: - The task
+
+    /// The root view runs `task()`. It runs `ReminderSync`, so an outside reminder change
+    /// reschedules.
+    @Test
+    func taskRunsReminderSync() async throws {
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        let model = makeModel()
+        let task = Task { await model.task() }
+        defer { task.cancel() }
+
+        try await currentDatabase.write { db in
+            try Profile.find(emmaID).update { $0.brushingReminder.morningEnabled = true }.execute(db)
+        }
+
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        #expect(scheduler.rescheduleAllCallCount == 1)
+    }
+
     // MARK: - The one list view model
 
     @Test

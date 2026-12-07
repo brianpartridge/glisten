@@ -340,6 +340,13 @@ final class ControlledRefreshSignal: Sendable {
 
     private let state = Mutex(State())
     private let ended = AsyncStream.makeStream(of: Void.self)
+    private let began = AsyncStream.makeStream(of: Void.self)
+
+    /// Gives one value each time a listener starts, so a test sends a signal only after the
+    /// listener can get it.
+    var starts: AsyncStream<Void> {
+        began.stream
+    }
 
     /// Gives one value each time a listener ends, so a test can wait for the end.
     var terminations: AsyncStream<Void> {
@@ -362,6 +369,7 @@ final class ControlledRefreshSignal: Sendable {
                 ended.continuation.yield()
             }
             state.withLock { $0.continuations.append(continuation) }
+            began.continuation.yield()
             return stream
         }
     }
@@ -481,6 +489,23 @@ func waitUntil(
     guard isMet == true || condition() else {
         throw WaitTimeoutError("a condition", timeout: timeout, sourceLocation: sourceLocation)
     }
+}
+
+/// Waits until `task` ends, with a timeout. A task that does not end, for example a listener
+/// that ignores its cancel, then fails the test in seconds and does not hang the run.
+func waitForEnd(
+    of task: Task<Void, Never>,
+    timeout: Duration = defaultWaitTimeout,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+    let (ended, continuation) = AsyncStream.makeStream(of: Void.self)
+    let watcher = Task {
+        await task.value
+        continuation.yield()
+        continuation.finish()
+    }
+    defer { watcher.cancel() }
+    try await nextValue(of: ended, timeout: timeout, sourceLocation: sourceLocation)
 }
 
 /// Waits for the next value of `stream`, for at most `timeout`. Throws `WaitTimeoutError` after

@@ -42,30 +42,22 @@ public final class ReminderSync {
     private var fingerprint = Fingerprint([])
     /// True between `appBecameActive()` and `appEnteredBackground()`.
     private(set) var isInForeground = false
-    nonisolated(unsafe) private var task: Task<Void, Never>?
 
     public init(notificationScheduler: any NotificationScheduler) {
         self.notificationScheduler = notificationScheduler
         fingerprint = Fingerprint(profiles)
     }
 
-    deinit {
-        task?.cancel()
-    }
-
-    /// Starts to listen for profile changes. A second call does nothing.
-    public func start() {
-        guard task == nil else { return }
-        fingerprint = Fingerprint(profiles)
-        let fingerprints = Observations<Fingerprint, Never>.untilFinished { @MainActor [weak self] in
-            guard let self else { return .finish }
-            return .next(Fingerprint(self.profiles))
-        }
-        task = Task { [weak self] in
-            for await current in fingerprints {
-                guard let self else { return }
-                await self.profilesChanged(to: current)
-            }
+    /// Listens for profile changes until the cancel. `AppModel.task()` runs it, and the root
+    /// view runs that with `.task`.
+    ///
+    /// The base fingerprint comes from the first read at init, or from the last change that a
+    /// run handled. So a change that commits before the run starts, or while no run is
+    /// active, reschedules when the run starts.
+    public func run() async {
+        let fingerprints = Observations { Fingerprint(self.profiles) }
+        for await current in fingerprints {
+            await profilesChanged(to: current)
         }
     }
 

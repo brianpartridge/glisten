@@ -156,9 +156,8 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
-    @ObservationIgnored @Dependency(\.refreshSignal) fileprivate var refreshSignal
-    /// Listens for day and app state changes. It holds the view model weakly and ends at deinit.
-    @ObservationIgnored nonisolated(unsafe) fileprivate var refreshTask: Task<Void, Never>?
+    @ObservationIgnored @Dependency(\.refreshSignal) private var refreshSignal
+    @ObservationIgnored @Dependency(\.continuousClock) private var clock
     /// The profile, its events, and its token balance. The fetch observes the three tables.
     @ObservationIgnored @Fetch var activity: ProfileActivityRequest.Value
     /// The album entries of the profile (issue #96). The album check reads them.
@@ -166,8 +165,8 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
     /// The result of the last album check, with the input that it checked.
     var checkedAlbum: (input: AlbumCheckKey.Input, availability: AlbumAvailability?)?
     private var storedState = ViewState()
-    /// The "now" of the day-based state. A refresh sets it: the init, `viewAppeared()`, a
-    /// refresh signal, and each action of this screen. A database change does not set it.
+    /// The "now" of the day-based state. A refresh sets it: the init, `task()`, `pageSelected()`,
+    /// a refresh signal, and each action of this screen. A database change does not set it.
     private var refreshedAt = Date.distantPast
     /// Counts the refreshes, so a refresh also checks the album again (`albumCheckKey`).
     private(set) var refreshGeneration = 0
@@ -199,19 +198,41 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         refreshFromProfile()
     }
 
-    deinit {
-        refreshTask?.cancel()
-    }
-
     // MARK: - Actions
 
-    public func viewAppeared() {
+    /// The view runs it with `.task`, and SwiftUI cancels it when the view goes away. It
+    /// refreshes the day-based state, starts the mute monitor, and loads the thumbnails after
+    /// 0.4 s. Then each refresh signal refreshes the day-based state until the cancel.
+    ///
+    /// A pager page off the screen stops listening. When it shows again, this runs again and
+    /// refreshes first, so a new day still shows.
+    ///
+    /// A database change reaches the screen only through the fetch. It never checks for a
+    /// streak milestone, so a brush that arrives from another device shows no celebration.
+    /// Only `brushingCompleted()` and `rewardPurchased()` check for a milestone. They read the
+    /// events in the write transaction of `StreakMilestoneWrites.evaluate`, because the fetch
+    /// can still hold the value from before the write.
+    public func task() async {
+        let signals = refreshSignal.signals()
         refreshFromProfile()
-        startRefreshListener()
         deviceMuteMonitor.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.state.shouldLoadThumbnails = true
+        if !state.shouldLoadThumbnails {
+            do {
+                try await clock.sleep(for: .milliseconds(400))
+            } catch {
+                return
+            }
+            state.shouldLoadThumbnails = true
         }
+        for await _ in signals {
+            refreshFromProfile()
+        }
+    }
+
+    /// The pager calls it when this page becomes the selected page. A page next to the
+    /// selected page can stay alive, so its `task()` does not run again.
+    public func pageSelected() {
+        refreshFromProfile()
     }
 
     public func editButtonTapped() {
@@ -511,27 +532,6 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
             tone: .accent,
             buttonTitle: "Start Brushing"
         )
-    }
-}
-
-extension ProfileDetailViewModel {
-    /// Starts the day listener for the life of the view model. Each signal refreshes the
-    /// day-based state.
-    ///
-    /// A database change reaches the screen only through the fetch. It never checks for a
-    /// streak milestone, so a brush that arrives from another device shows no celebration.
-    /// Only `brushingCompleted()` and `rewardPurchased()` check for a milestone. They read the
-    /// events in the write transaction of `StreakMilestoneWrites.evaluate`, because the fetch
-    /// can still hold the value from before the write.
-    fileprivate func startRefreshListener() {
-        guard refreshTask == nil else { return }
-        let signals = refreshSignal.signals()
-        refreshTask = Task { [weak self] in
-            for await _ in signals {
-                guard let self else { return }
-                self.refreshFromProfile()
-            }
-        }
     }
 }
 

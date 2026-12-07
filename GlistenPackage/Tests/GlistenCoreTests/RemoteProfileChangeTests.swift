@@ -93,7 +93,6 @@ struct ProfileDetailRemoteChangeTests {
     func outsideEventsUpdateCountsAndStreakWithNoCelebration() async throws {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileId: emmaID, photoService: FakePhotoService())
-        model.viewAppeared()
         #expect(model.state.brushingEventCount == 0)
 
         // Two brushes on each of the last 7 days: a 7-day streak, which is a milestone.
@@ -122,7 +121,6 @@ struct ProfileDetailRemoteChangeTests {
     func outsideProfileEditUpdatesTheName() async throws {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         let model = ProfileDetailViewModel(profileId: emmaID, photoService: FakePhotoService())
-        model.viewAppeared()
 
         try writeOutside { db in
             try Profile.find(emmaID).update { $0.name = "Emma B" }.execute(db)
@@ -162,20 +160,22 @@ struct ProfileDetailRemoteChangeTests {
     try $0.bootstrapDatabase()
 })
 struct ReminderSyncTests {
-    private func makeSync() async -> (FakeNotificationScheduler, ReminderSync) {
+    /// Starts `run()` in a task. The caller cancels the task at the end of the test.
+    private func makeSync() async -> (FakeNotificationScheduler, ReminderSync, Task<Void, Never>) {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
         insertProfile(Profile(id: noahID, name: "Noah", birthday: testBirthday))
         let scheduler = FakeNotificationScheduler()
         let sync = ReminderSync(notificationScheduler: scheduler)
-        sync.start()
-        // The fetch read both profiles at init, so `start()` takes them as the base. A later
+        // The fetch read both profiles at init, so the init takes them as the base. A later
         // delivery of the same rows has the same fingerprint and reschedules nothing.
-        return (scheduler, sync)
+        let task = Task { await sync.run() }
+        return (scheduler, sync, task)
     }
 
     @Test
     func reminderEditReschedules() async throws {
-        let (scheduler, sync) = await makeSync()
+        let (scheduler, sync, task) = await makeSync()
+        defer { task.cancel() }
 
         try writeOutside { db in
             try Profile.find(emmaID).update {
@@ -191,7 +191,8 @@ struct ReminderSyncTests {
 
     @Test
     func profileDeleteReschedules() async throws {
-        let (scheduler, sync) = await makeSync()
+        let (scheduler, sync, task) = await makeSync()
+        defer { task.cancel() }
 
         try writeOutside { db in
             try Profile.find(noahID).delete().execute(db)
@@ -206,7 +207,8 @@ struct ReminderSyncTests {
     /// foreground, a synced reminder asks, and then all reminders are rescheduled.
     @Test
     func syncedReminderInTheForegroundAsksForPermission() async throws {
-        let (scheduler, sync) = await makeSync()
+        let (scheduler, sync, task) = await makeSync()
+        defer { task.cancel() }
         scheduler.permissionGranted = true
         await sync.appBecameActive()
         // No profile has a reminder yet, so nothing asks.
@@ -229,7 +231,8 @@ struct ReminderSyncTests {
     /// A change in the background asks for nothing. The next activation asks.
     @Test
     func syncedReminderInTheBackgroundAsksAtTheNextActivation() async throws {
-        let (scheduler, sync) = await makeSync()
+        let (scheduler, sync, task) = await makeSync()
+        defer { task.cancel() }
         await sync.appBecameActive()
         sync.appEnteredBackground()
 
@@ -250,11 +253,50 @@ struct ReminderSyncTests {
         withExtendedLifetime(sync) {}
     }
 
+    /// A change that commits before `run()` starts reschedules when the run starts, because the
+    /// base fingerprint comes from the read at init.
+    @Test
+    func aChangeBeforeTheRunStartsReschedules() async throws {
+        insertProfile(Profile(id: emmaID, name: "Emma", birthday: testBirthday))
+        let scheduler = FakeNotificationScheduler()
+        let sync = ReminderSync(notificationScheduler: scheduler)
+        try writeOutside { db in
+            try Profile.find(emmaID).update {
+                $0.brushingReminder.morningEnabled = true
+            }
+            .execute(db)
+        }
+
+        let task = Task { await sync.run() }
+        defer { task.cancel() }
+
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+        #expect(scheduler.rescheduleAllCallCount == 1)
+    }
+
+    /// The view cancels the task when it goes away. The run then ends. The test cancels only
+    /// after a change rescheduled, so the run listens when the cancel comes.
+    @Test
+    func aCancelEndsTheRun() async throws {
+        let (scheduler, _, task) = await makeSync()
+        try writeOutside { db in
+            try Profile.find(emmaID).update {
+                $0.brushingReminder.morningEnabled = true
+            }
+            .execute(db)
+        }
+        try await waitUntil { scheduler.rescheduleAllCallCount == 1 }
+
+        task.cancel()
+        try await waitForEnd(of: task)
+    }
+
     /// The event commits first. The profile insert after it is the only change to a
     /// reminder fingerprint, so exactly one reschedule follows.
     @Test
     func eventChangeDoesNotReschedule() async throws {
-        let (scheduler, sync) = await makeSync()
+        let (scheduler, sync, task) = await makeSync()
+        defer { task.cancel() }
 
         try writeOutside { db in
             try BrushingEvent.insert { BrushingEvent(profileID: emmaID, timestamp: testNow) }.execute(db)
