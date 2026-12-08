@@ -106,7 +106,7 @@ struct UnknownRawValueError: Error, Equatable {
     public var photoCloudIdentifier: String?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         timestamp: Date,
         photoLocalIdentifier: String? = nil,
@@ -146,7 +146,7 @@ public struct ProfileAlbumSelection: Identifiable, Codable, Equatable, Sendable 
     public var createdAt: Date?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         localIdentifier: String,
         cloudIdentifier: String? = nil,
@@ -184,7 +184,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var brushingEventID: UUID?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         profileID: UUID,
         amount: Int,
         reason: TokenLedgerReason,
@@ -219,7 +219,7 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
     public var celebratedStreakStart: Date?
 
     public init(
-        id: UUID = UUID(),
+        id: UUID,
         name: String,
         birthday: Date,
         avatarImageData: Data? = nil,
@@ -242,3 +242,97 @@ public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBin
         self.celebratedStreakStart = celebratedStreakStart
     }
 }
+
+// MARK: - Drafts
+
+// A new row is inserted as a draft with no id. The `uuid()` default of the id column gives the
+// id, and the insert returns the row. Each draft init has the defaults of the model init.
+
+extension BrushingEvent.Draft {
+    public init(
+        profileID: UUID,
+        timestamp: Date,
+        photoLocalIdentifier: String? = nil,
+        isStreakKeeper: Bool = false,
+        photoCloudIdentifier: String? = nil
+    ) {
+        self.init(
+            id: nil,
+            profileID: profileID,
+            timestamp: timestamp,
+            photoLocalIdentifier: photoLocalIdentifier,
+            isStreakKeeper: isStreakKeeper,
+            photoCloudIdentifier: photoCloudIdentifier
+        )
+    }
+}
+
+extension ProfileAlbumSelection.Draft {
+    public init(
+        profileID: UUID,
+        localIdentifier: String,
+        cloudIdentifier: String? = nil,
+        smartAlbumSubtype: Int? = nil,
+        createdAt: Date? = nil
+    ) {
+        self.init(
+            id: nil,
+            profileID: profileID,
+            localIdentifier: localIdentifier,
+            cloudIdentifier: cloudIdentifier,
+            smartAlbumSubtype: smartAlbumSubtype,
+            createdAt: createdAt
+        )
+    }
+}
+
+extension TokenLedgerEntry.Draft {
+    public init(
+        profileID: UUID,
+        amount: Int,
+        reason: TokenLedgerReason,
+        timestamp: Date,
+        brushingEventID: UUID? = nil
+    ) {
+        self.init(
+            id: nil,
+            profileID: profileID,
+            amount: amount,
+            reason: reason,
+            timestamp: timestamp,
+            brushingEventID: brushingEventID
+        )
+    }
+}
+
+extension Profile.Draft {
+    public init(
+        name: String,
+        birthday: Date,
+        avatarImageData: Data? = nil,
+        selectedAlbumIdentifier: String? = nil,
+        imageRevealStyle: ImageRevealStyle = .bubbles,
+        tintColor: ProfileColor = .blue,
+        brushingReminder: BrushingReminder = .default,
+        lastCelebratedMilestone: Int = 0,
+        celebratedStreakStart: Date? = nil
+    ) {
+        self.init(
+            id: nil,
+            name: name,
+            birthday: birthday,
+            avatarImageData: avatarImageData,
+            selectedAlbumIdentifier: selectedAlbumIdentifier,
+            imageRevealStyle: imageRevealStyle,
+            tintColor: tintColor,
+            brushingReminder: brushingReminder,
+            lastCelebratedMilestone: lastCelebratedMilestone,
+            celebratedStreakStart: celebratedStreakStart
+        )
+    }
+}
+
+extension BrushingEvent.Draft: Equatable, Sendable {}
+extension ProfileAlbumSelection.Draft: Equatable, Sendable {}
+extension TokenLedgerEntry.Draft: Equatable, Sendable {}
+extension Profile.Draft: Equatable, Sendable {}

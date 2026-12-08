@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -23,7 +24,7 @@ struct ProfileDetailBrushingNavigationTests {
         deviceMuteMonitor: DeviceMuteMonitor = DeviceMuteMonitor(),
         brushingActivityServices: BrushingActivityServices = BrushingActivityServices()
     ) -> ProfileDetailViewModel {
-        let profile = Profile(name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, imageRevealStyle: imageRevealStyle)
         insertProfile(profile)
         let model = ProfileDetailViewModel(
             profileId: profile.id,
@@ -201,14 +202,13 @@ struct ProfileDetailBrushingNavigationTests {
         #expect(first.state.controlStyle == .floating)
     }
 
-    @Test func listViewModelPassesServicesToDetailViewModel() {
+    @Test func listViewModelPassesServicesToDetailViewModel() throws {
         var soundManagerCount = 0
         let services = BrushingActivityServices(makeSoundManager: {
             soundManagerCount += 1
             return FakeSoundManager()
         })
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let listVM = ProfileListViewModel(
             navigationStore: NavigationStore(),
             makePhotoService: { FakePhotoService() },

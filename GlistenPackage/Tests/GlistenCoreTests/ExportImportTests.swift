@@ -39,7 +39,10 @@ private enum Fixed {
 }
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct ExportImportTests {
     private let emmaID = UUID(-1)
     private let noahID = UUID(-2)
@@ -66,23 +69,25 @@ struct ExportImportTests {
         )
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
-        let brush = BrushingEvent(profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
-        let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
+        let brush = BrushingEvent(id: UUID(-1001), profileID: emmaID, timestamp: Fixed.brush1, photoLocalIdentifier: "photo-1")
+        let keeper = BrushingEvent(id: UUID(-1002), profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         insertEvent(brush)
-        insertEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: emmaID, timestamp: Fixed.brush2))
         insertEvent(keeper)
-        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush2))
         insertLedgerEntries([
             TokenLedgerEntry(
+                id: UUID(-1005),
                 profileID: emmaID, amount: 5, reason: .brushSession,
                 timestamp: Fixed.brush1, brushingEventID: brush.id
             ),
-            TokenLedgerEntry(profileID: emmaID, amount: 10, reason: .streakBonus, timestamp: Fixed.brush2),
+            TokenLedgerEntry(id: UUID(-1006), profileID: emmaID, amount: 10, reason: .streakBonus, timestamp: Fixed.brush2),
             TokenLedgerEntry(
+                id: UUID(-1007),
                 profileID: emmaID, amount: -12, reason: .streakKeeperRedemption,
                 timestamp: Fixed.redeem, brushingEventID: keeper.id
             ),
-            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
+            TokenLedgerEntry(id: UUID(-1008), profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
         return (brush, keeper)
     }
@@ -100,7 +105,7 @@ struct ExportImportTests {
         let data = try DataTransfer.exportData(from: currentDatabase)
 
         // Change the database, so the import must replace everything.
-        insertProfile(Profile(name: "Extra", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1009), name: "Extra", birthday: testBirthday))
         deleteEvent(seeded.keeper)
         setMilestoneRecord(.none, for: emmaID)
 
@@ -136,7 +141,7 @@ struct ExportImportTests {
     func importGivesTheProfileCountOfTheFile() throws {
         seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
-        insertProfile(Profile(name: "Extra", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1010), name: "Extra", birthday: testBirthday))
 
         let result = try DataTransfer.importExport(data)
 

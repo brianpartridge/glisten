@@ -22,9 +22,24 @@ private struct SyncedDatabase {
     let directory: TemporaryDirectory
     let database: DatabasePool
 
-    init() throws {
+    /// Migrates the database up to `lastMigration`, or with all migrations when it is nil.
+    init(upTo lastMigration: String? = nil) throws {
         directory = try TemporaryDirectory()
         database = try DatabasePool(path: directory.url.appending(path: "Glisten.sqlite").path)
+        let migrator = GlistenSchema.makeMigrator(
+            keyValueStore: FakeKeyValueStore(),
+            dependencies: DependencyValues._current,
+            eraseOnSchemaChange: false
+        )
+        if let lastMigration {
+            try migrator.migrate(database, upTo: lastMigration)
+        } else {
+            try migrator.migrate(database)
+        }
+    }
+
+    /// Runs the migrations that are not applied yet.
+    func migrateAll() throws {
         try GlistenSchema.makeMigrator(
             keyValueStore: FakeKeyValueStore(),
             dependencies: DependencyValues._current,
@@ -42,6 +57,7 @@ private struct SyncedDatabase {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -137,6 +153,30 @@ struct SyncSchemaTests {
         }
     }
 
+    /// Each table has the `id` primary key that SQLiteData documents, so an insert of a draft
+    /// with no id gets a new id from the database. A new table must use the same column.
+    @Test
+    func everyTableHasAnIDWithTheUUIDDefault() throws {
+        for table in try userTables() {
+            let primaryKeys = try columns(of: table).filter(\.isPrimaryKey)
+            #expect(primaryKeys.map(\.name) == ["id"], "\(table) must have the primary key \"id\"")
+            let id = try #require(primaryKeys.first, "\(table) has no primary key")
+            #expect(id.isNotNull, "\(table).id must be NOT NULL")
+            #expect(id.defaultValue == "uuid()", "\(table).id must have DEFAULT (uuid())")
+            let tableSQL = try database.read { db in
+                try #sql(
+                    #"SELECT "sql" FROM sqlite_schema WHERE "type" = 'table' AND "name" = \#(bind: table)"#,
+                    as: String.self
+                )
+                .fetchOne(db)
+            }
+            #expect(
+                tableSQL?.contains(#""id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid())"#) == true,
+                "\(table).id must be NOT NULL ON CONFLICT REPLACE, so a draft with a NULL id gets the default"
+            )
+        }
+    }
+
     /// A foreign key column is exempt: each record always carries its parent, and the
     /// columns `profileID` shipped as NOT NULL with no default before sync.
     @Test
@@ -192,6 +232,7 @@ struct SyncSchemaTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -211,7 +252,7 @@ struct SyncControllerTests {
     private func addProfile(to synced: SyncedDatabase) throws {
         try synced.database.write { db in
             try Profile.insert { Profile(id: profileID, name: "Emma", birthday: testBirthday) }.execute(db)
-            try BrushingEvent.insert { BrushingEvent(profileID: profileID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1001), profileID: profileID, timestamp: testNow) }.execute(db)
         }
     }
 
@@ -532,7 +573,7 @@ struct SyncControllerTests {
         let promptBackup = try #require(controller.accountChangePrompt?.backupURL)
 
         try await synced.database.write { db in
-            try BrushingEvent.insert { BrushingEvent(profileID: profileID, timestamp: testNow) }.execute(db)
+            try BrushingEvent.insert { BrushingEvent(id: UUID(-1002), profileID: profileID, timestamp: testNow) }.execute(db)
         }
         controller.removeLocalDataButtonTapped()
         controller.accountChangeParentalGatePassed()
@@ -752,6 +793,7 @@ private final class BackupProbe: Sendable {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -942,7 +984,7 @@ struct SyncPauseTests {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try await synced.database.write { db in
-            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday) }.execute(db)
         }
         let (controller, engine) = try makeController(in: synced)
         try await engine.start()
@@ -972,7 +1014,7 @@ struct SyncPauseTests {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try await synced.database.write { db in
-            try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1004), name: "Emma", birthday: testBirthday) }.execute(db)
         }
         let recorder = LogRecorder()
         let (controller, engine) = try withDependencies {
@@ -1008,6 +1050,7 @@ struct SyncPauseTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1171,6 +1214,7 @@ struct RestoreSafetyBackupTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1232,7 +1276,7 @@ struct MetadatabaseAttachTests {
                 eraseOnSchemaChange: false
             ).migrate(seed)
             try seed.write { db in
-                try Profile.insert { Profile(name: "Emma", birthday: testBirthday) }.execute(db)
+                try Profile.insert { Profile(id: UUID(-1005), name: "Emma", birthday: testBirthday) }.execute(db)
             }
             try seed.close()
         }
@@ -1248,7 +1292,7 @@ struct MetadatabaseAttachTests {
         #expect(attachment.error != nil)
         #expect(try database.read { db in try Profile.fetchAll(db).map(\.name) } == ["Emma"])
         try database.write { db in
-            try Profile.insert { Profile(name: "Noah", birthday: testBirthday) }.execute(db)
+            try Profile.insert { Profile(id: UUID(-1006), name: "Noah", birthday: testBirthday) }.execute(db)
         }
 
         let recorder = LogRecorder()
@@ -1287,6 +1331,7 @@ struct MetadatabaseAttachTests {
 
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
 })
@@ -1348,6 +1393,7 @@ struct BackupWithSyncTests {
 #if DEBUG_MENU
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -1442,6 +1488,7 @@ struct OnboardingGuardTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -1455,7 +1502,7 @@ struct AutomaticBackupTests {
     func firstBackupIsWrittenAtOnce() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1007), name: "Emma", birthday: testBirthday))
 
         let backup = try #require(try write(in: directory.url, at: testNow))
 
@@ -1466,7 +1513,7 @@ struct AutomaticBackupTests {
     func nextBackupWaitsFor24Hours() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1008), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow)
 
         #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
@@ -1477,7 +1524,7 @@ struct AutomaticBackupTests {
     func onlyTheNewestSevenAreKept() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1009), name: "Emma", birthday: testBirthday))
         try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
 
         for day in 0..<9 {
@@ -1506,7 +1553,7 @@ struct AutomaticBackupTests {
     func emptyDatabaseWithAStaleCacheKeepsTheOldBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1010), name: "Emma", birthday: testBirthday))
         for day in 0..<BackupPackage.automaticBackupLimit {
             _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
         }
@@ -1530,7 +1577,7 @@ struct AutomaticBackupTests {
     func incompleteNewestBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1011), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow)
         let later = testNow.addingTimeInterval(24 * 3600)
         let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
@@ -1550,7 +1597,7 @@ struct AutomaticBackupTests {
     func incompleteBackupDoesNotPushOutACompleteBackup() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1012), name: "Emma", birthday: testBirthday))
         let limit = BackupPackage.automaticBackupLimit
         for day in 0..<limit {
             #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
@@ -1577,7 +1624,7 @@ struct AutomaticBackupTests {
     func futureBackupDoesNotStopBackups() throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        insertProfile(Profile(name: "Emma", birthday: testBirthday))
+        insertProfile(Profile(id: UUID(-1013), name: "Emma", birthday: testBirthday))
         _ = try write(in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
 
         #expect(try write(in: directory.url, at: testNow) != nil)
@@ -1593,5 +1640,114 @@ struct AutomaticBackupTests {
             fromFilename: "Glisten-Automatic-garbage.glistenbackup",
             prefix: BackupPackage.automaticBackupPrefix
         ) == nil)
+    }
+}
+
+// MARK: - The uuid() default migration with sync
+
+@MainActor
+@Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct IDDefaultSyncTests {
+    /// A device that synced before the migration "Add uuid() defaults to the id columns". At the
+    /// next start, the engine sees a new schema for each table. Only the primary key changed,
+    /// so the engine changes no row and no sync metadata, and sends nothing.
+    @Test
+    func theMigrationChangesNoRowAndSendsNothing() async throws {
+        let synced = try SyncedDatabase(upTo: IDDefaultMigrationTests.predecessor)
+        defer { synced.remove() }
+        let profileID = UUID(-1)
+        let eventID = UUID(-2)
+        try await synced.database.write { db in
+            try ProfileWrites.insert(Profile.Draft(Profile(id: profileID, name: "Emma", birthday: testBirthday)), in: db)
+            try EventWrites.insert(BrushingEvent.Draft(BrushingEvent(id: eventID, profileID: profileID, timestamp: testNow)), in: db)
+            try LedgerWrites.insert(
+                [
+                    TokenLedgerEntry.Draft(
+                        TokenLedgerEntry(
+                            id: UUID(-3),
+                            profileID: profileID,
+                            amount: 1,
+                            reason: .brushSession,
+                            timestamp: testNow,
+                            brushingEventID: eventID
+                        )
+                    )
+                ],
+                in: db
+            )
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection.Draft(ProfileAlbumSelection(id: UUID(-4), profileID: profileID, localIdentifier: "album"))
+            }
+            .execute(db)
+        }
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        let engine = try #require(controller.start(database: synced.database, startImmediately: false))
+        try await engine.start()
+        defer { engine.stop() }
+        try await engine.syncChanges()
+        engine.stop()
+        let metadataBefore = try await metadata(synced)
+        let rowsBefore = try await rows(synced)
+        #expect(try await cachedSchemas(synced).allSatisfy { !$0.contains("uuid()") })
+        try #require(metadataBefore.count == 4)
+        #expect(metadataBefore.allSatisfy { $0.hasLastKnownServerRecord })
+
+        try synced.migrateAll()
+        try await engine.start()
+        try await engine.syncChanges()
+
+        // The engine saw the new schema of each table.
+        let schemasAfter = try await cachedSchemas(synced)
+        #expect(schemasAfter.count == 4)
+        #expect(schemasAfter.allSatisfy { $0.contains("DEFAULT (uuid())") })
+        #expect(try await rows(synced) == rowsBefore)
+        let metadataAfter = try await metadata(synced)
+        #expect(metadataAfter.map(\.recordPrimaryKey) == metadataBefore.map(\.recordPrimaryKey))
+        #expect(metadataAfter.map(\.userModificationTime) == metadataBefore.map(\.userModificationTime))
+        // A send would give each sent record a new change tag.
+        #expect(
+            metadataAfter.map(\.lastKnownServerRecord?.recordChangeTag)
+                == metadataBefore.map(\.lastKnownServerRecord?.recordChangeTag)
+        )
+    }
+
+    private struct Rows: Equatable {
+        let profiles: [Profile]
+        let events: [BrushingEvent]
+        let entries: [TokenLedgerEntry]
+        let selections: [ProfileAlbumSelection]
+    }
+
+    private func rows(_ synced: SyncedDatabase) async throws -> Rows {
+        try await synced.database.read { db in
+            Rows(
+                profiles: try Profile.fetchAll(db),
+                events: try BrushingEvent.fetchAll(db),
+                entries: try TokenLedgerEntry.fetchAll(db),
+                selections: try ProfileAlbumSelection.fetchAll(db)
+            )
+        }
+    }
+
+    /// The table schemas that the engine stored at its last start.
+    private func cachedSchemas(_ synced: SyncedDatabase) async throws -> [String] {
+        try await synced.database.write { db in
+            try #sql(#"SELECT "schema" FROM "sqlitedata_icloud_recordTypes""#, as: String.self).fetchAll(db)
+        }
+    }
+
+    private func metadata(_ synced: SyncedDatabase) async throws -> [SyncMetadata] {
+        // The metadatabase is attached on the write connection.
+        try await synced.database.write { db in
+            try SyncMetadata.order(by: \.recordPrimaryKey).fetchAll(db)
+        }
     }
 }

@@ -149,7 +149,7 @@ struct DebugMenuView: View {
     // A preview uses an in-memory database. A failure must stop the preview.
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
-    ProfileWrites.insertForPreview(Profile(name: "Ada", birthday: Date()))
+    ProfileWrites.insertForPreview(Profile.Draft(name: "Ada", birthday: Date()))
     return DebugMenuView(viewModel: DebugMenuViewModel(
         navigationStore: NavigationStore(),
         appVersion: "1.0",

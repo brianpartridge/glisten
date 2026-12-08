@@ -17,9 +17,14 @@ public struct BrushSave: Equatable, Sendable {
 
     /// Inserts the event, reads all events of the profile, asks `TokenCalculations` for the
     /// ledger entries, and inserts them. Call it inside one write transaction, so an event with
-    /// no tokens, or tokens with no event, cannot occur. The inserts name their columns.
-    static func write(_ event: BrushingEvent, now: Date, calendar: Calendar, in db: Database) throws -> BrushSave {
-        try EventWrites.insert(event, in: db)
+    /// no tokens, or tokens with no event, cannot occur. The database gives the ids.
+    static func write(
+        _ draft: BrushingEvent.Draft,
+        now: Date,
+        calendar: Calendar,
+        in db: Database
+    ) throws -> BrushSave {
+        let event = try EventWrites.insert(draft, in: db)
 
         let allEvents = try BrushingEvent.forProfile(event.profileID).fetchAll(db)
         let entries = TokenCalculations.entries(
@@ -29,7 +34,7 @@ public struct BrushSave: Equatable, Sendable {
             now: now,
             calendar: calendar
         )
-        try LedgerWrites.insert(entries, in: db)
-        return BrushSave(event: event, ledgerEntries: entries, allEvents: allEvents)
+        let ledgerEntries = try LedgerWrites.insert(entries, in: db)
+        return BrushSave(event: event, ledgerEntries: ledgerEntries, allEvents: allEvents)
     }
 }

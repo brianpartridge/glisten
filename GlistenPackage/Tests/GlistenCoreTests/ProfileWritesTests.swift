@@ -8,13 +8,15 @@ import Foundation
 import DependenciesTestSupport
 @testable import GlistenCore
 
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 @MainActor
 struct ProfileWritesTests {
 
-    @Test func addProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func addProfile() throws {
+        insertProfile(Profile.Draft(name: "Test", birthday: testBirthday))
         #expect(allProfiles().count == 1)
         #expect(allProfiles().first?.name == "Test")
     }
@@ -45,15 +47,13 @@ struct ProfileWritesTests {
     }
 
     @Test(arguments: ImageRevealStyle.allCases)
-    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) {
-        let profile = Profile(name: "Style", birthday: testBirthday, imageRevealStyle: style)
-        insertProfile(profile)
+    func everyRevealStyleSavesAndLoads(style: ImageRevealStyle) throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Style", birthday: testBirthday, imageRevealStyle: style)))
         #expect(storedProfile(profile.id)?.imageRevealStyle == style)
     }
 
-    @Test func getByID() {
-        let profile = Profile(name: "Lookup", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func getByID() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Lookup", birthday: testBirthday)))
         let found = storedProfile(profile.id)
         #expect(found?.id == profile.id)
     }
@@ -63,43 +63,39 @@ struct ProfileWritesTests {
     }
 
     @Test func updateWritesTheEditedFields() {
-        var profile = Profile(name: "Original", birthday: testBirthday)
+        var profile = Profile(id: UUID(-1004), name: "Original", birthday: testBirthday)
         insertProfile(profile)
         profile.name = "Updated"
         updateProfile(profile)
         #expect(allProfiles().first?.name == "Updated")
     }
 
-    @Test func deleteRemovesTheProfile() {
-        let profile = Profile(name: "ToDelete", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func deleteRemovesTheProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "ToDelete", birthday: testBirthday)))
         deleteProfile(profile)
         #expect(allProfiles().isEmpty)
     }
 
-    @Test func eventsForProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
-        insertProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
+    @Test func eventsForProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
+        let event = BrushingEvent(id: UUID(-1007), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         let events = storedEvents(for: profile.id)
         #expect(events.count == 1)
         #expect(events.first?.id == event.id)
     }
 
-    @Test func deleteEventRemovesFromProfile() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
-        insertProfile(profile)
-        let event = BrushingEvent(profileID: profile.id, timestamp: testNow)
+    @Test func deleteEventRemovesFromProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
+        let event = BrushingEvent(id: UUID(-1009), profileID: profile.id, timestamp: testNow)
         insertEvent(event)
         deleteEvent(event)
         #expect(storedEvents(for: profile.id).isEmpty)
     }
 
-    @Test func deleteProfileCascadesToEvents() {
-        let profile = Profile(name: "Test", birthday: testBirthday)
-        insertProfile(profile)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: testNow))
+    @Test func deleteProfileCascadesToEvents() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Test", birthday: testBirthday)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: testNow))
         deleteProfile(profile)
         #expect(storedEvents(for: profile.id).isEmpty)
     }

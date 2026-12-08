@@ -31,6 +31,7 @@ private let storedProfile = Profile(
 )
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date = .constant(referenceNow)
     $0.calendar = .fixed()
     try $0.bootstrapDatabase()
@@ -142,6 +143,8 @@ struct ProfileEditSaveTests {
         await vm.saveButtonTapped()
 
         let liam = try #require(created)
+        // The id comes from `@Dependency(\.uuid)`.
+        #expect(liam.id == UUID(0))
         #expect(allProfiles().count == 2)
         #expect(liam.name == "Liam")
         #expect(liam.birthday == birthday(month: 2, day: 29))

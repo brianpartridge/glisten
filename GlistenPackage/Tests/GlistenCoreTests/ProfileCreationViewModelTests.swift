@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.calendar = .fixed()
     try $0.bootstrapDatabase()
 })
@@ -24,9 +25,8 @@ struct ProfileCreationViewModelTests {
         #expect(vm.canSave == false)
     }
 
-    @Test func editModePopulatesFromProfile() {
-        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
-        insertProfile(profile)
+    @Test func editModePopulatesFromProfile() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday, tintColor: .pink)))
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
         #expect(vm.state.name == "Emma")
         #expect(vm.state.tintColor == .pink)
@@ -45,9 +45,8 @@ struct ProfileCreationViewModelTests {
         #expect(dismissed == true)
     }
 
-    @Test func saveUpdatesExistingProfile() async {
-        let profile = Profile(name: "Old Name", birthday: testBirthday, tintColor: .blue)
-        insertProfile(profile)
+    @Test func saveUpdatesExistingProfile() async throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Old Name", birthday: testBirthday, tintColor: .blue)))
         var dismissed = false
         let vm = ProfileCreationViewModel(existingProfile: profile, dismiss: { dismissed = true })
         vm.state.name = "New Name"
@@ -56,9 +55,8 @@ struct ProfileCreationViewModelTests {
         #expect(dismissed == true)
     }
 
-    @Test func deleteRemovesTheProfileAndDismisses() {
-        let profile = Profile(name: "ToDelete", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func deleteRemovesTheProfileAndDismisses() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "ToDelete", birthday: testBirthday)))
         var dismissed = false
         var deleteCalled = false
         let vm = ProfileCreationViewModel(
@@ -74,7 +72,7 @@ struct ProfileCreationViewModelTests {
 
     @Test func deleteButtonTappedShowsConfirmation() {
         let vm = ProfileCreationViewModel(
-            existingProfile: Profile(name: "Test", birthday: testBirthday),
+            existingProfile: Profile(id: UUID(-1004), name: "Test", birthday: testBirthday),
             dismiss: {}
         )
         #expect(vm.state.showingDeleteConfirmation == false)
@@ -127,7 +125,7 @@ struct ProfileCreationViewModelTests {
         // Midnight on 1 January in Tokyo is still 31 December in Honolulu.
         let tokyo = Calendar.fixed("Asia/Tokyo")
         let birthday = tokyo.date(from: DateComponents(year: 2000, month: 1, day: 1))!
-        let profile = Profile(name: "Kid", birthday: birthday)
+        let profile = Profile(id: UUID(-1005), name: "Kid", birthday: birthday)
 
         let tokyoVM = withDependencies {
             $0.calendar = tokyo

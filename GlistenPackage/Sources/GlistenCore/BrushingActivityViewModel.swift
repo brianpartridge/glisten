@@ -413,7 +413,7 @@ public final class BrushingActivityViewModel {
     /// fails, the card says that the brush was not saved, and the milestone check does not run.
     private func saveBrushingEvent() {
         let date = now
-        let newEvent = BrushingEvent(
+        let newEvent = BrushingEvent.Draft(
             profileID: profile.id,
             timestamp: date,
             photoLocalIdentifier: selectedPhotoLocalIdentifier,

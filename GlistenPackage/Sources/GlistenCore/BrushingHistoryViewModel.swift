@@ -135,7 +135,7 @@ public final class BrushingHistoryViewModel {
                 try EventWrites.setTimestamp(timestamp, of: existingEvent.id, in: db)
             }
         } else {
-            let newEvent = BrushingEvent(profileID: profileId, timestamp: timestamp)
+            let newEvent = BrushingEvent.Draft(profileID: profileId, timestamp: timestamp)
             database.write(logging: log, "The event insert failed.") { db in
                 try EventWrites.insert(newEvent, in: db)
             }

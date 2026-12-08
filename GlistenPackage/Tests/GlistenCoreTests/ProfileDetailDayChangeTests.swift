@@ -50,13 +50,14 @@ private func day(_ offset: Int, hour: Int) -> Date {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
 struct ProfileDetailDayChangeTests {
     /// A profile whose birthday is not near the reference date.
     private func makeProfile(birthday: Date = day(-100, hour: 0)) -> Profile {
-        let profile = Profile(name: "Emma", birthday: birthday)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: birthday)
         insertProfile(profile)
         return profile
     }
@@ -65,7 +66,11 @@ struct ProfileDetailDayChangeTests {
     private func addBrushes(_ offsets: ClosedRange<Int>, to profile: Profile) {
         for offset in offsets {
             for hour in [8, 9] {
-                insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(offset, hour: hour)))
+                insertEvent(BrushingEvent(
+                    id: testID(site: 1, day: offset, hour: hour),
+                    profileID: profile.id,
+                    timestamp: day(offset, hour: hour)
+                ))
             }
         }
     }
@@ -224,6 +229,7 @@ struct ProfileDetailDayChangeTests {
 // The suite does not set `date` or `continuousClock`. The view model captures them at init.
 @MainActor
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
@@ -231,8 +237,7 @@ struct ProfileDetailThumbnailDelayTests {
     /// The thumbnails load 0.4 s after the first appearance, so the screen shows first.
     @Test func taskLoadsTheThumbnailsAfterTheDelay() async throws {
         try await withSerialTestExecutor {
-            let profile = Profile(id: UUID(-1), name: "Emma", birthday: day(-100, hour: 0))
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: day(-100, hour: 0))))
             let clock = TestClock()
             let viewModel = withDependencies {
                 $0.date.now = day(0, hour: 10)
@@ -256,8 +261,7 @@ struct ProfileDetailThumbnailDelayTests {
     /// stay off and the listener ends. The next task starts again and loads them.
     @Test func aCancelDuringTheThumbnailDelayLeavesTheThumbnailsOff() async throws {
         try await withSerialTestExecutor {
-            let profile = Profile(id: UUID(-1), name: "Emma", birthday: day(-100, hour: 0))
-            insertProfile(profile)
+            let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: day(-100, hour: 0))))
             let clock = TestClock()
             let signal = ControlledRefreshSignal()
             let viewModel = withDependencies {

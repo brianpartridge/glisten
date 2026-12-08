@@ -55,7 +55,11 @@ private func record(_ milestone: Int, _ offset: Int) -> StreakMilestoneCalculati
 private func addCompleteDays(_ offsets: ClosedRange<Int>, to profileID: UUID) {
     for offset in offsets {
         for hour in [8, 20] {
-            insertEvent(BrushingEvent(profileID: profileID, timestamp: day(offset, hour: hour)))
+            insertEvent(BrushingEvent(
+                id: testID(site: 1, day: offset, hour: hour),
+                profileID: profileID,
+                timestamp: day(offset, hour: hour)
+            ))
         }
     }
 }
@@ -63,7 +67,10 @@ private func addCompleteDays(_ offsets: ClosedRange<Int>, to profileID: UUID) {
 // MARK: - Schema
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct LastCelebratedMilestoneColumnTests {
     @Test func columnDefaultsToZero() throws {
         @Dependency(\.defaultDatabase) var database
@@ -81,14 +88,13 @@ struct LastCelebratedMilestoneColumnTests {
         }
         #expect(stored?.0 == 0)
         #expect(stored?.1 == nil)
-        #expect(Profile(name: "Emma", birthday: testBirthday).lastCelebratedMilestone == 0)
-        #expect(Profile(name: "Emma", birthday: testBirthday).celebratedStreakStart == nil)
+        #expect(Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday).lastCelebratedMilestone == 0)
+        #expect(Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday).celebratedStreakStart == nil)
     }
 
     @Test func writesReadAndWriteTheColumns() throws {
         @Dependency(\.defaultDatabase) var database
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         #expect(milestoneRecord(for: profile.id) == .none)
 
         setMilestoneRecord(record(14, -20), for: profile.id)
@@ -99,9 +105,8 @@ struct LastCelebratedMilestoneColumnTests {
         #expect(stored?.celebratedStreakStart == record(14, -20).streakStart)
     }
 
-    @Test func updateProfileKeepsTheStoredMilestone() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func updateProfileKeepsTheStoredMilestone() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         setMilestoneRecord(record(7, -9), for: profile.id)
 
         // The edit screen saves a new Profile value that has the default.
@@ -127,7 +132,10 @@ struct LastCelebratedMilestoneColumnTests {
 // MARK: - StreakMilestoneWrites.evaluate
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct StreakMilestoneEvaluateTests {
     @Dependency(\.defaultDatabase) var database
 
@@ -147,8 +155,7 @@ struct StreakMilestoneEvaluateTests {
     }
 
     @Test func storesTheRecordAndReturnsTheMilestone() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-2 ... 0, to: profile.id)
 
         let milestone = try evaluate(profile.id)
@@ -171,8 +178,7 @@ struct StreakMilestoneEvaluateTests {
     }
 
     @Test func repairedGapHidesAnOldMilestoneAndStoresIt() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         // Days -8 to -2 are the broken 7-day streak. Day -1 is the repaired gap.
         addCompleteDays(-8 ... 0, to: profile.id)
 
@@ -183,10 +189,9 @@ struct StreakMilestoneEvaluateTests {
     /// A sync delete after the purchase leaves the gap day incomplete again. The two runs are
     /// apart, so the old streak does not count as celebrated for the new 3-day run.
     @Test func repairedGapThatIsNoLongerCompleteRestoresNothing() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-10 ... -4, to: profile.id)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: day(-3, hour: 8)))
         addCompleteDays(-2 ... 0, to: profile.id)
 
         let milestone = try evaluate(profile.id, repairedGap: gap(-3, brokenStreakLength: 7))
@@ -198,10 +203,9 @@ struct StreakMilestoneEvaluateTests {
     /// A sync delete after the purchase empties a day after the repaired gap. The gap day stays
     /// complete, but the current 3-day run no longer holds it, so the run celebrates 3.
     @Test func repairedGapThatTheCurrentStreakNoLongerHoldsRestoresNothing() throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-12 ... -5, to: profile.id)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(-3, hour: 8)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: day(-3, hour: 8)))
         addCompleteDays(-2 ... 0, to: profile.id)
 
         let milestone = try evaluate(profile.id, repairedGap: gap(-5, brokenStreakLength: 7))
@@ -335,6 +339,7 @@ private func storeWithLegacyProfilesAndMilestone() throws -> FakeKeyValueStore {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.keyValueStore = try storeWithLegacyProfilesAndMilestone()
     $0.calendar = utcCalendar
     try $0.bootstrapDatabase()
@@ -370,6 +375,7 @@ struct LastCelebratedMilestoneCarryOverTests {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.date.now = referenceNow
     $0.calendar = utcCalendar
@@ -382,6 +388,7 @@ struct ProfileDetailMilestoneTests {
     private func addTokens(_ profile: Profile) {
         insertLedgerEntries([
             TokenLedgerEntry(
+                id: UUID(-1012),
                 profileID: profile.id,
                 amount: RewardItem.streakKeeper.cost,
                 reason: .brushSession,
@@ -390,12 +397,11 @@ struct ProfileDetailMilestoneTests {
         ])
     }
 
-    @Test func dateDependencyControlsStreakAndBirthday() {
+    @Test func dateDependencyControlsStreakAndBirthday() throws {
         let birthday = utcCalendar.date(byAdding: .year, value: -6, to: referenceNow)!
-        let profile = Profile(name: "Emma", birthday: birthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: birthday)))
         addCompleteDays(-2 ... -1, to: profile.id)
-        insertEvent(BrushingEvent(profileID: profile.id, timestamp: day(0, hour: 8)))
+        insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: day(0, hour: 8)))
 
         let viewModel = makeViewModel(profile)
 
@@ -406,9 +412,8 @@ struct ProfileDetailMilestoneTests {
         #expect(viewModel.previousBrushingEvents.count == ProfileDetailViewModel.Constants.recentBrushingEventsLimit)
     }
 
-    @Test func viewingABrokenStreakKeepsTheRecord() {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+    @Test func viewingABrokenStreakKeepsTheRecord() throws {
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-40 ... -2, to: profile.id)
         setMilestoneRecord(record(30, -40), for: profile.id)
 
@@ -419,8 +424,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     @Test func streakKeeperRestoreDoesNotRepeatAnOldMilestone() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         // A 79-day streak ends two days ago. Yesterday is missed.
         addCompleteDays(-80 ... -2, to: profile.id)
         setMilestoneRecord(record(30, -80), for: profile.id)
@@ -443,8 +447,7 @@ struct ProfileDetailMilestoneTests {
     /// filled, not a snapshot from before the sync. The broken streak already reached 7, so
     /// the restore must not show 7.
     @Test func streakKeeperRestoreAfterSyncedEventsDoesNotRepeatAnOldMilestone() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let viewModel = makeViewModel(profile)
         #expect(viewModel.state.currentStreak == 0)
 
@@ -467,8 +470,7 @@ struct ProfileDetailMilestoneTests {
     /// The check after a purchase takes the state of the gap day from the redemption, not from
     /// a read. A redemption that says the gap day is not complete restores no old milestone.
     @Test func purchaseCheckUsesTheGapDayStateOfTheRedemption() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-8 ... -2, to: profile.id)
         addTokens(profile)
         let viewModel = makeViewModel(profile)
@@ -485,8 +487,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     @Test func streakKeeperRestoreAfterBrushingTodayDoesNotRepeatAnOldMilestone() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         addCompleteDays(-80 ... -2, to: profile.id)
         setMilestoneRecord(record(30, -80), for: profile.id)
         addTokens(profile)
@@ -511,8 +512,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     @Test func streakKeeperRestoreAfterARebuiltMilestoneDoesNotRepeatAnOldMilestone() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         // A 40-day streak, one missed day, then a new 3-day run that celebrated 3.
         addCompleteDays(-44 ... -5, to: profile.id)
         addCompleteDays(-3 ... -1, to: profile.id)
@@ -531,8 +531,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     @Test func streakKeeperRestoreThatReachesANewMilestoneShowsIt() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         // A 5-day streak that celebrated 3, one missed day, then one complete day.
         addCompleteDays(-7 ... -3, to: profile.id)
         addCompleteDays(-1 ... -1, to: profile.id)
@@ -550,8 +549,7 @@ struct ProfileDetailMilestoneTests {
     }
 
     @Test func realLossAndRebuildCelebratesEachMilestoneAgain() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         // A 10-day streak that celebrated 7 ends three days ago. Two days are missed, so a
         // Streak Keeper cannot repair it.
         addCompleteDays(-12 ... -3, to: profile.id)
@@ -569,7 +567,7 @@ struct ProfileDetailMilestoneTests {
                 for hour in [8, 20] {
                     let time = day(dayIndex, hour: hour)
                     clock.set(time)
-                    insertEvent(BrushingEvent(profileID: profile.id, timestamp: time))
+                    insertEvent(BrushingEvent.Draft(profileID: profile.id, timestamp: time))
                     viewModel.brushingCompleted()
                     if let message = viewModel.state.streakMilestoneMessage {
                         let milestone = StreakMilestoneCalculations.milestones.first {
@@ -604,7 +602,7 @@ private func brushDay(
     for hour in [8, 20] {
         let time = day(offset, hour: hour)
         clock.set(time)
-        insertEvent(BrushingEvent(profileID: profileID, timestamp: time))
+        insertEvent(BrushingEvent.Draft(profileID: profileID, timestamp: time))
         viewModel.brushingCompleted()
         if let message = viewModel.state.streakMilestoneMessage {
             celebrated += StreakMilestoneCalculations.milestones.filter {
@@ -618,13 +616,13 @@ private func brushDay(
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     try $0.bootstrapDatabase()
     $0.calendar = utcCalendar
 })
 struct ProfileDetailMilestoneReviewTests {
     @Test func historyBackfillAfterABrokenStreakCelebratesTheRebuiltRun() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let clock = TestClock(day(-10, hour: 8))
         try await withDependencies {
             $0.date = DateGenerator { clock.now }
@@ -654,8 +652,7 @@ struct ProfileDetailMilestoneReviewTests {
     }
 
     @Test func consecutiveStreakKeeperPurchasesCelebrateANewMilestone() async throws {
-        let profile = Profile(name: "Emma", birthday: testBirthday)
-        insertProfile(profile)
+        let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testBirthday)))
         let clock = TestClock(day(-9, hour: 8))
         try await withDependencies {
             $0.date = DateGenerator { clock.now }
@@ -673,6 +670,7 @@ struct ProfileDetailMilestoneReviewTests {
             #expect(celebrated == [3])
             insertLedgerEntries([
                 TokenLedgerEntry(
+                    id: UUID(-1027),
                     profileID: profile.id,
                     amount: 2 * RewardItem.streakKeeper.cost,
                     reason: .brushSession,

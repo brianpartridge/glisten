@@ -50,6 +50,7 @@ private enum Fixed {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -84,25 +85,28 @@ struct BackupPackageTests {
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
 
         let brush = BrushingEvent(
+            id: UUID(-1001),
             profileID: emmaID, timestamp: Fixed.brush1,
             photoLocalIdentifier: "photo-1", photoCloudIdentifier: "cloud-photo-1"
         )
-        let keeper = BrushingEvent(profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
+        let keeper = BrushingEvent(id: UUID(-1002), profileID: emmaID, timestamp: Fixed.keeper, isStreakKeeper: true)
         insertEvent(brush)
-        insertEvent(BrushingEvent(profileID: emmaID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: emmaID, timestamp: Fixed.brush2))
         insertEvent(keeper)
-        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush2))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush2))
         insertLedgerEntries([
             TokenLedgerEntry(
+                id: UUID(-1005),
                 profileID: emmaID, amount: 5, reason: .brushSession,
                 timestamp: Fixed.brush1, brushingEventID: brush.id
             ),
-            TokenLedgerEntry(profileID: emmaID, amount: 10, reason: .streakBonus, timestamp: Fixed.brush2),
+            TokenLedgerEntry(id: UUID(-1006), profileID: emmaID, amount: 10, reason: .streakBonus, timestamp: Fixed.brush2),
             TokenLedgerEntry(
+                id: UUID(-1007),
                 profileID: emmaID, amount: -12, reason: .streakKeeperRedemption,
                 timestamp: Fixed.redeem, brushingEventID: keeper.id
             ),
-            TokenLedgerEntry(profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
+            TokenLedgerEntry(id: UUID(-1008), profileID: noahID, amount: 3, reason: .dailyGoalBonus, timestamp: Fixed.brush2)
         ])
         // The album selection has a fixed id and date, so the seed inserts it directly.
         do {
@@ -299,7 +303,7 @@ struct BackupPackageTests {
         let package = try writeBackup(in: folders.root)
 
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
 
         try importBackup(package, folders: folders)
 
@@ -667,7 +671,7 @@ struct BackupPackageTests {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
         let current = try dumpTables(database)
 
         let safetyBackup = try importBackup(package, folders: folders)
@@ -742,7 +746,7 @@ struct BackupPackageTests {
         insertProfile(Profile(id: emmaID, name: "Emma", birthday: Fixed.birthday))
         let package = try writeBackup(in: folders.root)
         insertProfile(Profile(id: noahID, name: "Noah", birthday: Fixed.birthday))
-        insertEvent(BrushingEvent(profileID: noahID, timestamp: Fixed.brush1))
+        insertEvent(BrushingEvent.Draft(profileID: noahID, timestamp: Fixed.brush1))
         // A file where the folder must be, so the folder cannot be made.
         try Data("blocked".utf8).write(to: folders.safety)
         let before = try dumpTables(database)
@@ -800,7 +804,7 @@ struct BackupPackageTests {
         seed()
         let data = try DataTransfer.exportData(from: currentDatabase)
         let current = try dumpTables(database)
-        insertProfile(Profile(name: "Extra", birthday: Fixed.birthday))
+        insertProfile(Profile(id: UUID(-1012), name: "Extra", birthday: Fixed.birthday))
 
         let safetyBackup = try DataTransfer.importExport(
             data,

@@ -70,14 +70,14 @@ public enum PhotoIdentifierBackfill {
         public var albums: [Update<ProfileAlbumSelection.ID>] = []
         public var events: [Update<BrushingEvent.ID>] = []
         /// The entries to add for the album columns of profiles from before #96.
-        public var newAlbumEntries: [ProfileAlbumSelection] = []
+        public var newAlbumEntries: [ProfileAlbumSelection.Draft] = []
 
         public var isEmpty: Bool { albums.isEmpty && events.isEmpty && newAlbumEntries.isEmpty }
 
         public init(
             albums: [Update<ProfileAlbumSelection.ID>] = [],
             events: [Update<BrushingEvent.ID>] = [],
-            newAlbumEntries: [ProfileAlbumSelection] = []
+            newAlbumEntries: [ProfileAlbumSelection.Draft] = []
         ) {
             self.albums = albums
             self.events = events
@@ -105,19 +105,16 @@ public enum PhotoIdentifierBackfill {
     /// - Parameters:
     ///   - legacyAlbums: The album columns of profiles with no entry, that resolve on this device.
     ///   - mappings: The cloud identifier mapping of each local identifier on this device.
-    ///   - makeID: Gives the id of each new entry.
     public static func updates(
         albums: [ProfileAlbumSelection],
         events: [BrushingEvent],
         legacyAlbums: [LegacyAlbum] = [],
-        mappings: [String: PhotoIdentifierMapping],
-        makeID: () -> UUID
+        mappings: [String: PhotoIdentifierMapping]
     ) -> Updates {
         var updates = Updates()
         for legacy in legacyAlbums {
             updates.newAlbumEntries.append(
-                ProfileAlbumSelection(
-                    id: makeID(),
+                ProfileAlbumSelection.Draft(
                     profileID: legacy.profileID,
                     localIdentifier: legacy.localIdentifier,
                     cloudIdentifier: legacy.smartAlbumSubtype == nil ? mappings[legacy.localIdentifier]?.identifier : nil,
@@ -151,12 +148,10 @@ public enum PhotoIdentifierBackfill {
     /// - Returns: The number of rows that changed, or nil when the pass did not run or failed.
     @MainActor
     @discardableResult
-    /// - Parameter makeID: Gives the id of each new album entry.
     public static func run(
         database: any DatabaseWriter,
         photoService: any PhotoService,
-        log: GlistenLog,
-        makeID: () -> UUID
+        log: GlistenLog
     ) async -> Int? {
         guard photoService.hasPhotoLibraryAccess() else { return nil }
         guard let rows = await read(database, log: log) else { return nil }
@@ -178,8 +173,7 @@ public enum PhotoIdentifierBackfill {
             albums: rows.albums,
             events: rows.events,
             legacyAlbums: legacyAlbums,
-            mappings: mappings,
-            makeID: makeID
+            mappings: mappings
         )
         guard !updates.isEmpty else { return 0 }
         return database.write(logging: log, "The photo identifier backfill write failed.") { db in
@@ -250,7 +244,6 @@ public final class PhotoIdentifierBackfillRunner {
     private var isRunning = false
     @Dependency(\.defaultDatabase) private var database
     @Dependency(\.glistenLog) private var log
-    @Dependency(\.uuid) private var uuid
 
     /// - Parameters:
     ///   - photoService: The Photos service for the mapping and the access check.
@@ -280,8 +273,7 @@ public final class PhotoIdentifierBackfillRunner {
         return await PhotoIdentifierBackfill.run(
             database: database,
             photoService: photoService,
-            log: log,
-            makeID: { uuid() }
+            log: log
         )
     }
 }

@@ -15,6 +15,7 @@ import Testing
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -236,6 +237,7 @@ struct PhotoCloudWritePathTests {
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a"])
         let model = ProfileDetailViewModel(profileId: emmaID, photoService: photos)
         let event = BrushingEvent(
+            id: UUID(-1001),
             profileID: emmaID,
             timestamp: testNow,
             photoLocalIdentifier: "photo-on-other-iphone",

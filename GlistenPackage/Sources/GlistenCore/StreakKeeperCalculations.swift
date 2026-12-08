@@ -114,13 +114,14 @@ public enum StreakKeeperCalculations {
     /// Builds the synthetic events needed to complete the gap day.
     ///
     /// Uses the morning and evening slots. When one event already exists, the slot farthest
-    /// from it is chosen so the day reads naturally in history.
+    /// from it is chosen so the day reads naturally in history. The events are drafts: the
+    /// insert gives each its id.
     public static func syntheticEvents(
         profileID: UUID,
         for opportunity: Opportunity,
         existingEvents: [BrushingEvent],
         calendar: Calendar
-    ) -> [BrushingEvent] {
+    ) -> [BrushingEvent.Draft] {
         guard let morning = calendar.date(bySettingHour: morningHour, minute: 0, second: 0, of: opportunity.gapDay),
               let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: opportunity.gapDay)
         else { return [] }
@@ -135,6 +136,6 @@ public enum StreakKeeperCalculations {
 
         return slots
             .prefix(opportunity.syntheticEventsNeeded)
-            .map { BrushingEvent(profileID: profileID, timestamp: $0, isStreakKeeper: true) }
+            .map { BrushingEvent.Draft(profileID: profileID, timestamp: $0, isStreakKeeper: true) }
     }
 }
