@@ -13,25 +13,19 @@ struct LogViewerView: View {
     let viewModel: LogViewerViewModel
 
     var body: some View {
-        // The relative time text updates each second. The full text does not change.
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            List {
-                if let message = viewModel.state.errorMessage {
-                    Section {
-                        Text(message)
-                            .foregroundStyle(.red)
-                    }
-                }
+        List {
+            if let message = viewModel.state.errorMessage {
                 Section {
-                    ForEach(viewModel.state.rows) { row in
-                        LogLineView(
-                            entry: row.entry,
-                            timeText: viewModel.state.timeText(for: row.entry, now: context.date)
-                        )
-                    }
-                } footer: {
-                    Text(footerText)
+                    Text(message)
+                        .foregroundStyle(.red)
                 }
+            }
+            Section {
+                ForEach(viewModel.state.rows) { row in
+                    LogLineView(entry: row.entry, state: viewModel.state)
+                }
+            } footer: {
+                Text(footerText)
             }
         }
         .listStyle(.plain)
@@ -109,12 +103,12 @@ struct LogViewerView: View {
 
 private struct LogLineView: View {
     let entry: AppLogEntry
-    let timeText: String
+    let state: LogViewerViewModel.ViewState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(timeText)
+                timeView
                 Text(entry.level.title)
                     .foregroundStyle(levelColor)
                 Text(entry.category)
@@ -124,6 +118,19 @@ private struct LogLineView: View {
             Text(entry.message)
                 .font(.footnote.monospaced())
                 .textSelection(.enabled)
+        }
+    }
+
+    /// Only a shown line with relative time updates each second. The list filters the lines
+    /// one time for each change of the state, not for each update of a time text.
+    @ViewBuilder private var timeView: some View {
+        switch state.timeStyle {
+        case .full:
+            Text(state.timeText(for: entry, now: entry.date))
+        case .relative:
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(state.timeText(for: entry, now: context.date))
+            }
         }
     }
 
