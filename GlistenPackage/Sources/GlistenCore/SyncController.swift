@@ -347,19 +347,23 @@ public final class SyncController {
         statusTask?.cancel()
         statusTask = Task { [weak self] in
             var wasSynchronizing = false
-            var wasFetching = false
-            for await (isSynchronizing, isFetching) in Observations({
-                (engine.isSynchronizing, engine.isFetchingChanges)
+            var activity = SyncActivity()
+            for await (isSynchronizing, isFetching, isSending) in Observations({
+                (engine.isSynchronizing, engine.isFetchingChanges, engine.isSendingChanges)
             }) {
                 guard let self else { return }
+                let newActivity = SyncActivity(isFetching: isFetching, isSending: isSending)
+                for notice in SyncActivity.notices(from: activity, to: newActivity) {
+                    self.log.notice(.sync, notice)
+                }
                 if wasSynchronizing && !isSynchronizing {
                     self.lastSyncEnded = self.now
                 }
-                if wasFetching && !isFetching {
+                if activity.isFetching && !isFetching {
                     self.lastFetchEnded = self.now
                 }
                 wasSynchronizing = isSynchronizing
-                wasFetching = isFetching
+                activity = newActivity
                 self.isSynchronizing = isSynchronizing
             }
         }

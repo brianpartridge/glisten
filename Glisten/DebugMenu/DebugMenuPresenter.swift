@@ -18,6 +18,7 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
     var appModel: AppModel?
     var navigationStore: NavigationStore?
     var syncController: SyncController?
+    var pushDiagnostics: PushDiagnostics?
 
     private weak var window: UIWindow?
     private weak var presentedController: UIViewController?
@@ -63,6 +64,8 @@ final class DebugMenuPresenter: NSObject, UIGestureRecognizerDelegate {
             appVersion: info?["CFBundleShortVersionString"] as? String,
             buildNumber: info?["CFBundleVersion"] as? String,
             syncController: syncController,
+            pushDiagnostics: pushDiagnostics,
+            logStore: RealAppLogStore(),
             dismiss: { [weak self] in
                 self?.presentedController?.dismiss(animated: true)
             }

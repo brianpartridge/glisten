@@ -217,6 +217,7 @@ struct GlistenApp: App {
         debugMenuPresenter.appModel = appModel
         debugMenuPresenter.navigationStore = navigationStore
         debugMenuPresenter.syncController = syncController
+        debugMenuPresenter.pushDiagnostics = appDelegate.pushDiagnostics
         #endif
     }
 }
@@ -225,6 +226,8 @@ struct GlistenApp: App {
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     static var orientationLock = UIInterfaceOrientationMask.portrait
+    /// The push registration and the received remote notifications. The debug menu shows it.
+    let pushDiagnostics = PushDiagnostics()
     private var pendingNotificationUserInfo: [AnyHashable: Any]?
     var appRouter: AppRouter? {
         didSet {
@@ -239,7 +242,42 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Silent pushes from CloudKit need the registration. It shows no prompt.
+        application.registerForRemoteNotifications()
         return true
+    }
+
+    // MARK: - Remote notifications
+
+    /// The token is never stored or logged. `CKSyncEngine` gets its pushes from the system and
+    /// does not need it.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        pushDiagnostics.registrationSucceeded()
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        pushDiagnostics.registrationFailed(error)
+    }
+
+    /// Only logs the push. `CKSyncEngine` gets the same push from the system and schedules its
+    /// own fetch, so the app does not fetch here. The handler is called at once with `.noData`,
+    /// because this method fetches nothing.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        let state: PushDiagnostics.ApplicationState = switch application.applicationState {
+        case .active: .active
+        case .inactive: .inactive
+        case .background: .background
+        @unknown default: .background
+        }
+        pushDiagnostics.remoteNotificationReceived(
+            RemoteNotificationSummary(userInfo: userInfo),
+            applicationState: state
+        )
+        completionHandler(.noData)
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

@@ -9,7 +9,8 @@ import OSLog
 
 /// The log for runtime errors: a failed read or write, a failed backup, a broken sync
 /// metadatabase, or an engine that does not start. Each of these errors has a safe result or an
-/// alert, so the app logs it and continues. Use `reportIssue` only for a programmer error.
+/// alert, so the app logs it and continues. It also logs a few notices that help to find a sync
+/// problem, for example a received push. Use `reportIssue` only for a programmer error.
 /// See "Errors: log or report" in AGENTS.md.
 ///
 /// The live value writes to `os.Logger` at the `.error` level, with the subsystem
@@ -30,8 +31,17 @@ public struct GlistenLog: Sendable {
         case photos
     }
 
-    /// One logged error.
+    /// The `os.Logger` level of an entry.
+    public enum Level: String, Sendable {
+        /// A runtime error. See `error(_:_:error:privateDetail:)`.
+        case error
+        /// A fact for diagnosis, for example a received push. See `notice(_:_:privateDetail:)`.
+        case notice
+    }
+
+    /// One logged error or notice.
     public struct Entry: Equatable, Sendable {
+        public var level: Level
         public var category: Category
         /// A fixed text with no personal data. It is public in the log.
         public var message: String
@@ -41,7 +51,14 @@ public struct GlistenLog: Sendable {
         /// the log.
         public var privateDetail: String?
 
-        public init(category: Category, message: String, errorType: String? = nil, privateDetail: String? = nil) {
+        public init(
+            level: Level = .error,
+            category: Category,
+            message: String,
+            errorType: String? = nil,
+            privateDetail: String? = nil
+        ) {
+            self.level = level
             self.category = category
             self.message = message
             self.errorType = errorType
@@ -66,6 +83,13 @@ public struct GlistenLog: Sendable {
             errorType: error.map { String(reflecting: type(of: $0)) },
             privateDetail: details.isEmpty ? nil : details.joined(separator: " ")
         ))
+    }
+
+    /// Logs a fact for diagnosis at the `.notice` level, for example a received push or the end
+    /// of a sync fetch. It is not an error. Obey the same rules: a fixed message with no
+    /// personal data, and an ID only in `privateDetail`.
+    public func notice(_ category: Category, _ message: String, privateDetail: String? = nil) {
+        sink(Entry(level: .notice, category: category, message: message, privateDetail: privateDetail))
     }
 
     /// Runs `operation`. When it throws, logs the error and returns nil, so the caller can give
@@ -102,14 +126,23 @@ public struct GlistenLog: Sendable {
 }
 
 extension GlistenLog {
-    /// Writes each entry to `os.Logger` at the `.error` level.
+    /// Writes each entry to `os.Logger`: an error at the `.error` level, a notice at the
+    /// `.notice` level.
     public static let live = GlistenLog { entry in
         let logger = Logger(subsystem: subsystem, category: entry.category.rawValue)
-        logger.error("""
-            \(entry.message, privacy: .public) \
-            [\(entry.errorType ?? "no error", privacy: .public)] \
-            \(entry.privateDetail ?? "", privacy: .private)
-            """)
+        switch entry.level {
+        case .error:
+            logger.error("""
+                \(entry.message, privacy: .public) \
+                [\(entry.errorType ?? "no error", privacy: .public)] \
+                \(entry.privateDetail ?? "", privacy: .private)
+                """)
+        case .notice:
+            logger.notice("""
+                \(entry.message, privacy: .public) \
+                \(entry.privateDetail ?? "", privacy: .private)
+                """)
+        }
     }
 }
 

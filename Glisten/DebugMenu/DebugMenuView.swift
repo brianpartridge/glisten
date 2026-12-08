@@ -64,7 +64,7 @@ struct DebugMenuView: View {
                 }
 
                 Section {
-                    ForEach(viewModel.state.syncRows) { row in
+                    ForEach(viewModel.state.syncRows + viewModel.state.pushRows) { row in
                         LabeledContent(row.label, value: row.value)
                     }
                     Button("Sync Now") {
@@ -75,6 +75,12 @@ struct DebugMenuView: View {
                     Text("iCloud Sync")
                 } footer: {
                     Text("Sends local changes, then fetches changes from iCloud.")
+                }
+
+                Section("Log") {
+                    Button("App Log") {
+                        viewModel.appLogButtonTapped()
+                    }
                 }
 
                 Section("Data") {
@@ -111,6 +117,12 @@ struct DebugMenuView: View {
             }
             .task {
                 await viewModel.viewAppeared()
+            }
+            .navigationDestination(item: Binding(
+                get: { viewModel.logViewerViewModel },
+                set: { viewModel.logViewerViewModel = $0 }
+            )) { logViewerViewModel in
+                LogViewerView(viewModel: logViewerViewModel)
             }
             .navigationTitle("Debug Menu")
             .navigationBarTitleDisplayMode(.inline)

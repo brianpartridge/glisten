@@ -129,6 +129,8 @@ public final class DebugMenuViewModel {
         public var activeSheet: ActiveSheet?
         /// The iCloud sync facts: account, engine, last sync, errors. Empty with no controller.
         public var syncRows: [SyncRow] = []
+        /// The push facts: registration, last push, push count. Empty with no diagnostics.
+        public var pushRows: [SyncRow] = []
         public var isSyncNowEnabled: Bool = false
         public var isSyncing: Bool = false
 
@@ -143,6 +145,8 @@ public final class DebugMenuViewModel {
 
     public var state = ViewState()
     public var profileTransferViewModel: ProfileTransferViewModel?
+    /// The pushed log screen. Nil when it does not show.
+    public var logViewerViewModel: LogViewerViewModel?
 
     private let navigationStore: NavigationStore
     private let notificationScheduler: any NotificationScheduler
@@ -152,7 +156,9 @@ public final class DebugMenuViewModel {
     private let transferWorkDirectory: URL
     private let safetyBackupDirectory: URL
     private let syncController: SyncController?
-    @ObservationIgnored @Dependency(\.calendar) private var calendar
+    let pushDiagnostics: PushDiagnostics?
+    let logStore: (any AppLogStore)?
+    @ObservationIgnored @Dependency(\.calendar) var calendar
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.glistenLog) private var log
     /// The profiles that the duplicate and notification rows show. The fetch observes the
@@ -161,6 +167,7 @@ public final class DebugMenuViewModel {
         Profile.select { ViewState.ProfileRow.Columns(id: $0.id, name: $0.name) }
     ) public var profiles
     @ObservationIgnored nonisolated(unsafe) private var syncStatusTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var pushStatusTask: Task<Void, Never>?
     @ObservationIgnored private let brushingDurationOverride = BrushingDurationOverride()
     @ObservationIgnored private let brushingControlStyleOverride = BrushingControlStyleOverride()
 
@@ -172,6 +179,8 @@ public final class DebugMenuViewModel {
         transferWorkDirectory: URL = ProfileTransferViewModel.defaultWorkDirectory,
         safetyBackupDirectory: URL = ProfileTransferViewModel.defaultSafetyBackupDirectory,
         syncController: SyncController? = nil,
+        pushDiagnostics: PushDiagnostics? = nil,
+        logStore: (any AppLogStore)? = nil,
         dismiss: @escaping () -> Void
     ) {
         self.appVersion = appVersion
@@ -181,6 +190,8 @@ public final class DebugMenuViewModel {
         self.navigationStore = navigationStore
         self.notificationScheduler = notificationScheduler
         self.syncController = syncController
+        self.pushDiagnostics = pushDiagnostics
+        self.logStore = logStore
         self.dismiss = dismiss
         state.versionText = DebugMenuCalculations.versionText(version: appVersion, build: buildNumber)
         state.brushingDuration = brushingDurationOverride.value
@@ -195,10 +206,12 @@ public final class DebugMenuViewModel {
                 }
             }
         }
+        observePushStatus()
     }
 
     deinit {
         syncStatusTask?.cancel()
+        pushStatusTask?.cancel()
     }
 
     /// The controller values that the sync rows show. A change to one updates the rows.
