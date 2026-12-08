@@ -38,6 +38,25 @@ struct LogViewerCalculationsTests {
         #expect(result.dropped == 2)
     }
 
+    @Test func theTailKeepsTheNewestLinesInOrderAndCountsTheDroppedLines() {
+        var tail = AppLogTail(limit: 3)
+        for index in 0..<7 {
+            tail.append(logLine(TimeInterval(index), message: "\(index)"))
+        }
+
+        #expect(tail.entries.map(\.message) == ["4", "5", "6"])
+        #expect(tail.droppedCount == 4)
+    }
+
+    @Test func aTailThatIsNotFullDropsNothing() {
+        var tail = AppLogTail(limit: 3)
+        tail.append(logLine(0, message: "a"))
+        tail.append(logLine(1, message: "b"))
+
+        #expect(tail.entries.map(\.message) == ["a", "b"])
+        #expect(tail.droppedCount == 0)
+    }
+
     @Test func matchesChecksTheCategoryTheLevelAndTheSearch() {
         let line = logLine(0, .error, "database", message: "The write failed.")
 
@@ -98,6 +117,19 @@ struct LogViewerViewModelTests {
         #expect(viewModel.state.droppedCount == 0)
         #expect(!viewModel.state.isLoading)
         #expect(store.readCount == 1)
+    }
+
+    @Test func theLinesOverTheLimitAreDroppedAndCounted() async {
+        let count = LogViewerCalculations.lineLimit + 2
+        let store = FakeAppLogStore(entries: (0..<count).map { logLine(TimeInterval($0), message: "\($0)") })
+        let viewModel = LogViewerViewModel(store: store)
+
+        await viewModel.task()
+
+        #expect(viewModel.state.entries.count == LogViewerCalculations.lineLimit)
+        #expect(viewModel.state.entries.first?.message == "\(count - 1)")
+        #expect(viewModel.state.entries.last?.message == "2")
+        #expect(viewModel.state.droppedCount == 2)
     }
 
     @Test func refreshAndPullReadTheStoreAgain() async {

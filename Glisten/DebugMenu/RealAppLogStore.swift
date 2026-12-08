@@ -13,19 +13,23 @@ import OSLog
 /// The store holds only the lines since this launch. A private value reads as `<private>`, as
 /// in the system log.
 nonisolated struct RealAppLogStore: AppLogStore {
+    /// The store gives the lines oldest first. The tail keeps only the newest `limit` while it
+    /// reads, so the memory does not grow with the length of the session.
     @concurrent
-    func entries() async throws -> [AppLogEntry] {
+    func entries(limit: Int) async throws -> AppLogTail {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         let predicate = NSPredicate(format: "subsystem == %@", GlistenLog.subsystem)
-        return try store.getEntries(matching: predicate).compactMap { entry in
-            guard let log = entry as? OSLogEntryLog else { return nil }
-            return AppLogEntry(
+        var tail = AppLogTail(limit: limit)
+        for entry in try store.getEntries(matching: predicate) {
+            guard let log = entry as? OSLogEntryLog else { continue }
+            tail.append(AppLogEntry(
                 date: log.date,
                 level: Self.level(of: log.level),
                 category: log.category,
                 message: log.composedMessage
-            )
+            ))
         }
+        return tail
     }
 
     /// `.undefined` is the level of `Logger.log`, which writes at the default level, so it reads

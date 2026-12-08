@@ -46,11 +46,47 @@ public struct AppLogEntry: Equatable, Sendable {
     }
 }
 
+/// The newest lines of a read, at most `limit`, and the count of older lines that it dropped.
+/// A store appends each line as it reads, so it never holds more than `limit` lines.
+public struct AppLogTail: Equatable, Sendable {
+    public let limit: Int
+    public private(set) var droppedCount = 0
+    private var storage: [AppLogEntry] = []
+    /// The place of the oldest kept line in `storage`, when `storage` is full.
+    private var start = 0
+
+    public init(limit: Int) {
+        self.limit = max(0, limit)
+        storage.reserveCapacity(self.limit)
+    }
+
+    /// Keeps the line. When the tail is full, the oldest kept line is dropped.
+    public mutating func append(_ entry: AppLogEntry) {
+        guard limit > 0 else {
+            droppedCount += 1
+            return
+        }
+        if storage.count < limit {
+            storage.append(entry)
+        } else {
+            storage[start] = entry
+            start = (start + 1) % limit
+            droppedCount += 1
+        }
+    }
+
+    /// The kept lines, in the order of `append`.
+    public var entries: [AppLogEntry] {
+        Array(storage[start...] + storage[..<start])
+    }
+}
+
 /// Reads the log lines of the app subsystem since this launch. `RealAppLogStore` in the app
 /// target reads `OSLogStore`. Tests use `FakeAppLogStore`.
 public protocol AppLogStore: Sendable {
-    /// The lines of the subsystem `GlistenLog.subsystem`, in any order.
-    func entries() async throws -> [AppLogEntry]
+    /// The newest `limit` lines of the subsystem `GlistenLog.subsystem`, in store order, and the
+    /// count of older lines. It keeps at most `limit` lines while it reads.
+    func entries(limit: Int) async throws -> AppLogTail
 }
 
 /// Gives a fixed result, and counts the reads.
@@ -72,12 +108,16 @@ public final class FakeAppLogStore: AppLogStore {
         state.withLock { $0.result = result }
     }
 
-    public func entries() async throws -> [AppLogEntry] {
+    public func entries(limit: Int) async throws -> AppLogTail {
         let result = state.withLock { state in
             state.readCount += 1
             return state.result
         }
-        return try result.get()
+        var tail = AppLogTail(limit: limit)
+        for entry in try result.get() {
+            tail.append(entry)
+        }
+        return tail
     }
 }
 #endif

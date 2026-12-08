@@ -181,12 +181,10 @@ public final class LogViewerViewModel: Hashable {
         state.isLoading = true
         defer { state.isLoading = false }
         do {
-            let result = LogViewerCalculations.newestFirst(
-                try await store.entries(),
-                limit: LogViewerCalculations.lineLimit
-            )
+            let tail = try await store.entries(limit: LogViewerCalculations.lineLimit)
+            let result = LogViewerCalculations.newestFirst(tail.entries, limit: LogViewerCalculations.lineLimit)
             state.entries = result.entries
-            state.droppedCount = result.dropped
+            state.droppedCount = tail.droppedCount + result.dropped
             state.errorMessage = nil
             if let category = state.category, !state.categories.contains(category) {
                 state.category = nil
