@@ -10,6 +10,7 @@ import DependenciesTestSupport
 @testable import GlistenCore
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -21,7 +22,7 @@ struct BrushingActivityPhotoStatusTests {
         albumIdentifier: String?,
         photoService: FakePhotoService = FakePhotoService()
     ) -> BrushingActivityViewModel {
-        let profile = Profile(name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumIdentifier)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, selectedAlbumIdentifier: albumIdentifier)
         insertProfile(profile)
         return BrushingActivityViewModel(
             profile: profile,

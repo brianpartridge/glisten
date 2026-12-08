@@ -134,7 +134,11 @@ struct StreakMilestoneCalculationsTests {
 
     @Test func streakStartAndLatestRunStart() {
         func at(_ offset: Int, _ hour: Int) -> BrushingEvent {
-            BrushingEvent(profileID: profileID, timestamp: Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(offset))!)
+            BrushingEvent(
+                id: UUID(-1001),
+                profileID: profileID,
+                timestamp: Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day(offset))!
+            )
         }
         var events = (-10 ... -3).flatMap { [at($0, 8), at($0, 20)] }
         #expect(StreakMilestoneCalculations.streakStart(

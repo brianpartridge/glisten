@@ -69,6 +69,33 @@ final class BrushTime: Sendable {
     }
 }
 
+/// The number of tests that run in `withSerialTestExecutor` now.
+private let serialTestExecutorUsers = Mutex(0)
+
+/// Runs `operation` with each global executor job on the main serial executor, so the timer
+/// task and the `TestClock` steps run in a fixed order. Use this, not `withMainSerialExecutor`.
+///
+/// The executor hook is one global value for the process. `withMainSerialExecutor` saves the
+/// value at its start and puts it back at its end. Serialized suites still run in parallel
+/// with other suites. So a test that ends turns the hook off while another test still needs
+/// it, and the timer ticks of that test then run on other threads, behind the clock steps.
+/// This function counts its users. It turns the hook on for the first user and off after the
+/// last user, so the hook stays on while any test needs it.
+@MainActor
+func withSerialTestExecutor(_ operation: @MainActor () async throws -> Void) async rethrows {
+    serialTestExecutorUsers.withLock { users in
+        if users == 0 { uncheckedUseMainSerialExecutor = true }
+        users += 1
+    }
+    defer {
+        serialTestExecutorUsers.withLock { users in
+            users -= 1
+            if users == 0 { uncheckedUseMainSerialExecutor = false }
+        }
+    }
+    try await operation()
+}
+
 /// A new, empty folder in the temporary directory for one test. Call `remove()` in a `defer`.
 /// Backup tests may write files only here.
 final class TemporaryDirectory {
@@ -114,16 +141,37 @@ func storedProfile(_ id: Profile.ID, sourceLocation: SourceLocation = #_sourceLo
     } ?? nil
 }
 
-/// Inserts a profile with `ProfileWrites.insert`. A failure records an issue at the caller.
+/// A test id for a row that one call site makes many times, for example an event in a loop
+/// over days and hours. Give each call site its own `site` number, so two sites never make the
+/// same id. The id is negative, as each test id is (see "Test ids" in `AGENTS.md`). `day` is a
+/// day offset from -1000 to 1000, and `hour` is from 0 to 23.
+func testID(site: Int, day: Int = 0, hour: Int = 0) -> UUID {
+    UUID(-(site * 100_000 + (day + 1_000) * 24 + hour))
+}
+
+/// Inserts a profile with `ProfileWrites.insert` and returns the stored row. A draft with no id
+/// gets its id from the `uuid()` default. A failure records an issue at the caller and returns
+/// nil.
+@discardableResult
+func insertProfile(
+    _ profile: Profile.Draft,
+    albumSelection: AlbumSelectionChange? = nil,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> Profile? {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db) }
+    }
+}
+
+/// Inserts a profile with a known id. See `insertProfile(_:albumSelection:into:sourceLocation:)`.
 func insertProfile(
     _ profile: Profile,
     albumSelection: AlbumSelectionChange? = nil,
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    recordingIssue(sourceLocation) {
-        try database.write { db in try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db) }
-    }
+    insertProfile(Profile.Draft(profile), albumSelection: albumSelection, into: database, sourceLocation: sourceLocation)
 }
 
 /// Updates a profile with `ProfileWrites.update`. Returns the stored profile, or nil when it is
@@ -222,30 +270,49 @@ extension DataTransfer {
 
 // MARK: - Test rows
 
-/// Inserts an event with `EventWrites.insert`. A failure records an issue at the caller.
+/// Inserts an event with `EventWrites.insert` and returns the stored row. A draft with no id
+/// gets its id from the `uuid()` default. A failure records an issue at the caller and returns
+/// nil.
+@discardableResult
+func insertEvent(
+    _ event: BrushingEvent.Draft,
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> BrushingEvent? {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try EventWrites.insert(event, in: db) }
+    }
+}
+
+/// Inserts an event with a known id. See `insertEvent(_:into:sourceLocation:)`.
 func insertEvent(
     _ event: BrushingEvent,
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    do {
-        try database.write { db in try EventWrites.insert(event, in: db) }
-    } catch {
-        Issue.record(error, sourceLocation: sourceLocation)
-    }
+    insertEvent(BrushingEvent.Draft(event), into: database, sourceLocation: sourceLocation)
 }
 
-/// Inserts ledger entries with `LedgerWrites.insert`. A failure records an issue at the caller.
+/// Inserts ledger entries with `LedgerWrites.insert` and returns the stored rows. A draft with no
+/// id gets its id from the `uuid()` default. A failure records an issue at the caller.
+@discardableResult
+func insertLedgerEntries(
+    _ entries: [TokenLedgerEntry.Draft],
+    into database: any DatabaseWriter = currentDatabase,
+    sourceLocation: SourceLocation = #_sourceLocation
+) -> [TokenLedgerEntry] {
+    recordingIssue(sourceLocation) {
+        try database.write { db in try LedgerWrites.insert(entries, in: db) }
+    } ?? []
+}
+
+/// Inserts ledger entries with known ids. See `insertLedgerEntries(_:into:sourceLocation:)`.
 func insertLedgerEntries(
     _ entries: [TokenLedgerEntry],
     into database: any DatabaseWriter = currentDatabase,
     sourceLocation: SourceLocation = #_sourceLocation
 ) {
-    do {
-        try database.write { db in try LedgerWrites.insert(entries, in: db) }
-    } catch {
-        Issue.record(error, sourceLocation: sourceLocation)
-    }
+    insertLedgerEntries(entries.map(TokenLedgerEntry.Draft.init), into: database, sourceLocation: sourceLocation)
 }
 
 /// Deletes an event with `EventWrites.delete`. A failure records an issue at the caller.
@@ -296,14 +363,16 @@ func setMilestoneRecord(
     }
 }
 
-/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does.
-func saveBrush(_ event: BrushingEvent, now: Date, calendar: Calendar) throws -> BrushSave {
+/// Saves a brush in one write transaction, as `BrushingActivityViewModel` does. The database
+/// gives the ids.
+func saveBrush(_ event: BrushingEvent.Draft, now: Date, calendar: Calendar) throws -> BrushSave {
     try currentDatabase.write { db in
         try BrushSave.write(event, now: now, calendar: calendar, in: db)
     }
 }
 
-/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does.
+/// Redeems a Streak Keeper in one write transaction, as `RewardsShopViewModel` does. The
+/// database gives the ids.
 @discardableResult
 func redeemStreakKeeper(
     for profileID: Profile.ID,

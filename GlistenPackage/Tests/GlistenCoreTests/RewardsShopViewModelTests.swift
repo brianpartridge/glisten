@@ -14,6 +14,7 @@ import SQLiteData
 private let shopNow = testCalendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 15))!
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = shopNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -27,22 +28,30 @@ struct RewardsShopViewModelTests {
         completedDayOffsets: [Int] = [],
         tokens: Int = 0
     ) -> Profile {
-        let profile = Profile(name: "Emma", birthday: testBirthday, tintColor: .pink)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday, tintColor: .pink)
         insertProfile(profile)
         let today = calendar.startOfDay(for: now)
         for offset in completedDayOffsets {
             let day = calendar.date(byAdding: .day, value: offset, to: today)!
             insertEvent(BrushingEvent(
+                id: testID(site: 1, day: offset, hour: 8),
                 profileID: profile.id,
                 timestamp: calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
             ))
             insertEvent(BrushingEvent(
+                id: testID(site: 1, day: offset, hour: 20),
                 profileID: profile.id,
                 timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
             ))
         }
         if tokens > 0 {
-            insertLedgerEntries([TokenLedgerEntry(profileID: profile.id, amount: tokens, reason: .brushSession, timestamp: now)])
+            insertLedgerEntries([TokenLedgerEntry(
+                id: UUID(-1004),
+                profileID: profile.id,
+                amount: tokens,
+                reason: .brushSession,
+                timestamp: now
+            )])
         }
         return profile
     }
@@ -113,6 +122,7 @@ struct RewardsShopViewModelTests {
         let profile = seedProfile(completedDayOffsets: [-4, -3, -2], tokens: 50)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
         insertEvent(BrushingEvent(
+            id: UUID(-1005),
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 9, minute: 0, second: 0, of: yesterday)!
         ))
@@ -192,6 +202,7 @@ struct RewardsShopViewModelTests {
         vm.itemTapped(.streakKeeper)
         // Balance drops after confirmation was shown.
         insertLedgerEntries([TokenLedgerEntry(
+            id: UUID(-1006),
             profileID: profile.id,
             amount: -40,
             reason: .streakKeeperRedemption,
@@ -216,10 +227,12 @@ struct RewardsShopViewModelTests {
         // Yesterday gets filled in by hand before confirming.
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))!
         insertEvent(BrushingEvent(
+            id: UUID(-1007),
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 8, minute: 0, second: 0, of: yesterday)!
         ))
         insertEvent(BrushingEvent(
+            id: UUID(-1008),
             profileID: profile.id,
             timestamp: calendar.date(bySettingHour: 20, minute: 0, second: 0, of: yesterday)!
         ))
@@ -297,7 +310,7 @@ struct RewardsShopViewModelTests {
         @Dependency(\.defaultDatabase) var database
         try await database.write { db in
             try TokenLedgerEntry.insert {
-                TokenLedgerEntry(profileID: profile.id, amount: 4, reason: .brushSession, timestamp: now)
+                TokenLedgerEntry(id: UUID(-1009), profileID: profile.id, amount: 4, reason: .brushSession, timestamp: now)
             }
             .execute(db)
         }

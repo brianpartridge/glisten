@@ -153,8 +153,7 @@ public final class ProfileCreationViewModel: Identifiable {
         let trimmedName = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let imageData = avatarImageData
         let birthday = birthdayDate()
-        let profileID = existingProfile?.id ?? UUID()
-        let albumSelection = await makeAlbumSelectionChange(albumIdentifier: pickedAlbumIdentifier, profileID: profileID)
+        let albumSelection = await makeAlbumSelectionChange(albumIdentifier: pickedAlbumIdentifier)
 
         if let existing = existingProfile {
             let edit = ProfileEdit(
@@ -178,8 +177,7 @@ public final class ProfileCreationViewModel: Identifiable {
             }
             await onProfileCreated?(updatedProfile)
         } else {
-            let profile = Profile(
-                id: profileID,
+            let draft = Profile.Draft(
                 name: trimmedName,
                 birthday: birthday,
                 avatarImageData: imageData,
@@ -188,10 +186,12 @@ public final class ProfileCreationViewModel: Identifiable {
                 tintColor: form.tintColor,
                 brushingReminder: form.brushingReminder
             )
-            database.write(logging: log, "The profile insert failed.") { db in
-                try ProfileWrites.insert(profile, albumSelection: albumSelection, in: db)
+            let inserted = database.write(logging: log, "The profile insert failed.") { db in
+                try ProfileWrites.insert(draft, albumSelection: albumSelection, in: db)
             }
-            await onProfileCreated?(profile)
+            if let inserted {
+                await onProfileCreated?(inserted)
+            }
         }
 
         scheduleNotificationsIfNeeded()
@@ -236,13 +236,10 @@ public final class ProfileCreationViewModel: Identifiable {
 
     /// The new album entry for a picked album, or `nil` when no album was picked or there is no
     /// photo service.
-    private func makeAlbumSelectionChange(
-        albumIdentifier: String?,
-        profileID: Profile.ID
-    ) async -> AlbumSelectionChange? {
+    private func makeAlbumSelectionChange(albumIdentifier: String?) async -> AlbumSelectionChange? {
         guard let albumIdentifier, let photoService else { return nil }
         var existingSelections: [ProfileAlbumSelection] = []
-        if existingProfile != nil {
+        if let profileID = existingProfile?.id {
             existingSelections = await log.withErrorLogging(
                 .database,
                 "The album entry read failed. The save replaces no album entry."
@@ -251,11 +248,9 @@ public final class ProfileCreationViewModel: Identifiable {
             } ?? []
         }
         return await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: albumIdentifier,
             existingSelections: existingSelections,
             photoService: photoService,
-            id: UUID(),
             now: now
         )
     }

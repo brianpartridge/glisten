@@ -21,6 +21,7 @@ private enum Fixed {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()

@@ -363,10 +363,10 @@ struct ConfettiPiece: Identifiable {
 /// Creates a brushing view model whose profile is saved in the preview database, so a
 /// completed brush can save its event.
 @MainActor
-private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel {
+private func makePreviewViewModel(profile draft: Profile.Draft) -> BrushingActivityViewModel {
     // swiftlint:disable:next force_try
     try! bootstrapGlisten()
-    ProfileWrites.insertForPreview(profile)
+    let profile = ProfileWrites.insertForPreview(draft)
     return BrushingActivityViewModel(
         profile: profile,
         photoService: FakePhotoService(),
@@ -375,7 +375,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 }
 
 #Preview {
-    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile(name: "Emma", birthday: Date(), avatarImageData: nil))
+    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile.Draft(name: "Emma", birthday: Date(), avatarImageData: nil))
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
@@ -383,7 +383,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 
 #Preview("No photo") {
     @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+        profile: Profile.Draft(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
     )
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
@@ -392,7 +392,7 @@ private func makePreviewViewModel(profile: Profile) -> BrushingActivityViewModel
 
 #Preview("No photo, dark") {
     @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
+        profile: Profile.Draft(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
     )
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)

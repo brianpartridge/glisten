@@ -229,11 +229,10 @@ struct BrushingEventEditorView: View {
         // A preview uses an in-memory database. A failure must stop the preview.
         // swiftlint:disable:next force_try
         try! bootstrapGlisten()
-        let profile = Profile(name: "Emma", birthday: Date(), avatarImageData: nil)
-        ProfileWrites.insertForPreview(profile)
+        let profile = ProfileWrites.insertForPreview(Profile.Draft(name: "Emma", birthday: Date(), avatarImageData: nil))
         let offsets: [TimeInterval] = [0, -3600, -86400, -86400 * 7, -86400 * 30, -86400 * 60]
         EventWrites.insertForPreview(offsets.map {
-            BrushingEvent(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
+            BrushingEvent.Draft(profileID: profile.id, timestamp: Date().addingTimeInterval($0))
         })
         return BrushingHistoryViewModel(profileId: profile.id, photoService: RealPhotoService())
     }()

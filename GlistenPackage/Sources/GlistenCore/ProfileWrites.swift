@@ -10,29 +10,22 @@ import SQLiteData
 /// The writes of the profiles. Each function runs inside the caller's write transaction and
 /// names its columns.
 public enum ProfileWrites {
-    /// Inserts a new profile, and its album entry when the user picked an album.
+    /// Inserts a new profile, and its album entry when the user picked an album. Returns the
+    /// stored profile. A draft with no id gets its id from the `uuid()` default of the id column.
+    @discardableResult
     public static func insert(
-        _ profile: Profile,
+        _ profile: Profile.Draft,
         albumSelection: AlbumSelectionChange? = nil,
         in db: Database
-    ) throws {
-        try Profile.insert {
-            (
-                $0.id, $0.name, $0.birthday, $0.avatarImageData, $0.selectedAlbumIdentifier,
-                $0.imageRevealStyle, $0.tintColor, $0.brushingReminder, $0.lastCelebratedMilestone,
-                $0.celebratedStreakStart
-            )
-        } values: {
-            (
-                profile.id, profile.name, profile.birthday, profile.avatarImageData,
-                profile.selectedAlbumIdentifier, profile.imageRevealStyle, profile.tintColor,
-                profile.brushingReminder, profile.lastCelebratedMilestone, profile.celebratedStreakStart
-            )
+    ) throws -> Profile {
+        let row = try Profile.insert { profile }.returning(\.self).fetchOne(db)
+        guard let inserted = row else {
+            preconditionFailure("An insert with RETURNING returns its row.")
         }
-        .execute(db)
         if let albumSelection {
-            try AlbumSelectionWrites.apply(albumSelection, in: db)
+            try AlbumSelectionWrites.apply(albumSelection, to: inserted.id, in: db)
         }
+        return inserted
     }
 
     /// Writes the edited fields with one `UPDATE` of only those columns. Each other column keeps
@@ -54,7 +47,7 @@ public enum ProfileWrites {
             .returning(\.self)
             .fetchOne(db)
         if updated != nil, let albumSelection = edit.albumSelection {
-            try AlbumSelectionWrites.apply(albumSelection, in: db)
+            try AlbumSelectionWrites.apply(albumSelection, to: id, in: db)
         }
         return updated
     }
@@ -115,14 +108,17 @@ public struct ProfileEdit: Equatable, Sendable {
 
 #if DEBUG
 extension ProfileWrites {
-    /// Inserts a profile into `@Dependency(\.defaultDatabase)`, for a preview. The app target
-    /// does not import SQLiteData, so a preview cannot open the transaction. A failure is logged.
+    /// Inserts a profile into `@Dependency(\.defaultDatabase)`, for a preview, and returns the
+    /// stored profile. The app target does not import SQLiteData, so a preview cannot open the
+    /// transaction. A failure stops the preview, because the preview needs the profile.
     @MainActor
-    public static func insertForPreview(_ profile: Profile) {
+    @discardableResult
+    public static func insertForPreview(_ profile: Profile.Draft) -> Profile {
         @Dependency(\.defaultDatabase) var database
-        @Dependency(\.glistenLog) var log
-        database.write(logging: log, "The preview profile insert failed.") { db in
-            try insert(profile, in: db)
+        do {
+            return try database.write { db in try insert(profile, in: db) }
+        } catch {
+            preconditionFailure("The preview profile insert failed: \(error)")
         }
     }
 }

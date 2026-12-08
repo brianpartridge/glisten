@@ -14,6 +14,7 @@ import Testing
 // The suite does not set `date` or `continuousClock`. Each view model captures them from
 // `BrushTime` at init. A value set here would override the captured value inside the timer task.
 @Suite(.serialized, .dependencies {
+    $0.uuid = .incrementing
     $0.calendar = testCalendar
     $0.withRandomNumberGenerator = WithRandomNumberGenerator(SeededRandomNumberGenerator(seed: 0))
     try $0.bootstrapDatabase()
@@ -21,7 +22,7 @@ import Testing
 @MainActor
 struct BrushingActivityFloatingControlTests {
     private func makeViewModel(time: BrushTime, controlStyle: BrushingControlStyle) -> BrushingActivityViewModel {
-        let profile = Profile(name: "Test", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Test", birthday: testBirthday)
         insertProfile(profile)
         return withDependencies {
             $0.continuousClock = time.clock
@@ -59,8 +60,8 @@ struct BrushingActivityFloatingControlTests {
         #expect(viewModel.state.floatingControlCorner == .topLeading)
     }
 
-    @Test func theFloatingControlHidesAtCompletion() async throws {
-        try await withMainSerialExecutor {
+    @Test func theFloatingControlHidesAtCompletion() async {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let viewModel = makeViewModel(time: time, controlStyle: .floating)
 
@@ -69,10 +70,8 @@ struct BrushingActivityFloatingControlTests {
             await time.advance(seconds: 4.9)
             #expect(viewModel.state.isFloatingControlVisible)
 
-            // One 0.1 s step gives the timer task few turns. On a busy CI runner the last tick
-            // can run after the step returns, so wait for the completed state.
             await time.advance(seconds: 0.1)
-            try await waitUntil { viewModel.state.brushingState == .completed }
+            #expect(viewModel.state.brushingState == .completed)
             #expect(viewModel.state.isFloatingControlVisible == false)
 
             viewModel.viewDisappeared()
@@ -80,7 +79,7 @@ struct BrushingActivityFloatingControlTests {
     }
 
     @Test func theLegacyStyleKeepsTheVisibleFlag() async {
-        await withMainSerialExecutor {
+        await withSerialTestExecutor {
             let time = BrushTime()
             let viewModel = makeViewModel(time: time, controlStyle: .legacy)
             await brushToCompletion(viewModel, time: time)

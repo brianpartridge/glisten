@@ -171,15 +171,32 @@ public enum AlbumResolver {
 }
 
 /// A new album choice and the entries that it replaces, for one write transaction.
+/// `AlbumSelectionWrites.apply(_:to:in:)` inserts the new entry for a profile. The profile is an
+/// argument there, because a new profile gets its id only when it is inserted.
 public struct AlbumSelectionChange: Equatable, Sendable {
-    /// The new entry.
-    public var selection: ProfileAlbumSelection
+    /// The local identifier of the album on this device.
+    public var localIdentifier: String
+    /// The cloud identifier of the album. `nil` for a smart album, or when the mapping failed.
+    public var cloudIdentifier: String?
+    /// The subtype of a smart album. `nil` for other albums.
+    public var smartAlbumSubtype: Int?
+    /// When the user picked the album.
+    public var createdAt: Date?
     /// The entries that resolve on this device. The save removes them. Entries that resolve
     /// only on another device stay, so each device or library keeps its own album.
     public var replacedSelectionIDs: [ProfileAlbumSelection.ID]
 
-    public init(selection: ProfileAlbumSelection, replacedSelectionIDs: [ProfileAlbumSelection.ID]) {
-        self.selection = selection
+    public init(
+        localIdentifier: String,
+        cloudIdentifier: String? = nil,
+        smartAlbumSubtype: Int? = nil,
+        createdAt: Date?,
+        replacedSelectionIDs: [ProfileAlbumSelection.ID]
+    ) {
+        self.localIdentifier = localIdentifier
+        self.cloudIdentifier = cloudIdentifier
+        self.smartAlbumSubtype = smartAlbumSubtype
+        self.createdAt = createdAt
         self.replacedSelectionIDs = replacedSelectionIDs
     }
 
@@ -189,11 +206,9 @@ public struct AlbumSelectionChange: Equatable, Sendable {
     /// different on each device. When the mapping fails, the cloud identifier is `nil`.
     @MainActor
     public static func make(
-        profileID: Profile.ID,
         albumIdentifier: String,
         existingSelections: [ProfileAlbumSelection],
         photoService: any PhotoService,
-        id: UUID,
         now: Date
     ) async -> AlbumSelectionChange {
         let subtype = photoService.smartAlbumSubtype(forAlbum: albumIdentifier)
@@ -203,14 +218,10 @@ public struct AlbumSelectionChange: Equatable, Sendable {
         }
         let replaced = await AlbumResolver.matches(of: existingSelections, photoService: photoService).map(\.selectionID)
         return AlbumSelectionChange(
-            selection: ProfileAlbumSelection(
-                id: id,
-                profileID: profileID,
-                localIdentifier: albumIdentifier,
-                cloudIdentifier: cloudIdentifier,
-                smartAlbumSubtype: subtype,
-                createdAt: now
-            ),
+            localIdentifier: albumIdentifier,
+            cloudIdentifier: cloudIdentifier,
+            smartAlbumSubtype: subtype,
+            createdAt: now,
             replacedSelectionIDs: replaced
         )
     }

@@ -329,43 +329,19 @@ public final class DebugMenuViewModel {
         // One transaction, so a failure leaves no copy with only some of its rows.
         let result = database.write(logging: log, "The profile copy failed.") { db -> Profile? in
             guard let profile = try Profile.find(id).fetchOne(db) else { return nil }
-            let copy = Profile(
-                name: "\(profile.name) COPY",
-                birthday: profile.birthday,
-                avatarImageData: profile.avatarImageData,
-                selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
-                imageRevealStyle: profile.imageRevealStyle,
-                tintColor: profile.tintColor,
-                brushingReminder: profile.brushingReminder
+            let copy = try ProfileWrites.insert(
+                Profile.Draft(
+                    name: "\(profile.name) COPY",
+                    birthday: profile.birthday,
+                    avatarImageData: profile.avatarImageData,
+                    selectedAlbumIdentifier: profile.selectedAlbumIdentifier,
+                    imageRevealStyle: profile.imageRevealStyle,
+                    tintColor: profile.tintColor,
+                    brushingReminder: profile.brushingReminder
+                ),
+                in: db
             )
-            try ProfileWrites.insert(copy, in: db)
-            for selection in try ProfileAlbumSelection.forProfile(profile.id).fetchAll(db) {
-                try AlbumSelectionWrites.apply(
-                    AlbumSelectionChange(
-                        selection: ProfileAlbumSelection(
-                            profileID: copy.id,
-                            localIdentifier: selection.localIdentifier,
-                            cloudIdentifier: selection.cloudIdentifier,
-                            smartAlbumSubtype: selection.smartAlbumSubtype,
-                            createdAt: selection.createdAt
-                        ),
-                        replacedSelectionIDs: []
-                    ),
-                    in: db
-                )
-            }
-            for event in try BrushingEvent.forProfile(profile.id).fetchAll(db) {
-                try EventWrites.insert(
-                    BrushingEvent(
-                        profileID: copy.id,
-                        timestamp: event.timestamp,
-                        photoLocalIdentifier: event.photoLocalIdentifier,
-                        isStreakKeeper: event.isStreakKeeper,
-                        photoCloudIdentifier: event.photoCloudIdentifier
-                    ),
-                    in: db
-                )
-            }
+            try Self.copyRows(of: profile.id, to: copy.id, in: db)
             return copy
         }
         guard let result else {
@@ -375,6 +351,35 @@ public final class DebugMenuViewModel {
         // nil when the profile was deleted after its row showed.
         if let copy = result {
             state.statusMessage = "Added \(copy.name)."
+        }
+    }
+
+    /// Copies the album entries and the brushing events of a profile to its copy. The database
+    /// gives each copied row a new id.
+    private static func copyRows(of sourceID: Profile.ID, to copyID: Profile.ID, in db: Database) throws {
+        for selection in try ProfileAlbumSelection.forProfile(sourceID).fetchAll(db) {
+            try ProfileAlbumSelection.insert {
+                ProfileAlbumSelection.Draft(
+                    profileID: copyID,
+                    localIdentifier: selection.localIdentifier,
+                    cloudIdentifier: selection.cloudIdentifier,
+                    smartAlbumSubtype: selection.smartAlbumSubtype,
+                    createdAt: selection.createdAt
+                )
+            }
+            .execute(db)
+        }
+        for event in try BrushingEvent.forProfile(sourceID).fetchAll(db) {
+            try EventWrites.insert(
+                BrushingEvent.Draft(
+                    profileID: copyID,
+                    timestamp: event.timestamp,
+                    photoLocalIdentifier: event.photoLocalIdentifier,
+                    isStreakKeeper: event.isStreakKeeper,
+                    photoCloudIdentifier: event.photoCloudIdentifier
+                ),
+                in: db
+            )
         }
     }
 

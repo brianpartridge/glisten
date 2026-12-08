@@ -10,17 +10,15 @@ import SQLiteData
 /// The writes of the brushing events. Each function runs inside the caller's write transaction
 /// and names its columns.
 public enum EventWrites {
-    /// Inserts a new event.
-    public static func insert(_ event: BrushingEvent, in db: Database) throws {
-        try BrushingEvent.insert {
-            ($0.id, $0.profileID, $0.timestamp, $0.photoLocalIdentifier, $0.isStreakKeeper, $0.photoCloudIdentifier)
-        } values: {
-            (
-                event.id, event.profileID, event.timestamp, event.photoLocalIdentifier, event.isStreakKeeper,
-                event.photoCloudIdentifier
-            )
+    /// Inserts a new event and returns the stored row. A draft with no id gets its id from the
+    /// `uuid()` default of the id column.
+    @discardableResult
+    public static func insert(_ event: BrushingEvent.Draft, in db: Database) throws -> BrushingEvent {
+        let row = try BrushingEvent.insert { event }.returning(\.self).fetchOne(db)
+        guard let inserted = row else {
+            preconditionFailure("An insert with RETURNING returns its row.")
         }
-        .execute(db)
+        return inserted
     }
 
     /// Sets the time of an event. The history edit owns only this column. An event that is
@@ -62,7 +60,7 @@ extension EventWrites {
     /// The app target does not import SQLiteData, so a preview cannot open the transaction.
     /// A failure is logged.
     @MainActor
-    public static func insertForPreview(_ events: [BrushingEvent]) {
+    public static func insertForPreview(_ events: [BrushingEvent.Draft]) {
         @Dependency(\.defaultDatabase) var database
         @Dependency(\.glistenLog) var log
         database.write(logging: log, "The preview event insert failed.") { db in

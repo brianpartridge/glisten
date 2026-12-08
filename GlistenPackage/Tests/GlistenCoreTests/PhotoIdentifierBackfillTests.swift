@@ -62,17 +62,7 @@ struct PhotoIdentifierBackfillTests {
     }
 
     private func run(_ photos: any PhotoService, log: GlistenLog = .none) async -> Int? {
-        await withDependencies {
-            $0.uuid = .incrementing
-        } operation: {
-            @Dependency(\.uuid) var uuid
-            return await PhotoIdentifierBackfill.run(
-                database: currentDatabase,
-                photoService: photos,
-                log: log,
-                makeID: { uuid() }
-            )
-        }
+        await PhotoIdentifierBackfill.run(database: currentDatabase, photoService: photos, log: log)
     }
 
     // MARK: - Updates (pure)
@@ -98,7 +88,7 @@ struct PhotoIdentifierBackfillTests {
             "photo-same": .found("photo-cloud-same")
         ]
 
-        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings, makeID: { UUID(-999) })
+        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings)
 
         #expect(updates.albums == [
             .init(id: UUID(-11), localIdentifier: "album-null", cloudIdentifier: "cloud-1"),
@@ -130,7 +120,7 @@ struct PhotoIdentifierBackfillTests {
             "photo-multiple": .multipleFound(["a", "b"])
         ]
 
-        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings, makeID: { UUID(-999) })
+        let updates = PhotoIdentifierBackfill.updates(albums: albums, events: events, mappings: mappings)
 
         #expect(updates.isEmpty)
     }
@@ -297,8 +287,8 @@ struct PhotoIdentifierBackfillTests {
     @Test
     func insertForAlbumColumnAddsNothingWhenTheProfileChanged() throws {
         addProfile(1, album: "album-new")
-        let entry = ProfileAlbumSelection(id: UUID(-31), profileID: UUID(-201), localIdentifier: "album-old")
-        let missing = ProfileAlbumSelection(id: UUID(-32), profileID: UUID(-299), localIdentifier: "album-old")
+        let entry = ProfileAlbumSelection.Draft(profileID: UUID(-201), localIdentifier: "album-old")
+        let missing = ProfileAlbumSelection.Draft(profileID: UUID(-299), localIdentifier: "album-old")
 
         let inserted = try currentDatabase.write { db in
             [

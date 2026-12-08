@@ -25,6 +25,7 @@ private final class FakeMuteSwitch {
 }
 
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     $0.continuousClock = ImmediateClock()
@@ -149,7 +150,7 @@ struct MuteWarningTests {
     @Test func muteShowsIndicatorOnPagerAndBrushingScreens() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1001), name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         await detail.task()
@@ -171,7 +172,7 @@ struct MuteWarningTests {
 
     @Test func allScreensReadOneMonitor() {
         let monitor = DeviceMuteMonitor()
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1002), name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         let brushing = makeBrushingViewModel(from: detail, profile: profile)
@@ -183,8 +184,8 @@ struct MuteWarningTests {
     @Test func secondProfilePageDoesNotStealTheCallback() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let first = Profile(name: "Emma", birthday: testBirthday)
-        let second = Profile(name: "Liam", birthday: testBirthday)
+        let first = Profile(id: UUID(-1003), name: "Emma", birthday: testBirthday)
+        let second = Profile(id: UUID(-1004), name: "Liam", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [first, second])
         let firstPage = list.makeProfileDetailViewModel(for: first.id)
         let secondPage = list.makeProfileDetailViewModel(for: second.id)
@@ -203,7 +204,7 @@ struct MuteWarningTests {
     @Test func eachScreenHasItsOwnPopover() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let profile = Profile(name: "Emma", birthday: testBirthday)
+        let profile = Profile(id: UUID(-1005), name: "Emma", birthday: testBirthday)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         await detail.task()
@@ -219,7 +220,7 @@ struct MuteWarningTests {
     @Test func muteDoesNotAddAStatusMessage() async {
         let muteSwitch = FakeMuteSwitch()
         let monitor = makeMonitor(muteSwitch)
-        let profile = Profile(name: "Emma", birthday: testNow)
+        let profile = Profile(id: UUID(-1006), name: "Emma", birthday: testNow)
         let list = makeListViewModel(monitor: monitor, profiles: [profile])
         let detail = list.makeProfileDetailViewModel(for: profile.id)
         await detail.task()

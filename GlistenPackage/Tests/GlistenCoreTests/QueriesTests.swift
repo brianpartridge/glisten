@@ -11,7 +11,10 @@ import Testing
 @testable import GlistenCore
 
 @MainActor
-@Suite(.dependencies { try $0.bootstrapDatabase() })
+@Suite(.dependencies {
+    $0.uuid = .incrementing
+    try $0.bootstrapDatabase()
+})
 struct QueriesTests {
     @Dependency(\.defaultDatabase) private var database
 

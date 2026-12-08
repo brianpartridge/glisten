@@ -78,6 +78,7 @@ final class FakeGatedPhotoService: PhotoService {
 
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -154,6 +155,7 @@ struct PhotoSaveSuspensionTests {
 /// dismissal during that mapping wins.
 @MainActor
 @Suite(.dependencies {
+    $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
     try $0.bootstrapDatabase()
@@ -161,6 +163,7 @@ struct PhotoSaveSuspensionTests {
 struct PhotoTapSuspensionTests {
     private let emmaID = UUID(-1)
     private let cloudOnlyEvent = BrushingEvent(
+        id: UUID(-1001),
         profileID: UUID(-1),
         timestamp: testNow,
         photoLocalIdentifier: "photo-a-on-other-iphone",

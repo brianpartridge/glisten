@@ -173,22 +173,16 @@ struct AlbumResolverTests {
         ]
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "album-new",
             existingSelections: existing,
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
         #expect(change == AlbumSelectionChange(
-            selection: ProfileAlbumSelection(
-                id: UUID(-20),
-                profileID: profileID,
-                localIdentifier: "album-new",
-                cloudIdentifier: "cloud-new",
-                createdAt: testNow
-            ),
+            localIdentifier: "album-new",
+            cloudIdentifier: "cloud-new",
+            createdAt: testNow,
             replacedSelectionIDs: [UUID(-11)]
         ))
     }
@@ -201,16 +195,14 @@ struct AlbumResolverTests {
         )
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "favorites-here",
             existingSelections: [],
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
-        #expect(change.selection.smartAlbumSubtype == 203)
-        #expect(change.selection.cloudIdentifier == nil)
+        #expect(change.smartAlbumSubtype == 203)
+        #expect(change.cloudIdentifier == nil)
     }
 
     @Test
@@ -218,16 +210,14 @@ struct AlbumResolverTests {
         let photos = FakePhotoService(failedMappings: ["album-new": .failed])
 
         let change = await AlbumSelectionChange.make(
-            profileID: profileID,
             albumIdentifier: "album-new",
             existingSelections: [],
             photoService: photos,
-            id: UUID(-20),
             now: testNow
         )
 
-        #expect(change.selection.localIdentifier == "album-new")
-        #expect(change.selection.cloudIdentifier == nil)
+        #expect(change.localIdentifier == "album-new")
+        #expect(change.cloudIdentifier == nil)
     }
 
     // MARK: - Event photos
@@ -236,14 +226,21 @@ struct AlbumResolverTests {
     func theNoRepeatRuleUsesTheCloudIdentifierWhenItMapsHere() {
         let events = [
             BrushingEvent(
+                id: UUID(-1001),
                 profileID: profileID,
                 timestamp: testNow,
                 photoLocalIdentifier: "photo-on-other-iphone",
                 photoCloudIdentifier: "cloud-a"
             ),
-            BrushingEvent(profileID: profileID, timestamp: testNow, photoLocalIdentifier: "photo-b", photoCloudIdentifier: "cloud-b"),
-            BrushingEvent(profileID: profileID, timestamp: testNow, photoLocalIdentifier: "photo-c"),
-            BrushingEvent(profileID: profileID, timestamp: testNow)
+            BrushingEvent(
+                id: UUID(-1002),
+                profileID: profileID,
+                timestamp: testNow,
+                photoLocalIdentifier: "photo-b",
+                photoCloudIdentifier: "cloud-b"
+            ),
+            BrushingEvent(id: UUID(-1003), profileID: profileID, timestamp: testNow, photoLocalIdentifier: "photo-c"),
+            BrushingEvent(id: UUID(-1004), profileID: profileID, timestamp: testNow)
         ]
 
         let identifiers = EventPhotoIdentifiers.identifiers(
@@ -258,12 +255,14 @@ struct AlbumResolverTests {
     func eachLocalCopyOfAViewedPhotoCountsAsSeen() {
         let events = [
             BrushingEvent(
+                id: UUID(-1005),
                 profileID: profileID,
                 timestamp: testNow,
                 photoLocalIdentifier: "photo-on-other-iphone",
                 photoCloudIdentifier: "cloud-a"
             ),
             BrushingEvent(
+                id: UUID(-1006),
                 profileID: profileID,
                 timestamp: testNow,
                 photoLocalIdentifier: "photo-c",
@@ -283,6 +282,7 @@ struct AlbumResolverTests {
     func anEventPhotoWithTwoCopiesHereOpensTheFirstCopy() async {
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a2": "cloud-a", "photo-a1": "cloud-a"])
         let event = BrushingEvent(
+            id: UUID(-1007),
             profileID: profileID,
             timestamp: testNow,
             photoLocalIdentifier: "photo-on-other-iphone",
@@ -296,23 +296,25 @@ struct AlbumResolverTests {
     func anEventPhotoFromAnotherDeviceIsFoundByItsCloudIdentifier() async {
         let photos = FakePhotoService(cloudIdentifiersByLocalIdentifier: ["photo-a": "cloud-a", "photo-b": "cloud-b"])
         let fromOtherDevice = BrushingEvent(
+            id: UUID(-1008),
             profileID: profileID,
             timestamp: testNow,
             photoLocalIdentifier: "photo-on-other-iphone",
             photoCloudIdentifier: "cloud-a"
         )
         let fromThisDevice = BrushingEvent(
+            id: UUID(-1009),
             profileID: profileID,
             timestamp: testNow,
             photoLocalIdentifier: "photo-b",
             photoCloudIdentifier: "cloud-other"
         )
-        let gone = BrushingEvent(profileID: profileID, timestamp: testNow, photoLocalIdentifier: "photo-gone")
+        let gone = BrushingEvent(id: UUID(-1010), profileID: profileID, timestamp: testNow, photoLocalIdentifier: "photo-gone")
 
         #expect(await photos.photoIdentifierOnThisDevice(for: fromOtherDevice) == "photo-a")
         #expect(await photos.photoIdentifierOnThisDevice(for: fromThisDevice) == "photo-b")
         #expect(await photos.photoIdentifierOnThisDevice(for: gone) == nil)
         #expect(fromOtherDevice.hasPhoto)
-        #expect(!BrushingEvent(profileID: profileID, timestamp: testNow).hasPhoto)
+        #expect(!BrushingEvent(id: UUID(-1011), profileID: profileID, timestamp: testNow).hasPhoto)
     }
 }
