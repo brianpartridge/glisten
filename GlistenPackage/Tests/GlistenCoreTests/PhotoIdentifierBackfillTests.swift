@@ -436,7 +436,8 @@ struct PhotoIdentifierBackfillTests {
 /// A photo service that records each cloud-to-local mapping call. Each call goes to `base`.
 @MainActor
 private final class RecordingPhotoService: PhotoService {
-    let base: FakePhotoService
+    /// A test changes it to delete a photo or an album while the cache holds it.
+    var base: FakePhotoService
     private(set) var cloudToLocalCalls: [[String]] = []
 
     init(base: FakePhotoService) {
@@ -549,6 +550,50 @@ struct PhotoIdentifierCacheTests {
 
         #expect(await request.value == ["cloud-a": .found("local-a")])
         #expect(cache.count == 0)
+    }
+
+    @Test
+    func aHitOfADeletedPhotoIsRemovedAndMappedAgain() async {
+        let cache = PhotoIdentifierCache()
+        let (service, recording) = makeService(cache: cache)
+        _ = await service.localIdentifiers(forCloudIdentifiers: ["cloud-a", "cloud-b"])
+
+        recording.base.cloudIdentifiersByLocalIdentifier["local-a"] = nil
+        recording.base.albumAvailabilities["local-a"] = .notFound
+        let second = await service.localIdentifiers(forCloudIdentifiers: ["cloud-a", "cloud-b"])
+
+        #expect(second == ["cloud-a": .notFound, "cloud-b": .multipleFound(["local-b1", "local-b2"])])
+        #expect(recording.cloudToLocalCalls == [["cloud-a", "cloud-b"], ["cloud-a"]])
+        #expect(cache.localMapping(forCloudIdentifier: "cloud-a") == nil)
+    }
+
+    @Test
+    func aMultipleHitWithOneDeletedPhotoIsMappedAgain() async {
+        let cache = PhotoIdentifierCache()
+        let (service, recording) = makeService(cache: cache)
+        _ = await service.localIdentifiers(forCloudIdentifiers: ["cloud-b"])
+
+        recording.base.cloudIdentifiersByLocalIdentifier["local-b2"] = nil
+        recording.base.albumAvailabilities["local-b2"] = .notFound
+        let second = await service.localIdentifiers(forCloudIdentifiers: ["cloud-b"])
+
+        #expect(second == ["cloud-b": .found("local-b1")])
+        #expect(recording.cloudToLocalCalls == [["cloud-b"], ["cloud-b"]])
+        #expect(cache.localMapping(forCloudIdentifier: "cloud-b") == .found("local-b1"))
+    }
+
+    @Test
+    func aHitOfAnAlbumOnThisDeviceIsAnsweredFromTheCache() async {
+        let cache = PhotoIdentifierCache()
+        let (service, recording) = makeService(cache: cache)
+        _ = await service.localIdentifiers(forCloudIdentifiers: ["cloud-a"])
+
+        // No photo has the local identifier now, but an album has it.
+        recording.base.cloudIdentifiersByLocalIdentifier["local-a"] = nil
+        let second = await service.localIdentifiers(forCloudIdentifiers: ["cloud-a"])
+
+        #expect(second == ["cloud-a": .found("local-a")])
+        #expect(recording.cloudToLocalCalls == [["cloud-a"]])
     }
 
     @Test

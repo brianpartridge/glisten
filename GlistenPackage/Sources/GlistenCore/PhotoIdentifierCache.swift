@@ -19,6 +19,9 @@ import Foundation
 ///   change, for example when iCloud Photos downloads the photo, so the next read maps again.
 /// - `PhotoIdentifierBackfillRunner` clears it each time the app becomes active, because Photos
 ///   can change while the app is in the background.
+/// - `CachingPhotoService` checks that each local identifier of a hit still names a photo or an
+///   album on this device before it uses the hit. A photo or an album can be deleted while the
+///   app stays open. A hit that fails the check is removed and mapped again.
 @MainActor
 public final class PhotoIdentifierCache {
     private var localMappingsByCloudIdentifier: [String: PhotoIdentifierMapping] = [:]
@@ -50,6 +53,11 @@ public final class PhotoIdentifierCache {
         }
     }
 
+    /// Removes the cached mapping of one cloud identifier. The generation does not change.
+    public func remove(cloudIdentifier: String) {
+        localMappingsByCloudIdentifier[cloudIdentifier] = nil
+    }
+
     public func removeAll() {
         localMappingsByCloudIdentifier.removeAll()
         generation += 1
@@ -59,6 +67,10 @@ public final class PhotoIdentifierCache {
 /// A `PhotoService` that answers cloud-to-local mappings from a `PhotoIdentifierCache` (issue
 /// #96, phase 4). It maps the cloud identifiers that are not in the cache in one batch, and
 /// stores the results. Each other call goes to `base`.
+///
+/// A hit counts only while each of its local identifiers names a photo or an album on this
+/// device. Otherwise the hit is removed and its cloud identifier is mapped again. These checks
+/// are fetches by local identifier, which cost much less than a cloud mapping.
 ///
 /// The app wraps each `RealPhotoService` of the screens in it, with one shared cache.
 @MainActor
@@ -76,7 +88,12 @@ public final class CachingPhotoService: PhotoService {
         var misses: [String] = []
         for cloudIdentifier in cloudIdentifiers {
             if let mapping = cache.localMapping(forCloudIdentifier: cloudIdentifier) {
-                result[cloudIdentifier] = mapping
+                if isOnThisDevice(mapping) {
+                    result[cloudIdentifier] = mapping
+                } else {
+                    cache.remove(cloudIdentifier: cloudIdentifier)
+                    misses.append(cloudIdentifier)
+                }
             } else {
                 misses.append(cloudIdentifier)
             }
@@ -92,6 +109,21 @@ public final class CachingPhotoService: PhotoService {
         }
         result.merge(mapped) { cached, _ in cached }
         return result
+    }
+
+    /// True when each local identifier of a cached mapping names a photo or an album on this
+    /// device. The cache keeps only `.found` and `.multipleFound`, so other cases give false.
+    private func isOnThisDevice(_ mapping: PhotoIdentifierMapping) -> Bool {
+        let localIdentifiers: [String]
+        switch mapping {
+        case .found(let localIdentifier): localIdentifiers = [localIdentifier]
+        case .multipleFound(let identifiers): localIdentifiers = identifiers
+        case .notFound, .failed: return false
+        }
+        return !localIdentifiers.isEmpty && localIdentifiers.allSatisfy { localIdentifier in
+            base.photoExists(localIdentifier: localIdentifier)
+                || base.albumAvailability(for: localIdentifier) == .available
+        }
     }
 
     public func requestAuthorization() async -> Bool { await base.requestAuthorization() }
