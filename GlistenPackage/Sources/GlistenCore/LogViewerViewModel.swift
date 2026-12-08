@@ -140,6 +140,7 @@ public final class LogViewerViewModel: Hashable {
 
     private let store: any AppLogStore
     @ObservationIgnored @Dependency(\.calendar) private var calendar
+    @ObservationIgnored @Dependency(\.glistenLog) private var log
 
     public init(store: any AppLogStore) {
         self.store = store
@@ -175,7 +176,7 @@ public final class LogViewerViewModel: Hashable {
         state.searchText = text
     }
 
-    /// A failed read keeps the lines of the last good read and shows the reason.
+    /// A failed read keeps the lines of the last good read, shows the reason, and logs it.
     private func load() async {
         guard !state.isLoading else { return }
         state.isLoading = true
@@ -190,6 +191,7 @@ public final class LogViewerViewModel: Hashable {
                 state.category = nil
             }
         } catch {
+            log.error(.sync, "The app log could not be read.", error: error)
             state.errorMessage = "The log could not be read: \(error.localizedDescription)"
         }
     }

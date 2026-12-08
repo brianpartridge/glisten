@@ -30,7 +30,8 @@ struct LogViewerView: View {
         }
         .listStyle(.plain)
         .overlay {
-            if viewModel.state.rows.isEmpty, !viewModel.state.isLoading {
+            // A failed read shows its reason, not an empty result.
+            if viewModel.state.rows.isEmpty, !viewModel.state.isLoading, viewModel.state.errorMessage == nil {
                 ContentUnavailableView.search(text: viewModel.state.searchText)
             }
         }

@@ -180,9 +180,12 @@ struct LogViewerViewModelTests {
         #expect(viewModel.state.timeText(for: line, now: testNow) == "1 min ago")
     }
 
-    @Test func aFailedReadKeepsTheLinesAndShowsTheReason() async {
+    @Test func aFailedReadKeepsTheLinesShowsTheReasonAndLogsIt() async throws {
         let store = FakeAppLogStore(entries: [logLine(0, message: "kept")])
-        let viewModel = LogViewerViewModel(store: store)
+        let recorder = LogRecorder()
+        let viewModel = withDependencies { $0.glistenLog = recorder.log } operation: {
+            LogViewerViewModel(store: store)
+        }
         await viewModel.task()
 
         store.setResult(.failure(ReadError()))
@@ -190,6 +193,10 @@ struct LogViewerViewModelTests {
 
         #expect(viewModel.state.entries.map(\.message) == ["kept"])
         #expect(viewModel.state.errorMessage == "The log could not be read: store closed")
+        let entry = try #require(recorder.entries.first)
+        #expect(recorder.entries.count == 1)
+        #expect(entry.level == .error)
+        #expect(entry.message == "The app log could not be read.")
 
         store.setResult(.success([logLine(1, message: "back")]))
         await viewModel.refreshButtonTapped()
