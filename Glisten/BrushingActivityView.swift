@@ -22,7 +22,7 @@ struct BrushingActivityView: View {
     }
 
     private var tintColor: Color {
-        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
+        ProfileColor(rawValue: viewModel.state.profileTintColorRawValue).color
     }
 
     private func revealedImage(_ image: UIImage, in size: CGSize) -> some View {

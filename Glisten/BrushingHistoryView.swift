@@ -12,7 +12,7 @@ struct BrushingHistoryView: View {
     @State var viewModel: BrushingHistoryViewModel
 
     private var tintColor: Color {
-        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
+        ProfileColor(rawValue: viewModel.state.profileTintColorRawValue).color
     }
 
     var body: some View {

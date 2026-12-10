@@ -228,7 +228,6 @@ enum ExportV2 {
 // MARK: - Database
 
 enum ExportImportError: Error, LocalizedError, Equatable {
-    case unknownLedgerReason(String)
     case ledgerAmountOutOfRange(Int)
     case ledgerBalanceOutOfRange(UUID)
     case ledgerEventMissing(UUID)
@@ -238,8 +237,6 @@ enum ExportImportError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .unknownLedgerReason(let reason):
-            "The file has an unknown token entry type: \(reason)."
         case .ledgerAmountOutOfRange(let amount):
             "The file has a token amount that is not valid: \(amount)."
         case .ledgerBalanceOutOfRange(let profileID):
@@ -374,14 +371,12 @@ extension ExportFile {
             }
             for profile in file.profiles {
                 for entry in profile.tokenLedgerEntries {
-                    guard let reason = TokenLedgerReason(rawValue: entry.reason) else {
-                        throw ExportImportError.unknownLedgerReason(entry.reason)
-                    }
                     keep.entries.insert(entry.id)
+                    // A reason that this version does not know keeps its text (issue #118).
                     try Self.writeLedgerEntry(
                         entry,
                         profileID: profile.id,
-                        reason: reason,
+                        reason: TokenLedgerReason(rawValue: entry.reason),
                         live: liveEntries[entry.id],
                         in: db
                     )
@@ -430,8 +425,9 @@ extension ExportFile {
     }
 
     private static func writeProfile(_ profile: ExportV2.ProfileRecord, live: Profile?, in db: Database) throws {
-        let imageRevealStyle = ImageRevealStyle(rawValue: profile.imageRevealStyle) ?? .bubbles
-        let tintColor = ProfileColor(rawValue: profile.tintColor) ?? .blue
+        // A text that this version does not know keeps its text (issue #118).
+        let imageRevealStyle = ImageRevealStyle(rawValue: profile.imageRevealStyle)
+        let tintColor = ProfileColor(rawValue: profile.tintColor)
         let reminder = BrushingReminder(
             morningEnabled: profile.morningEnabled,
             morningHour: profile.morningHour,
@@ -472,8 +468,8 @@ extension ExportFile {
     /// The legacy format has no milestone record. A new profile gets the database defaults,
     /// and a profile that is already in the database keeps its record.
     private static func writeLegacyProfile(_ legacy: LegacyProfile, live: Profile?, in db: Database) throws {
-        let imageRevealStyle = ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles
-        let tintColor = ProfileColor(rawValue: legacy.tintColor) ?? .blue
+        let imageRevealStyle = ImageRevealStyle(knownRawValue: legacy.imageRevealStyle) ?? .bubbles
+        let tintColor = ProfileColor(knownRawValue: legacy.tintColor) ?? .blue
         let legacyReminder = legacy.brushingReminder
         let reminder = BrushingReminder(
             morningEnabled: legacyReminder.morningEnabled,
@@ -600,8 +596,8 @@ extension ExportFile {
             (
                 profile.id, profile.name, ExportV2.storedDate(profile.birthday),
                 profile.avatarImageData, profile.selectedAlbumIdentifier,
-                ImageRevealStyle(rawValue: profile.imageRevealStyle) ?? .bubbles,
-                ProfileColor(rawValue: profile.tintColor) ?? .blue,
+                ImageRevealStyle(rawValue: profile.imageRevealStyle),
+                ProfileColor(rawValue: profile.tintColor),
                 profile.morningEnabled, profile.morningHour, profile.morningMinute,
                 profile.eveningEnabled, profile.eveningHour, profile.eveningMinute,
                 profile.lastCelebratedMilestone, profile.celebratedStreakStart.map(ExportV2.storedDate)
@@ -627,8 +623,8 @@ extension ExportFile {
             (
                 legacy.id, legacy.name, legacy.birthday,
                 legacy.avatarImageData, legacy.selectedAlbumIdentifier,
-                ImageRevealStyle(rawValue: legacy.imageRevealStyle) ?? .bubbles,
-                ProfileColor(rawValue: legacy.tintColor) ?? .blue,
+                ImageRevealStyle(knownRawValue: legacy.imageRevealStyle) ?? .bubbles,
+                ProfileColor(knownRawValue: legacy.tintColor) ?? .blue,
                 reminder.morningEnabled, reminder.morningHour, reminder.morningMinute,
                 reminder.eveningEnabled, reminder.eveningHour, reminder.eveningMinute
             )

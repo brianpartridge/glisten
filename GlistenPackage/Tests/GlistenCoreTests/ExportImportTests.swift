@@ -229,6 +229,28 @@ struct ExportImportTests {
         #expect(profile.celebratedStreakStart == nil)
     }
 
+    /// The legacy format is older than any new case, so it keeps its old fallbacks.
+    @Test
+    func legacyFileWithUnknownTextsGetsTheOldFallbacks() throws {
+        let legacy = [
+            LegacyProfile(
+                id: UUID(-3), name: "Legacy", birthday: Fixed.birthday, avatarImageData: nil,
+                selectedAlbumIdentifier: nil, imageRevealStyle: "Sparkle", tintColor: "Teal",
+                brushingEvents: [],
+                brushingReminder: LegacyBrushingReminder(
+                    morningEnabled: false, morningHour: 7, morningMinute: 0,
+                    eveningEnabled: false, eveningHour: 19, eveningMinute: 0
+                )
+            )
+        ]
+
+        try DataTransfer.importExport(try JSONEncoder().encode(legacy))
+
+        let profile = try #require(try DatabaseContents.read().profiles.first)
+        #expect(profile.imageRevealStyle == .bubbles)
+        #expect(profile.tintColor == .blue)
+    }
+
     @Test(.dependencies { $0.date.now = testNow })
     func legacyProfileWithoutBirthdayUsesTheDateDependency() throws {
         let json = """
@@ -356,19 +378,25 @@ struct ExportImportTests {
         #expect(try DatabaseContents.read() == before)
     }
 
+    /// A newer app version can write a text that this version does not know. The import keeps
+    /// the text of the file. Issue #118.
     @Test
-    func unknownLedgerReasonRollsBack() throws {
+    func unknownEnumTextsAreKept() throws {
         seed()
-        let before = try DatabaseContents.read()
-
         var file = try ExportV2.decoder().decode(ExportV2.File.self, from: DataTransfer.exportData(from: currentDatabase))
+        file.profiles[0].imageRevealStyle = "Sparkle"
+        file.profiles[0].tintColor = "Teal"
         file.profiles[0].tokenLedgerEntries[0].reason = "futureReason"
         let data = try ExportV2.encoder().encode(file)
 
-        #expect(throws: ExportImportError.unknownLedgerReason("futureReason")) {
-            try DataTransfer.importExport(data)
-        }
-        #expect(try DatabaseContents.read() == before)
+        try DataTransfer.importExport(data)
+
+        let profile = try #require(storedProfile(file.profiles[0].id))
+        #expect(profile.imageRevealStyle == .unknown("Sparkle"))
+        #expect(profile.tintColor == .unknown("Teal"))
+        let entry = try #require(storedLedgerEntries(for: profile.id).first { $0.id == file.profiles[0].tokenLedgerEntries[0].id })
+        #expect(entry.reason == .unknown("futureReason"))
+        #expect(try DataTransfer.exportData(from: currentDatabase) == data)
     }
 
     @Test

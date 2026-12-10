@@ -10,7 +10,7 @@ struct RewardsShopView: View {
     @State var viewModel: RewardsShopViewModel
 
     private var tintColor: Color {
-        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
+        ProfileColor(rawValue: viewModel.state.profileTintColorRawValue).color
     }
 
     var body: some View {

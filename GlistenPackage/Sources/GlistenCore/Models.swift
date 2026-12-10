@@ -8,18 +8,51 @@
 import Foundation
 import StructuredQueries
 
-/// Defines how the background image is revealed during brushing
-public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBindable {
-    case fade = "Fade"
-    case blur = "Blur"
-    case pixelate = "Pixelate"
-    case zoom = "Zoom"
-    case slideUp = "Slide Up"
-    case slideDown = "Slide Down"
-    case bubbles = "Bubbles"
-    case flip = "Flip"
-    case slidingTiles = "Sliding Tiles"
-    case puzzlePieces = "Puzzle Pieces"
+/// Defines how the background image is revealed during brushing.
+///
+/// The text is stored in `profiles.imageRevealStyle`. See `StoredEnum` for an unknown value.
+public enum ImageRevealStyle: StoredEnum, Codable, QueryBindable {
+    case fade
+    case blur
+    case pixelate
+    case zoom
+    case slideUp
+    case slideDown
+    case bubbles
+    case flip
+    case slidingTiles
+    case puzzlePieces
+    /// A style of a newer app version. Only `init(rawValue:)` makes it.
+    case unknown(String)
+
+    public static let allCases: [ImageRevealStyle] = [
+        .fade, .blur, .pixelate, .zoom, .slideUp, .slideDown, .bubbles, .flip, .slidingTiles, .puzzlePieces
+    ]
+
+    /// The style that the app shows for an unknown value, and the style of a new profile.
+    public static let fallback: ImageRevealStyle = .bubbles
+
+    /// The stored text. Do not change the text of a known case.
+    public var rawValue: String {
+        switch self {
+        case .fade: "Fade"
+        case .blur: "Blur"
+        case .pixelate: "Pixelate"
+        case .zoom: "Zoom"
+        case .slideUp: "Slide Up"
+        case .slideDown: "Slide Down"
+        case .bubbles: "Bubbles"
+        case .flip: "Flip"
+        case .slidingTiles: "Sliding Tiles"
+        case .puzzlePieces: "Puzzle Pieces"
+        case .unknown(let text): text
+        }
+    }
+
+    /// `self` when known, otherwise `fallback`. Use it only to show the style, never for a write.
+    public var resolved: ImageRevealStyle {
+        isKnown ? self : Self.fallback
+    }
 
     public var description: String {
         switch self {
@@ -33,29 +66,22 @@ public enum ImageRevealStyle: String, Codable, CaseIterable, Sendable, QueryBind
         case .flip: return "Tiles flip to reveal the image"
         case .slidingTiles: return "A sliding tile puzzle solves itself"
         case .puzzlePieces: return "Puzzle pieces fly up into place"
+        case .unknown: return "A style from a newer version of Glisten"
         }
     }
 
-    /// Decodes a NULL column as `.bubbles`, the style of a new profile.
+    /// Decodes a NULL column as `fallback`, the style of a new profile.
     ///
     /// The `profiles` column allows NULL, and iCloud sync writes NULL for a record that lacks
-    /// the field. One such row must not make each read of the profiles fail. An unknown value
-    /// still throws. Issue #91.
+    /// the field. One such row must not make each read of the profiles fail (issue #91). An
+    /// unknown text gives `.unknown(text)` (issue #118).
     public init(decoder: inout some QueryDecoder) throws {
         guard let rawValue = try decoder.decode(String.self) else {
-            self = .bubbles
+            self = Self.fallback
             return
         }
-        guard let style = Self(rawValue: rawValue) else {
-            throw UnknownRawValueError(type: "ImageRevealStyle")
-        }
-        self = style
+        self.init(rawValue: rawValue)
     }
-}
-
-/// A database column holds a value that no case of the enum matches.
-struct UnknownRawValueError: Error, Equatable {
-    var type: String
 }
 
 /// Per-profile notification reminder settings — stored as grouped columns in the profiles table
@@ -167,11 +193,31 @@ public enum RewardError: Error, Equatable {
     case streakKeeperNotEligible
 }
 
-public enum TokenLedgerReason: String, Codable, CaseIterable, Sendable, QueryBindable {
+/// Why a ledger entry credits or debits tokens. The text is stored in
+/// `tokenLedgerEntries.reason`. See `StoredEnum` for an unknown value. Nothing shows a reason,
+/// and the balance counts the amount of each entry, also an entry with an unknown reason.
+public enum TokenLedgerReason: StoredEnum, Codable, QueryBindable {
     case brushSession
     case dailyGoalBonus
     case streakBonus
     case streakKeeperRedemption
+    /// A reason of a newer app version. Only `init(rawValue:)` makes it.
+    case unknown(String)
+
+    public static let allCases: [TokenLedgerReason] = [
+        .brushSession, .dailyGoalBonus, .streakBonus, .streakKeeperRedemption
+    ]
+
+    /// The stored text. Do not change the text of a known case.
+    public var rawValue: String {
+        switch self {
+        case .brushSession: "brushSession"
+        case .dailyGoalBonus: "dailyGoalBonus"
+        case .streakBonus: "streakBonus"
+        case .streakKeeperRedemption: "streakKeeperRedemption"
+        case .unknown(let text): text
+        }
+    }
 }
 
 /// A credit or debit in the token ledger. Balance = SUM(amount) for a profile.
