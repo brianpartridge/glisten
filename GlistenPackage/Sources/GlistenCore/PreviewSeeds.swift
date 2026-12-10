@@ -15,9 +15,10 @@ import SQLiteData
 /// and returns what the preview needs. A row that another row or the preview needs has a
 /// fixed `UUID(n)`. Other rows are drafts and get their id from the `uuid()` default.
 ///
-/// The data previews use a fixed clock: `now` and `calendar` also go into
-/// `@Dependency(\.date)` and `@Dependency(\.calendar)`, so a preview looks the same on each
-/// day. The brushing previews keep the live clock, because the brush timer needs it.
+/// The data previews use a fixed clock: `@Dependency(\.date)` starts at `now` and moves
+/// forward at the real rate, and `@Dependency(\.calendar)` is `calendar`. So a preview looks
+/// the same on each day, and a brush that starts from a preview still ends. The brushing
+/// previews keep the live clock.
 ///
 /// A failure throws. A preview calls each function with `try!`, because a preview without its
 /// data has no use.
@@ -112,6 +113,17 @@ public enum PreviewSeeds {
 
     // MARK: - Helpers
 
+    /// A date generator that starts at `start` and moves forward at the real rate. A constant
+    /// date would stop the brush timer of a brush that starts from a preview, because the
+    /// brush reads its elapsed time from `@Dependency(\.date)`.
+    static func advancingDate(from start: Date) -> DateGenerator {
+        let clock = ContinuousClock()
+        let origin = clock.now
+        return DateGenerator {
+            start.addingTimeInterval(origin.duration(to: clock.now) / .seconds(1))
+        }
+    }
+
     private static func hoursBeforeNow(_ hours: Int) -> Date {
         now.addingTimeInterval(-3_600 * Double(hours))
     }
@@ -122,7 +134,7 @@ public enum PreviewSeeds {
         @SeedsBuilder _ rows: () -> [any Table]
     ) throws {
         try prepareDependencies {
-            $0.date = .constant(now)
+            $0.date = advancingDate(from: now)
             $0.calendar = calendar
             try $0.bootstrapDatabase()
         }
