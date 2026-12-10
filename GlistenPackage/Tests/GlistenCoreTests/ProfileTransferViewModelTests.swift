@@ -546,6 +546,108 @@ struct ProfileTransferViewModelTests {
         #expect(contents(of: package) == ["Glisten.sqlite", "manifest.json"])
     }
 
+    // MARK: - Force all rows to iCloud
+
+    @Test func forceAllRowsIsOffByDefaultAndHasItsWords() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let vm = makeVM(folders: folders)
+
+        #expect(vm.state.forcesAllRows == false)
+        #expect(vm.state.forceAllRowsTitle == "Force all rows to iCloud")
+        #expect(vm.state.forceAllRowsFooter.contains("Writes every row, also unchanged rows."))
+        #expect(vm.state.forceAllRowsFooter.contains("also edits that did not sync yet"))
+
+        vm.forceAllRowsToggled(true)
+        #expect(vm.state.forcesAllRows)
+        vm.forceAllRowsToggled(false)
+        #expect(vm.state.forcesAllRows == false)
+    }
+
+    @Test func confirmationNamesTheForcedRestoreOfAPackage() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["Ada"], folders: folders)
+        let vm = makeVM(folders: folders)
+        vm.fileImported(result: .success(package))
+        let plain = vm.state.importConfirmationMessage
+
+        vm.forceAllRowsToggled(true)
+
+        #expect(vm.state.importConfirmationMessage == plain + "\n\nForce all rows to iCloud is on. "
+            + "Every row uploads, and the backup wins over older edits on other devices.")
+    }
+
+    @Test func confirmationSaysTheToggleDoesNotApplyToJSON() throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let data = try legacyJSON(names: ["Ada"])
+        let vm = makeVM(folders: folders, readFile: { _ in data })
+        vm.forceAllRowsToggled(true)
+
+        vm.fileImported(result: .success(jsonURL))
+
+        #expect(vm.state.importConfirmationMessage.hasSuffix(
+            "\n\nForce all rows to iCloud does not apply to a JSON file."
+        ))
+    }
+
+    @Test(arguments: [false, true])
+    func packageRestoreWritesEachRowOnlyWithTheToggle(forcesAllRows: Bool) async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["Ada", "Grace"], folders: folders)
+        let vm = makeVM(folders: folders)
+        vm.forceAllRowsToggled(forcesAllRows)
+        vm.fileImported(result: .success(package))
+        try installWriteCounter(in: currentDatabase)
+
+        await vm.importConfirmed()
+
+        // The database already holds the rows of the package.
+        #expect(try writeLog(in: currentDatabase).count == (forcesAllRows ? 2 : 0))
+        #expect(vm.state.isError == false)
+        let note = " Every row was written, so every row uploads to iCloud."
+        #expect(vm.state.resultMessage?.hasSuffix(note) == forcesAllRows)
+    }
+
+    @Test func jsonRestoreIgnoresTheToggle() async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let data = try legacyJSON(names: ["Ada"])
+        let first = makeVM(folders: folders, readFile: { _ in data })
+        first.fileImported(result: .success(jsonURL))
+        await first.importConfirmed()
+        let vm = makeVM(folders: folders, readFile: { _ in data })
+        vm.forceAllRowsToggled(true)
+        vm.fileImported(result: .success(jsonURL))
+        try installWriteCounter(in: currentDatabase)
+
+        await vm.importConfirmed()
+
+        #expect(try writeLog(in: currentDatabase).isEmpty)
+        #expect(vm.state.isError == false)
+        #expect(vm.state.resultMessage?.contains("Every row was written") == false)
+    }
+
+    @Test func theToggleCannotChangeWhileARestoreRuns() async throws {
+        let folders = try Folders()
+        defer { folders.root.remove() }
+        let package = try pickedPackage(names: ["Ada"], folders: folders)
+        var vmDuringSync: ProfileTransferViewModel?
+        let vm = makeVM(folders: folders, syncBeforeRestore: {
+            vmDuringSync?.forceAllRowsToggled(true)
+        })
+        vmDuringSync = vm
+        vm.fileImported(result: .success(package))
+        try installWriteCounter(in: currentDatabase)
+
+        await vm.importConfirmed()
+
+        #expect(vm.state.forcesAllRows == false)
+        #expect(try writeLog(in: currentDatabase).isEmpty)
+    }
+
     // MARK: - Done
 
     @Test func doneButtonTappedCallsDismiss() throws {

@@ -59,6 +59,21 @@ struct ProfileTransferView: View {
                 .padding(.horizontal)
                 .disabled(viewModel.state.isRestoring)
 
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(
+                        viewModel.state.forceAllRowsTitle,
+                        isOn: Binding(
+                            get: { viewModel.state.forcesAllRows },
+                            set: { viewModel.forceAllRowsToggled($0) }
+                        )
+                    )
+                    Text(viewModel.state.forceAllRowsFooter)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+                .disabled(viewModel.state.isRestoring)
+
                 Spacer()
             }
             .navigationTitle(viewModel.state.navigationTitle)
