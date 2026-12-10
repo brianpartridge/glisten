@@ -96,8 +96,52 @@ func withSerialTestExecutor(_ operation: @MainActor () async throws -> Void) asy
     try await operation()
 }
 
+// MARK: - Files
+
+extension Tag {
+    /// A test that writes real files, because a file is its subject: `VACUUM INTO`, the page
+    /// copy, the package layout, a staged copy that SQLite opens, or the `SyncEngine`
+    /// metadatabase. Its suite sets `$0.fileSystem = RealFileSystem()`. Other tests use the
+    /// `FakeFileSystem` test value. Run only these tests with `swift test --filter` on their
+    /// suite names, or skip them in the Xcode test plan by tag.
+    @Tag static var io: Self
+}
+
+/// Writes a complete fake backup package at `packageURL` in `fileSystem`: a database file with
+/// `database` as its bytes and a manifest with their hash. SQLite cannot open the database, so
+/// use it only for the checks before the open: the manifest, the names, and the prune.
+/// - Returns: `packageURL`.
+@discardableResult
+func writeFakePackage(
+    at packageURL: URL,
+    in fileSystem: FakeFileSystem,
+    profileCount: Int = 1,
+    createdAt: Date = testNow,
+    database: Data = Data("fake database".utf8)
+) throws -> URL {
+    try fileSystem.createDirectory(at: packageURL, withIntermediateDirectories: false)
+    try fileSystem.write(database, to: packageURL.appending(path: BackupPackage.databaseFilename))
+    let manifest = BackupManifest(
+        formatVersion: BackupPackage.formatVersion,
+        createdAt: ExportV2.dateString(from: createdAt),
+        appVersion: "1.0",
+        appBuild: "1",
+        migrations: GlistenSchema.migrationIdentifiers,
+        profileCount: profileCount,
+        brushingEventCount: 0,
+        tokenLedgerEntryCount: 0,
+        databaseFilename: BackupPackage.databaseFilename,
+        databaseSHA256: try BackupPackage.sha256(
+            of: packageURL.appending(path: BackupPackage.databaseFilename),
+            fileSystem: fileSystem
+        )
+    )
+    try fileSystem.write(JSONEncoder().encode(manifest), to: packageURL.appending(path: BackupPackage.manifestFilename))
+    return packageURL
+}
+
 /// A new, empty folder in the temporary directory for one test. Call `remove()` in a `defer`.
-/// Backup tests may write files only here.
+/// Backup tests may write files only here. A test that uses it has the `.io` tag.
 final class TemporaryDirectory {
     let url: URL
 

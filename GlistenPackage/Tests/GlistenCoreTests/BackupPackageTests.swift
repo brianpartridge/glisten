@@ -49,7 +49,8 @@ private enum Fixed {
 }
 
 @MainActor
-@Suite(.dependencies {
+@Suite(.tags(.io), .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -171,7 +172,10 @@ struct BackupPackageTests {
     /// Updates the hash in the manifest to match the database, then applies `change`.
     private func rewriteManifest(_ package: URL, _ change: (inout BackupManifest) -> Void = { _ in }) throws {
         var manifest = try readManifest(package)
-        manifest.databaseSHA256 = try BackupPackage.sha256(of: package.appending(path: BackupPackage.databaseFilename))
+        manifest.databaseSHA256 = try BackupPackage.sha256(
+            of: package.appending(path: BackupPackage.databaseFilename),
+            fileSystem: RealFileSystem()
+        )
         change(&manifest)
         try JSONEncoder().encode(manifest)
             .write(to: package.appending(path: BackupPackage.manifestFilename))
@@ -236,7 +240,8 @@ struct BackupPackageTests {
         #expect(manifest.brushingEventCount == 4)
         #expect(manifest.tokenLedgerEntryCount == 4)
         #expect(manifest.databaseFilename == "Glisten.sqlite")
-        #expect(manifest.databaseSHA256 == (try BackupPackage.sha256(of: package.appending(path: "Glisten.sqlite"))))
+        let hash = try BackupPackage.sha256(of: package.appending(path: "Glisten.sqlite"), fileSystem: RealFileSystem())
+        #expect(manifest.databaseSHA256 == hash)
         #expect(manifest.databaseSHA256.count == 64)
     }
 
@@ -353,68 +358,6 @@ struct BackupPackageTests {
     // MARK: - T6 Damaged packages
 
     @Test
-    func badHashIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try rewriteManifest(package) { $0.databaseSHA256 = String(repeating: "0", count: 64) }
-
-        try expectRejected(package, .checksumMismatch, folders: folders)
-    }
-
-    @Test
-    func symlinkedDatabaseIsRejectedAndTheTargetIsNotChanged() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let target = try writeBackup(in: folders.root, name: "Target.glistenbackup")
-        let package = try writeBackup(in: folders.root)
-        let targetDatabase = target.appending(path: BackupPackage.databaseFilename)
-        let linkedDatabase = package.appending(path: BackupPackage.databaseFilename)
-        try FileManager.default.removeItem(at: linkedDatabase)
-        try FileManager.default.createSymbolicLink(at: linkedDatabase, withDestinationURL: targetDatabase)
-        let targetBytes = try Data(contentsOf: targetDatabase)
-
-        try expectRejected(package, .damaged("Its database is not a regular file."), folders: folders)
-        #expect(try Data(contentsOf: targetDatabase) == targetBytes)
-    }
-
-    @Test
-    func missingManifestIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try FileManager.default.removeItem(at: package.appending(path: "manifest.json"))
-
-        try expectRejected(package, .notABackup, folders: folders)
-    }
-
-    @Test
-    func missingDatabaseIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try FileManager.default.removeItem(at: package.appending(path: "Glisten.sqlite"))
-
-        try expectRejected(package, .damaged("It has no database."), folders: folders)
-    }
-
-    @Test
-    func unknownFormatVersionIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try Data(#"{"formatVersion": 99, "somethingNew": true}"#.utf8)
-            .write(to: package.appending(path: "manifest.json"))
-
-        try expectRejected(package, .unsupportedFormatVersion(99), folders: folders)
-    }
-
-    @Test
     func garbageDatabaseIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
@@ -431,28 +374,6 @@ struct BackupPackageTests {
             return true
         }
         #expect(try dumpTables(database) == before)
-    }
-
-    @Test
-    func garbageFileIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = folders.root.url.appending(path: "Garbage.glistenbackup")
-        try Data("not a package".utf8).write(to: package)
-
-        try expectRejected(package, .notABackup, folders: folders)
-    }
-
-    @Test
-    func garbageManifestIsRejected() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try Data([0xFF, 0x00, 0x13]).write(to: package.appending(path: "manifest.json"))
-
-        try expectRejected(package, .notABackup, folders: folders)
     }
 
     // MARK: - T7 Older file
@@ -486,7 +407,8 @@ struct BackupPackageTests {
             to: folders.root.url.appending(path: "Older.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
-            appBuild: "1"
+            appBuild: "1",
+            fileSystem: RealFileSystem()
         )
         #expect(try readManifest(package).migrations == Array(identifiers.dropLast()))
 
@@ -686,60 +608,6 @@ struct BackupPackageTests {
     }
 
     @Test
-    func onlyTheNewestFiveSafetyBackupsAreKept() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-        try FileManager.default.createDirectory(at: folders.safety, withIntermediateDirectories: true)
-        let other = folders.safety.appending(path: "My Notes.txt")
-        try Data("keep".utf8).write(to: other)
-
-        var written: [URL] = []
-        for minute in 0..<7 {
-            written.append(try importBackup(package, folders: folders, now: testNow.addingTimeInterval(Double(minute) * 60)
-            ))
-        }
-
-        let names = try FileManager.default.contentsOfDirectory(atPath: folders.safety.path).sorted()
-        #expect(names == (written.suffix(5).map(\.lastPathComponent) + ["My Notes.txt"]).sorted())
-    }
-
-    @Test
-    func aNewSafetyBackupIsKeptWhenTheClockMovedBack() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-
-        var later: [URL] = []
-        for day in 1...5 {
-            later.append(try importBackup(package, folders: folders, now: testNow.addingTimeInterval(Double(day) * 86_400)
-            ))
-        }
-        let newest = try importBackup(package, folders: folders, now: testNow)
-
-        let names = try FileManager.default.contentsOfDirectory(atPath: folders.safety.path).sorted()
-        #expect(names.count == 5)
-        #expect(names.contains(newest.lastPathComponent))
-        #expect(names == ([newest] + later.suffix(4)).map(\.lastPathComponent).sorted())
-    }
-
-    @Test
-    func twoSafetyBackupsInOneMillisecondGetTwoNames() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        let package = try writeBackup(in: folders.root)
-
-        let first = try importBackup(package, folders: folders)
-        let second = try importBackup(package, folders: folders)
-
-        #expect(first != second)
-        #expect(second.lastPathComponent > first.lastPathComponent)
-    }
-
-    @Test
     func importStopsWhenTheSafetyBackupFails() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
@@ -818,48 +686,5 @@ struct BackupPackageTests {
         #expect(try dumpTables(database) == current)
         let summary = try DataTransfer.inspectBackup(at: safetyBackup, workDir: folders.work)
         #expect(summary.profileCount == 3)
-    }
-
-    @Test
-    func jsonImportStopsWhenTheSafetyBackupFails() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-        try Data("blocked".utf8).write(to: folders.safety)
-        let before = try dumpTables(database)
-
-        #expect {
-            try DataTransfer.importExport(
-                try legacyJSON(names: ["Ada"]),
-                into: currentDatabase,
-                safetyBackupDirectory: folders.safety,
-                now: testNow,
-                appVersion: "1.2",
-                appBuild: "34"
-            )
-        } throws: { error in
-            guard case .safetyBackupFailed = error as? BackupPackageError else { return false }
-            return true
-        }
-        #expect(try dumpTables(database) == before)
-    }
-
-    @Test
-    func badJSONWritesNoSafetyBackup() throws {
-        let folders = Folders(root: try TemporaryDirectory())
-        defer { folders.root.remove() }
-        seed()
-
-        #expect(throws: (any Error).self) {
-            try DataTransfer.importExport(
-                Data("not json".utf8),
-                into: currentDatabase,
-                safetyBackupDirectory: folders.safety,
-                now: testNow,
-                appVersion: "1.2",
-                appBuild: "34"
-            )
-        }
-        #expect(!FileManager.default.fileExists(atPath: folders.safety.path))
     }
 }

@@ -39,7 +39,8 @@ private enum Fixed {
 }
 
 @MainActor
-@Suite(.dependencies {
+@Suite(.tags(.io), .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     try $0.bootstrapDatabase()
 })

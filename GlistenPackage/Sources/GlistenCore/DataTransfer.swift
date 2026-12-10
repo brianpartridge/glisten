@@ -3,11 +3,13 @@
 //  Glisten
 //
 
+import Dependencies
 import Foundation
 import SQLiteData
 
 /// Export, import, and backup packages of all data. Each function takes the database that it
-/// reads or writes.
+/// reads or writes. Each file operation goes through `@Dependency(\.fileSystem)`, which each
+/// function reads before it opens a transaction.
 public enum DataTransfer {
     /// The result of an import.
     public struct ImportResult: Equatable, Sendable {
@@ -60,6 +62,7 @@ public enum DataTransfer {
         appVersion: String,
         appBuild: String
     ) throws -> ImportResult {
+        @Dependency(\.fileSystem) var fileSystem
         let file = try ExportFile.decode(data)
         if case .v2(let v2) = file {
             try ExportV2.validateLedger(v2)
@@ -69,7 +72,8 @@ public enum DataTransfer {
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
-            appBuild: appBuild
+            appBuild: appBuild,
+            fileSystem: fileSystem
         ) { db in
             try file.replaceAll(in: db)
         }
@@ -88,19 +92,22 @@ public enum DataTransfer {
         appVersion: String,
         appBuild: String
     ) throws -> URL {
-        try BackupPackage.write(
+        @Dependency(\.fileSystem) var fileSystem
+        return try BackupPackage.write(
             from: database,
             to: packageURL,
             now: now,
             appVersion: appVersion,
-            appBuild: appBuild
+            appBuild: appBuild,
+            fileSystem: fileSystem
         )
     }
 
     /// Checks a backup package and gives the facts that the import confirmation shows.
     /// The package is not changed. Temporary files go into `workDir` and are removed.
     public static func inspectBackup(at packageURL: URL, workDir: URL) throws -> BackupSummary {
-        try BackupPackage.stage(packageURL, in: workDir).summary
+        @Dependency(\.fileSystem) var fileSystem
+        return try BackupPackage.stage(packageURL, in: workDir, fileSystem: fileSystem).summary
     }
 
     /// Replaces all profiles, events, and token ledger entries with the contents of a backup
@@ -121,13 +128,15 @@ public enum DataTransfer {
         appVersion: String,
         appBuild: String
     ) throws -> ImportResult {
-        let staged = try BackupPackage.stage(packageURL, in: workDir)
+        @Dependency(\.fileSystem) var fileSystem
+        let staged = try BackupPackage.stage(packageURL, in: workDir, fileSystem: fileSystem)
         let safetyBackup = try BackupPackage.restoreWithSafetyBackup(
             of: database,
             in: safetyBackupDirectory,
             now: now,
             appVersion: appVersion,
-            appBuild: appBuild
+            appBuild: appBuild,
+            fileSystem: fileSystem
         ) { db in
             try BackupPackage.replaceAll(with: staged, in: db)
         }

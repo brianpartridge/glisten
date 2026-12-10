@@ -31,33 +31,49 @@ public enum AutomaticBackup {
         appVersion: String,
         appBuild: String
     ) throws -> URL? {
-        guard BackupPackage.isAutomaticBackupDue(in: directory, now: now) else { return nil }
+        @Dependency(\.fileSystem) var fileSystem
+        return try writeIfDue(in: directory, now: now, fileSystem: fileSystem) { candidate in
+            try BackupPackage.write(
+                from: database, to: candidate, now: now, appVersion: appVersion, appBuild: appBuild, fileSystem: fileSystem
+            )
+        }
+    }
+
+    /// The rules of `writeIfDue(of:in:now:appVersion:appBuild:)`. `writePackage` writes the
+    /// package at the URL that it gets and returns it. Tests give a writer of fake packages.
+    static func writeIfDue(
+        in directory: URL,
+        now: Date,
+        fileSystem: any FileSystem,
+        writePackage: (URL) throws -> URL
+    ) throws -> URL? {
+        guard BackupPackage.isAutomaticBackupDue(in: directory, now: now, fileSystem: fileSystem) else { return nil }
         let backup = try BackupPackage.writeSafetyBackup(
-            of: database,
             in: directory,
             now: now,
-            appVersion: appVersion,
-            appBuild: appBuild,
             prefix: BackupPackage.automaticBackupPrefix,
-            keep: nil
+            keep: nil,
+            fileSystem: fileSystem,
+            writePackage: writePackage
         )
         let manifest: BackupManifest
         do {
-            manifest = try BackupPackage.readManifest(in: backup)
+            manifest = try BackupPackage.readManifest(in: backup, fileSystem: fileSystem)
         } catch {
             // A backup that cannot be read must not push out good ones.
-            try? FileManager.default.removeItem(at: backup)
+            try? fileSystem.removeItem(at: backup)
             throw error
         }
         guard manifest.profileCount > 0 else {
-            try FileManager.default.removeItem(at: backup)
+            try fileSystem.removeItem(at: backup)
             return nil
         }
         try? BackupPackage.pruneSafetyBackups(
             in: directory,
             keep: BackupPackage.automaticBackupLimit,
             prefix: BackupPackage.automaticBackupPrefix,
-            keeping: backup
+            keeping: backup,
+            fileSystem: fileSystem
         )
         return backup
     }
