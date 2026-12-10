@@ -1054,7 +1054,7 @@ struct SyncPauseTests {
 // MARK: - Safety backups inside the restore transaction
 
 @MainActor
-@Suite(.tags(.io), .serialized, .dependencies {
+@Suite(.tags(.io), .dependencies {
     $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
