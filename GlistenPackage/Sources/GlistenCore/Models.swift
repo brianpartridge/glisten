@@ -197,9 +197,14 @@ public enum RewardError: Error, Equatable {
 /// `tokenLedgerEntries.reason`. See `StoredEnum` for an unknown value. Nothing shows a reason,
 /// and the balance counts the amount of each entry, also an entry with an unknown reason.
 public enum TokenLedgerReason: StoredEnum, Codable, QueryBindable {
+    /// One token for each completed brush. An event added by hand in the history earns none.
     case brushSession
+    /// One token for the brush that reaches the daily goal.
     case dailyGoalBonus
+    /// One token for the brush that reaches the daily goal while the current streak is 2 days
+    /// or more.
     case streakBonus
+    /// The debit of a Streak Keeper purchase. It links to the first synthetic event.
     case streakKeeperRedemption
     /// A reason of a newer app version. Only `init(rawValue:)` makes it.
     case unknown(String)
