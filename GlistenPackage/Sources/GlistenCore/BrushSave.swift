@@ -18,6 +18,9 @@ public struct BrushSave: Equatable, Sendable {
     /// Inserts the event, reads all events of the profile, asks `TokenCalculations` for the
     /// ledger entries, and inserts them. Call it inside one write transaction, so an event with
     /// no tokens, or tokens with no event, cannot occur. The database gives the ids.
+    /// - Returns: The stored event, the stored ledger entries, and all events of the profile.
+    /// - Throws: The database error, for example a foreign key error when the profile was
+    ///   deleted. The caller then shows that the brush was not saved.
     static func write(
         _ draft: BrushingEvent.Draft,
         now: Date,

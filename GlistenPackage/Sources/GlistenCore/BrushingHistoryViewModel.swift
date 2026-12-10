@@ -120,6 +120,8 @@ public final class BrushingHistoryViewModel {
         state.activeSheet = .editEvent(event)
     }
 
+    /// Deletes the event in its own write transaction and calls `onEventsChanged`. The ledger
+    /// entries of the event stay. A failed delete is logged.
     public func deleteEvent(_ event: BrushingEvent) {
         guard activity.profile != nil else { return }
         database.write(logging: log, "The event delete failed.") { db in
@@ -128,6 +130,8 @@ public final class BrushingHistoryViewModel {
         onEventsChanged?()
     }
 
+    /// Sets the time of `existingEvent`, or inserts a new event with no tokens when it is nil.
+    /// Then it calls `onEventsChanged`. A failed write is logged.
     public func saveEvent(timestamp: Date, existingEvent: BrushingEvent?) {
         guard activity.profile != nil else { return }
         if let existingEvent {

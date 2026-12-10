@@ -26,6 +26,11 @@ extension UTType {
 
 /// The `manifest.json` file of a backup package. Format version 1 is frozen: do not change
 /// these fields or their coding keys. For a new field, add a new format version.
+///
+/// The stage of an import reads the manifest to check the hash, the counts, and the
+/// migrations. Packages that earlier app versions wrote, for example the automatic and the
+/// account change backups, must still restore. A changed field or key makes such a package
+/// fail the checks.
 public struct BackupManifest: Codable, Equatable, Sendable {
     /// The package format version. See `BackupPackage.formatVersion`.
     public var formatVersion: Int

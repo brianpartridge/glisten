@@ -126,6 +126,9 @@ public final class RewardsShopViewModel {
         )
     }
 
+    /// Buys the confirmed item in one write transaction, for example
+    /// `StreakKeeperWrites.redeem`, then shows the result and calls `onPurchaseCompleted`. A
+    /// `RewardError` or another error writes nothing and shows an error message.
     public func confirmPurchase() {
         guard let confirmation = state.confirmation else { return }
         state.confirmation = nil

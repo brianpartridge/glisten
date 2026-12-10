@@ -343,6 +343,9 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         refreshFromProfile()
     }
 
+    /// Refreshes the day-based state after a brush saved, then checks for a streak milestone
+    /// with `StreakMilestoneWrites.evaluate` in its own write transaction. That write can store
+    /// a new milestone record and show the celebration. A failed check is logged.
     public func brushingCompleted() {
         refreshFromProfile()
         checkStreakMilestone()
@@ -365,6 +368,8 @@ public final class ProfileDetailViewModel { // swiftlint:disable:this type_body_
         }
     }
 
+    /// Deletes the event in its own write transaction, then refreshes. The ledger entries of the
+    /// event stay. A failed delete is logged.
     public func deleteEvent(_ event: BrushingEvent) {
         guard activity.profile != nil else { return }
         database.write(logging: log, "The event delete failed.") { try EventWrites.delete(event.id, in: $0) }

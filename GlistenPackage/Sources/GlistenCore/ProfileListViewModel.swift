@@ -238,6 +238,7 @@ public final class ProfileListViewModel {
         profileSelected(profile)
     }
 
+    /// Opens the create sheet one time when onboarding asked for it, and clears the request.
     public func checkOnboardingCreate() {
         if navigationStore.shouldShowOnboardingCreate {
             navigationStore.shouldShowOnboardingCreate = false

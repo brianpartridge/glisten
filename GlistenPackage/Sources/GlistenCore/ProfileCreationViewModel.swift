@@ -142,6 +142,11 @@ public final class ProfileCreationViewModel: Identifiable {
     /// Saves the profile. When the user picked an album, it first asks Photos for the cloud
     /// identifier of the album and for the entries that resolve on this device. Then it writes
     /// the profile and the new album entry in one write transaction.
+    ///
+    /// After a good write it calls `onProfileCreated` with the stored profile. When a reminder
+    /// is on, it starts a task that asks for notification permission and then reschedules all
+    /// reminders. Then it closes the form. A failed write is logged. An edit of a deleted
+    /// profile writes nothing and closes the form.
     public func saveButtonTapped() async {
         guard !state.isSaving else { return }
         state.isSaving = true
@@ -208,6 +213,8 @@ public final class ProfileCreationViewModel: Identifiable {
         state.showingDeleteConfirmation = true
     }
 
+    /// Removes the reminders of the profile, deletes the profile and all its rows in one write
+    /// transaction, closes the form, and calls `onProfileDeleted`. A failed delete is logged.
     public func deleteConfirmed() {
         guard let profile = existingProfile else { return }
         notificationScheduler.removeNotifications(for: profile.id)

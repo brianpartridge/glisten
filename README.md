@@ -27,7 +27,7 @@ A parental gate protects profile settings. The product rules for tokens and rewa
 - The unit tests run on macOS 27.0 or later.
 - iPhone only, in portrait.
 
-The package downloads two Swift packages on the first build: `sqlite-data` and `swift-dependencies` from Point-Free.
+The package downloads three Swift packages on the first build: `sqlite-data`, `swift-clocks`, and `swift-dependencies` from Point-Free.
 
 ## Open and run
 

@@ -10,6 +10,7 @@ import SQLiteData
 /// transaction and names its columns. See `StreakMilestoneCalculations` for the rule.
 public enum StreakMilestoneWrites {
     /// The milestone record of the profile. Nil when the profile is not in the database.
+    /// - Throws: The database error.
     public static func record(
         for profileID: Profile.ID,
         in db: Database
@@ -25,6 +26,7 @@ public enum StreakMilestoneWrites {
 
     /// Stores the milestone record of the profile. It writes only the two record columns. A
     /// profile that is not in the database is not created.
+    /// - Throws: The database error.
     public static func setRecord(
         _ record: StreakMilestoneCalculations.Record,
         for profileID: Profile.ID,
@@ -50,6 +52,7 @@ public enum StreakMilestoneWrites {
     ///   broken streak counts as celebrated only for its days that the current streak still
     ///   holds. See `restoredStreakLength(repairedGap:currentStreakStart:calendar:)`.
     /// - Returns: The milestone to celebrate, or nil. Nil when the profile is not in the database.
+    /// - Throws: The database error.
     public static func evaluate(
         profileID: Profile.ID,
         now: Date,

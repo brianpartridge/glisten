@@ -226,11 +226,14 @@ public final class DebugMenuViewModel {
 
     // MARK: - Sync
 
+    /// Reads the iCloud account status again, then updates the sync lines. It writes nothing.
     public func viewAppeared() async {
         await syncController?.refreshAccountStatus()
         refreshSyncStatus()
     }
 
+    /// Sends the local changes and fetches the remote changes with `SyncController.syncNow()`.
+    /// The status message shows the result. It does nothing when there is no sync controller.
     public func syncNowButtonTapped() async {
         guard let syncController else { return }
         state.isSyncing = true
@@ -292,11 +295,15 @@ public final class DebugMenuViewModel {
 
     // MARK: - Actions
 
+    /// Stores the brush duration in the key-value store, or removes it for nil. The next brush
+    /// uses it.
     public func brushingDurationSelected(_ duration: TimeInterval?) {
         brushingDurationOverride.setValue(duration)
         state.brushingDuration = duration
     }
 
+    /// Stores the brush control style in the key-value store. `.legacy` removes the stored
+    /// value. The next brush uses it.
     public func brushingControlStyleSelected(_ style: BrushingControlStyle) {
         brushingControlStyleOverride.setValue(style)
         state.brushingControlStyle = style
@@ -324,6 +331,8 @@ public final class DebugMenuViewModel {
     /// Copies the profile, its album entries, and its brushing events into a new profile named
     /// "<name> COPY".
     /// The profile is read in the write transaction, so the copy has its stored values.
+    /// The copy gets no ledger entries and no milestone record. A failed copy is logged, and the
+    /// status message says so.
     public func duplicateProfileButtonTapped(id: UUID) {
         guard let row = profiles.first(where: { $0.id == id }) else { return }
         // One transaction, so a failure leaves no copy with only some of its rows.

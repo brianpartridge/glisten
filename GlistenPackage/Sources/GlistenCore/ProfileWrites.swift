@@ -12,6 +12,8 @@ import SQLiteData
 public enum ProfileWrites {
     /// Inserts a new profile, and its album entry when the user picked an album. Returns the
     /// stored profile. A draft with no id gets its id from the `uuid()` default of the id column.
+    /// - Throws: The database error. The caller's transaction then rolls back, so no profile is
+    ///   left with no album entry.
     @discardableResult
     public static func insert(
         _ profile: Profile.Draft,
@@ -32,6 +34,7 @@ public enum ProfileWrites {
     /// its stored value, also a value that changed after the edit screen opened, for example the
     /// milestone record. Returns the stored profile after the update, or nil when the profile is
     /// not in the database. A deleted profile is not created again, and it gets no album entry.
+    /// - Throws: The database error.
     public static func update(id: Profile.ID, with edit: ProfileEdit, in db: Database) throws -> Profile? {
         let updated = try Profile
             .find(id)
@@ -53,6 +56,8 @@ public enum ProfileWrites {
     }
 
     /// Deletes a profile. The foreign keys delete its events, ledger entries, and album entries.
+    /// A profile that is not in the database gives no error.
+    /// - Throws: The database error.
     public static func delete(_ id: Profile.ID, in db: Database) throws {
         try Profile.find(id).delete().execute(db)
     }

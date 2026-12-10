@@ -197,6 +197,9 @@ public final class ProfileTransferViewModel {
 
     // MARK: - Actions
 
+    /// Writes a backup package of all data into a new folder in the work folder, then opens the
+    /// file exporter. It does nothing while a restore runs. A failure removes the folder and
+    /// shows an error.
     public func backUpButtonTapped() {
         guard !state.isRestoring else { return }
         removeExportDirectory()
@@ -227,6 +230,9 @@ public final class ProfileTransferViewModel {
         state.activeDialog = .fileImporter
     }
 
+    /// Copies a picked package into the work folder and checks it, or reads a picked JSON
+    /// export. Then it asks for confirmation with the profile count of the file. It writes no
+    /// row. It does nothing while a restore runs. A failure shows an error.
     public func fileImported(result: Result<URL, Error>) {
         guard !state.isRestoring else { return }
         removePickedDirectory()
@@ -255,6 +261,10 @@ public final class ProfileTransferViewModel {
     /// Runs the confirmed restore. The restore owns the folder of the picked copy: it takes
     /// the folder from `pickedDirectory`, so no other action can remove it while the sync
     /// before the restore runs, and the cleanup removes only that folder.
+    ///
+    /// It first runs `syncBeforeRestore`. A failed sync adds a warning, and the restore still
+    /// runs. The restore writes a safety backup and replaces all rows in one write transaction.
+    /// Then it reschedules all reminders. A failed restore changes no row and shows an error.
     public func importConfirmed() async {
         guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil

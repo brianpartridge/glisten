@@ -23,6 +23,8 @@ public final class DeviceMuteMonitor {
         self.onRegisterMuteCallback = onRegisterMuteCallback
     }
 
+    /// Registers the mute callback. Only the first call registers, so each later call does
+    /// nothing.
     public func start() {
         guard !isStarted else { return }
         isStarted = true

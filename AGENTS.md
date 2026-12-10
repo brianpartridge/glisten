@@ -284,7 +284,7 @@ ViewModels (`@MainActor @Observable`, one per screen):
 - `ProfileListViewModel.swift` — Root list (rows from one `@Fetch` of the profiles and their events), profile selection (from its `@FetchAll` `profiles`), child VM creation
 - `ProfileDetailViewModel.swift` — Profile hub: today prompt, streak, token balance, Streak Keeper prompt, recent events (all from one `@Fetch` of `ProfileActivityRequest`, computed in `summary`), milestone celebration
 - `ProfileCreationViewModel.swift` — Create/edit profile form, closure-based dismiss, reminder scheduling
-- `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save. Also defines the `SoundManager` protocol, `SoundEffect`, and `FakeSoundManager`
+- `BrushingActivityViewModel.swift` — Timer, state machine, milestones, sound, photo loading, event + token save
 - `BrushingHistoryViewModel.swift` — Grouped history (from one `@Fetch` of `ProfileActivityRequest`, computed in `summary`), add/edit/delete events behind the parental gate
 - `RewardsShopViewModel.swift` — Token storefront, balance and item availability (from one `@Fetch` of `ProfileActivityRequest`, computed in `summary`), purchase confirmation
 - `ProfileTransferViewModel.swift` — Back up all data to a package, and restore from a package or a JSON export (opened from the debug menu). It shows a profile count only in its result messages, so it reads no live data. Also `GlistenBackupDocument`, the document for the file exporter
@@ -316,6 +316,7 @@ Pure logic (enum namespaces, injectable dates and calendars):
 
 Service boundaries:
 
+- `SoundManager.swift` — `SoundManager` protocol + `FakeSoundManager`, and `SoundEffect`
 - `PhotoService.swift` — `PhotoService` protocol + `FakePhotoService`, and `AlbumAvailability` (`.available`, `.notFound`, `.noAccess`)
 - `AlbumResolution.swift` — `AlbumResolver` finds the album of a profile on this device from its `profileAlbumSelections` entries, then from `profiles.selectedAlbumIdentifier` (issue #96). `AlbumSelectionChange` is a picked album and the entries it replaces
 - `EventPhotoIdentifiers.swift`, `BrushPhotoPicker.swift` — The photo of an event on this device (local identifier first, then the cloud identifier), the no-repeat rule, and the photo pick of a brush

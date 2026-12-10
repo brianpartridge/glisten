@@ -74,6 +74,10 @@ enum ExportFile {
 
 /// Export format version 2. These types are frozen: do not change their fields or coding keys.
 ///
+/// Files that earlier app versions wrote stay on devices and in the Files app, and each later
+/// version must still import them with the same values. A changed field or key makes such a
+/// file fail to import, or import with wrong values.
+///
 /// The `@Table` structs are not encoded directly, so a schema change cannot change this format
 /// by accident. For a new field, add a version 3 with its own types, and keep the version 2
 /// decoder.

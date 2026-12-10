@@ -12,6 +12,8 @@ public enum AlbumSelectionWrites {
     /// Removes the replaced entries of the profile, then inserts the new entry for the profile.
     /// It removes only entries of the same profile. The `uuid()` default of the id column gives
     /// the id of the new entry.
+    /// - Throws: The database error, for example a foreign key error when the profile is not in
+    ///   the database.
     public static func apply(_ change: AlbumSelectionChange, to profileID: Profile.ID, in db: Database) throws {
         if !change.replacedSelectionIDs.isEmpty {
             try ProfileAlbumSelection
@@ -36,6 +38,7 @@ public enum AlbumSelectionWrites {
     /// album, and has another cloud identifier. So a second run writes nothing, and an entry
     /// that is not in the database is not created.
     /// - Returns: True when the row changed.
+    /// - Throws: The database error.
     @discardableResult
     public static func setCloudIdentifier(
         _ cloudIdentifier: String,
@@ -60,6 +63,7 @@ public enum AlbumSelectionWrites {
     /// It adds it only while the profile has no entry and still has this album column, so a
     /// second run adds nothing, and a deleted profile gets no entry.
     /// - Returns: True when the entry was added.
+    /// - Throws: The database error.
     @discardableResult
     public static func insertForAlbumColumn(_ selection: ProfileAlbumSelection.Draft, in db: Database) throws -> Bool {
         let profileHasColumn = try Profile
