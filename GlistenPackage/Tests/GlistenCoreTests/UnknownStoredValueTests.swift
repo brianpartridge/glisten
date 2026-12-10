@@ -267,13 +267,21 @@ struct UnknownStoredValueWriteTests {
                     .execute(db)
                 }
             }
+            // With the unknown 5 tokens, the balance is exactly the cost. So only the read of
+            // the unknown reason can make the redemption fail.
+            try #sql("""
+                UPDATE \(TokenLedgerEntry.self) SET \(quote: "amount") = \(bind: RewardItem.streakKeeper.cost - 5)
+                WHERE \(quote: "id") = \(bind: knownEntryID.uuidString)
+                """).execute(db)
         }
 
-        #expect(throws: (any Error).self) {
+        let error = #expect(throws: (any Error).self) {
             try redeemStreakKeeper(for: unknownValueProfileID, now: testNow, calendar: testCalendar)
         }
+        #expect(!(error is RewardError))
     }
 
+    #if DEBUG_MENU
     @Test(arguments: UnknownStoredValue.profileColumns)
     func theDebugDuplicateFails(_ value: UnknownStoredValue) throws {
         try seed(value)
@@ -290,6 +298,7 @@ struct UnknownStoredValueWriteTests {
         #expect(viewModel.state.statusMessage == "The copy of Emma failed.")
         #expect(try database.read { db in try Profile.fetchCount(db) } == 1)
     }
+    #endif
 }
 
 // MARK: - Backup and import
