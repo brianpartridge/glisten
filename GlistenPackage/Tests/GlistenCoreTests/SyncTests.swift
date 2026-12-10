@@ -1616,7 +1616,8 @@ struct IDDefaultSyncTests {
 // MARK: - Unknown stored values
 
 /// A newer app version can store an enum text that this version does not know. The engine
-/// reads the full row before it sends a change. Issue #118.
+/// reads the full row before it sends a change and before it merges a remote change, so the
+/// read must keep the row and its text. Issue #118.
 @MainActor
 @Suite(.tags(.io), .serialized, .dependencies {
     $0.fileSystem = RealFileSystem()
@@ -1638,10 +1639,8 @@ struct UnknownStoredValueSyncTests {
         try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
     }
 
-    /// The decode of the row fails, so the engine reports an issue and drops the pending
-    /// change. The row never uploads, and the stored text stays.
     @Test(arguments: UnknownStoredValue.allCases)
-    func aRowWithAnUnknownValueDoesNotUpload(_ value: UnknownStoredValue) async throws {
+    func aRowWithAnUnknownValueUploadsWithItsText(_ value: UnknownStoredValue) async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         try await synced.database.write { db in try seedUnknownValueRows(value, in: db) }
@@ -1649,13 +1648,59 @@ struct UnknownStoredValueSyncTests {
         try await engine.start()
         defer { engine.stop() }
 
-        await withKnownIssue {
-            try await engine.syncChanges()
-        }
+        try await engine.syncChanges()
 
-        let unsent = try await metadata(synced).filter { !$0.hasLastKnownServerRecord }.map(\.recordType)
-        let table = value == .ledgerReason ? TokenLedgerEntry.tableName : Profile.tableName
-        #expect(unsent.contains(table))
+        let records = try await metadata(synced)
+        #expect(records.count == 4)
+        #expect(records.allSatisfy { $0.hasLastKnownServerRecord })
         #expect(try await synced.database.read { db in try value.storedTexts(in: db) }.contains(value.text))
+    }
+
+    /// A test cannot put a record from another device into the mock container. So the row
+    /// uploads, the local data is removed, and the fetch brings the record back as a remote
+    /// record. The engine stores the text, and the read keeps it.
+    @Test(arguments: UnknownStoredValue.allCases)
+    func aRemoteRecordWithAnUnknownValueIsStoredAndRead(_ value: UnknownStoredValue) async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try await synced.database.write { db in try seedUnknownValueRows(value, in: db) }
+        let engine = try makeEngine(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        try await engine.syncChanges()
+        try await engine.deleteLocalData()
+        #expect(try await synced.database.read { db in try Profile.fetchCount(db) } == 0)
+
+        try await engine.syncChanges()
+
+        let (profiles, entries) = try await synced.database.read { db in
+            (try Profile.all.fetchAll(db), try TokenLedgerEntry.order(by: \.amount).fetchAll(db))
+        }
+        #expect(profiles == [value.expectedProfile])
+        #expect(entries.map(\.reason) == [value.expectedChangedReason, .brushSession])
+    }
+
+    /// A local edit of another column, as on an older device, sends the row with the same text.
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func anEditOfAnotherColumnSendsTheSameText(_ value: UnknownStoredValue) async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try await synced.database.write { db in try seedUnknownValueRows(value, in: db) }
+        let engine = try makeEngine(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+        try await engine.syncChanges()
+
+        try await synced.database.write { db in
+            try Profile.find(unknownValueProfileID).update { $0.name = "Emma Rose" }.execute(db)
+        }
+        try await engine.syncChanges()
+        try await engine.deleteLocalData()
+        try await engine.syncChanges()
+
+        let profiles = try await synced.database.read { db in try Profile.all.fetchAll(db) }
+        var expected = value.expectedProfile
+        expected.name = "Emma Rose"
+        #expect(profiles == [expected])
     }
 }

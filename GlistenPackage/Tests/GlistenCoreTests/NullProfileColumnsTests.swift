@@ -123,16 +123,18 @@ struct NullProfileColumnsTests {
         #expect(setAfter == setBefore)
     }
 
+    /// An unknown text is not NULL. It keeps its text (issue #118).
     @Test
-    func unknownValueStillThrows() throws {
+    func unknownValueKeepsItsText() throws {
         try database.write { db in
             try insertNullProfile(id: nullID, in: db)
             try #sql("UPDATE \(Profile.self) SET \"imageRevealStyle\" = 'Sparkles'").execute(db)
         }
 
-        #expect(throws: UnknownRawValueError(type: "ImageRevealStyle")) {
-            try database.read { db in try Profile.all.fetchAll(db) }
-        }
+        let profile = try #require(try database.read { db in try Profile.all.fetchAll(db) }.first)
+
+        #expect(profile.imageRevealStyle == .unknown("Sparkles"))
+        #expect(profile.tintColor == .blue)
     }
 
     @Test(.tags(.io))

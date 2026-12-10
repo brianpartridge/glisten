@@ -64,8 +64,9 @@ extension RevealEffect {
 
 extension ImageRevealStyle {
     /// The effect for this style. This is the only `switch` on the style in the reveal code.
+    /// A style of a newer app version shows the effect of `ImageRevealStyle.fallback`.
     @MainActor var effect: any RevealEffect {
-        switch self {
+        switch resolved {
         case .fade: FadeRevealEffect()
         case .blur: BlurRevealEffect()
         case .pixelate: PixelateRevealEffect()
@@ -76,6 +77,7 @@ extension ImageRevealStyle {
         case .flip: FlipRevealEffect()
         case .slidingTiles: SlidingTileRevealEffect()
         case .puzzlePieces: PuzzlePieceRevealEffect()
+        case .unknown: BubblesRevealEffect()
         }
     }
 }
