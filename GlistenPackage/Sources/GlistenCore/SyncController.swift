@@ -166,12 +166,15 @@ public final class SyncController {
     public private(set) var engine: SyncEngine?
     /// Why the sync engine did not start. The app keeps working without sync.
     public private(set) var startError: String?
+    /// The last account change of this launch and the choice of the parent. The debug menu
+    /// shows it.
     public private(set) var lastAccountChange: AccountChange?
     /// The time when the engine last went from synchronizing to not synchronizing.
     public private(set) var lastSyncEnded: Date?
     /// The time when the engine last went from fetching to not fetching. A send alone does not
     /// set it. The photo identifier backfill waits for the first one (issue #96).
     public private(set) var lastFetchEnded: Date?
+    /// True while the engine sends or fetches changes.
     public private(set) var isSynchronizing = false
     /// The iCloud account status, for example "Available". Nil until the first check.
     public private(set) var accountStatus: String?
@@ -183,6 +186,7 @@ public final class SyncController {
     public var isAccountChangeParentalGatePresented = false
     @ObservationIgnored private var didPassAccountChangeParentalGate = false
 
+    /// The folder of the account change backups. These backups are never pruned.
     public let accountChangeBackupDirectory: URL
     private let appVersion: String
     private let appBuild: String
@@ -193,6 +197,8 @@ public final class SyncController {
     /// The database that the engine syncs. The account change backup copies it.
     @ObservationIgnored private var database: (any DatabaseWriter)?
 
+    /// Makes a controller with no engine. Call `start(database:metadatabaseAttachment:)` to make
+    /// and start the engine. `appVersion` and `appBuild` go into the account change backups.
     public init(
         accountChangeBackupDirectory: URL = SyncController.defaultAccountChangeBackupDirectory,
         appVersion: String,
@@ -276,7 +282,8 @@ public final class SyncController {
         engine?.isRunning ?? false
     }
 
-    /// Sends local changes, then fetches remote changes. Throws when sync is not running.
+    /// Sends local changes, then fetches remote changes. Throws
+    /// `SyncControllerError.notRunning` when sync is not running, or the error of the engine.
     ///
     /// A stopped engine returns from `syncChanges()` with no send and no fetch, so it throws
     /// here. Then the caller does not report a sync that did not happen.
@@ -322,7 +329,7 @@ public final class SyncController {
     }
 
     /// Reads the iCloud account status. Only the live app asks CloudKit. Other contexts set
-    /// "Not checked".
+    /// "Not checked". A failed check sets "Error:" and the reason. It never throws.
     public func refreshAccountStatus() async {
         @Dependency(\.context) var context
         guard context == .live else {

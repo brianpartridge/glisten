@@ -13,6 +13,10 @@ import Synchronization
 /// previews get a new, empty `FakeFileSystem`, so a test writes no file unless it sets
 /// `RealFileSystem`. SQLite opens its own files, so `VACUUM INTO`, the page copy, and the open
 /// of a staged copy always need a real file. See "Backup packages" in AGENTS.md.
+///
+/// A conformer must be safe to call from any thread, because the safety backup runs on the
+/// database queue. A requirement that throws gives the error of the file operation and leaves
+/// the caller to stop or to log it.
 public protocol FileSystem: Sendable {
     /// True when an item is at `url`. A symbolic link is followed.
     func fileExists(at url: URL) -> Bool

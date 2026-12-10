@@ -11,11 +11,19 @@ import Synchronization
 ///
 /// Reach it with `@Dependency(\.keyValueStore)`. The live value is `RealKeyValueStore`.
 /// Tests and previews get a fresh, empty `FakeKeyValueStore`, so they never touch real defaults.
+///
+/// A conformer must be safe to call from any thread, because a migration reads it on the
+/// database queue. No requirement throws or reports a failure.
 public protocol KeyValueStore: Sendable {
+    /// The data stored for `key`, or `nil` when the key has no data value.
     func data(forKey key: String) -> Data?
+    /// The integer stored for `key`, or 0 when the key has no integer value.
     func integer(forKey key: String) -> Int
+    /// Stores `value` for `key`. A `nil` value removes the key.
     func set(_ value: Data?, forKey key: String)
+    /// Stores `value` for `key`.
     func set(_ value: Int, forKey key: String)
+    /// Removes the value of `key`. It does nothing when the key has no value.
     func removeValue(forKey key: String)
 }
 

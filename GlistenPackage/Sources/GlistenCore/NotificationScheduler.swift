@@ -15,13 +15,30 @@ public enum TestNotificationResult: Equatable, Sendable {
     case failed(String)
 }
 
+/// The reminder boundary. `RealNotificationScheduler` conforms in the app. Tests and previews
+/// use `FakeNotificationScheduler`.
+///
+/// Each requirement runs on the main actor and never throws. A conformer must not use
+/// `UNUserNotificationCenter` outside the app, because it crashes on macOS with no app.
 @MainActor
 public protocol NotificationScheduler: AnyObject {
+    /// Removes all pending reminders, then adds one repeating reminder for each enabled
+    /// morning or evening reminder of each profile in `profiles`.
+    ///
+    /// `profiles` must hold every profile, because a profile that is not in the list loses its
+    /// reminders. A reminder is never skipped because of a recent brush. Each reminder carries
+    /// the deep link of its profile in `userInfo["url"]`. A failed add is not reported.
     func rescheduleAll(profiles: [Profile])
+    /// Removes the pending morning and evening reminders of one profile. It changes no other
+    /// profile.
     func removeNotifications(for profileId: UUID)
+    /// Asks the user for permission to show alerts, sounds, and badges, but only when the user
+    /// did not answer before. So a denial is never asked again. Returns true when reminders can
+    /// show, and false after a denial or a failed request.
     func requestPermissionIfNeeded() async -> Bool
     /// Asks for permission, then shows one evening reminder for the profile a few seconds later.
-    /// The debug menu uses it to check reminders by hand.
+    /// The debug menu uses it to check reminders by hand. Gives `.permissionDenied` with no
+    /// permission, and `.failed` with the reason when the add fails.
     func scheduleTestNotification(profileId: UUID, profileName: String) async -> TestNotificationResult
 }
 

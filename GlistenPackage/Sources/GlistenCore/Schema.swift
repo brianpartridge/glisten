@@ -356,6 +356,16 @@ public func bootstrapGlisten(syncController: SyncController? = nil) throws {
 
 // MARK: - Legacy decoder (frozen against future Profile changes)
 
+/// One profile in the JSON of the app versions before SQLite.
+///
+/// This type is frozen. Do not change its fields or its coding keys. Two readers decode data
+/// that old app versions wrote, and that data never changes:
+/// - The second migration reads the `brushing.profiles` value from the key-value store one time.
+///   A device that updates from a very old version still has it.
+/// - The import of a legacy export file, a bare JSON array of profiles.
+///
+/// The `@Table` structs change with the schema, so they cannot decode old data. A change here
+/// makes old data fail to decode, or decode with wrong values.
 struct LegacyProfile: Codable {
     let id: UUID
     var name: String
@@ -422,12 +432,14 @@ struct LegacyProfile: Codable {
     }
 }
 
+/// One brushing event in the legacy JSON. Frozen for the same reason as `LegacyProfile`.
 struct LegacyBrushingEvent: Codable {
     let id: UUID
     var timestamp: Date
     var photoLocalIdentifier: String?
 }
 
+/// The reminder settings in the legacy JSON. Frozen for the same reason as `LegacyProfile`.
 struct LegacyBrushingReminder: Codable {
     var morningEnabled: Bool
     var morningHour: Int

@@ -12,6 +12,8 @@ import SQLiteData
 public enum EventWrites {
     /// Inserts a new event and returns the stored row. A draft with no id gets its id from the
     /// `uuid()` default of the id column.
+    /// - Throws: The database error, for example a foreign key error when the profile is not in
+    ///   the database.
     @discardableResult
     public static func insert(_ event: BrushingEvent.Draft, in db: Database) throws -> BrushingEvent {
         let row = try BrushingEvent.insert { event }.returning(\.self).fetchOne(db)
@@ -23,6 +25,7 @@ public enum EventWrites {
 
     /// Sets the time of an event. The history edit owns only this column. An event that is
     /// not in the database is not created.
+    /// - Throws: The database error.
     public static func setTimestamp(_ timestamp: Date, of id: BrushingEvent.ID, in db: Database) throws {
         try BrushingEvent.find(id).update { $0.timestamp = timestamp }.execute(db)
     }
@@ -32,6 +35,7 @@ public enum EventWrites {
     /// `localIdentifier` and has another cloud identifier. So a second run writes nothing, and
     /// an event that is not in the database is not created.
     /// - Returns: True when the row changed.
+    /// - Throws: The database error.
     @discardableResult
     public static func setPhotoCloudIdentifier(
         _ cloudIdentifier: String,
@@ -48,7 +52,10 @@ public enum EventWrites {
         return !changed.isEmpty
     }
 
-    /// Deletes an event. The foreign key sets the link of its ledger entries to NULL.
+    /// Deletes an event. The foreign key sets the link of its ledger entries to NULL. The ledger
+    /// entries stay, so the tokens of the event stay. An event that is not in the database gives
+    /// no error.
+    /// - Throws: The database error.
     public static func delete(_ id: BrushingEvent.ID, in db: Database) throws {
         try BrushingEvent.find(id).delete().execute(db)
     }

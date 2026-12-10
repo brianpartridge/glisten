@@ -9,56 +9,6 @@ import Foundation
 import SQLiteData
 import SwiftUI
 
-@MainActor
-public protocol SoundManager: AnyObject {
-    func preloadSounds()
-    func playSound(_ sound: SoundEffect)
-    func startBackgroundMusic()
-    func stopBackgroundMusic()
-    func pauseBackgroundMusic()
-    func resumeBackgroundMusic()
-}
-
-public enum SoundEffect: String, Sendable {
-    case countdownTick = "countdown_tick"
-    case brushingStart = "brushing_start"
-    case quarterComplete = "quarter_complete"
-    case halfComplete = "half_complete"
-    case threeQuarterComplete = "three_quarter_complete"
-    case completed = "completed"
-}
-
-/// A `SoundManager` that plays nothing and records each call, for tests and previews.
-@MainActor
-public final class FakeSoundManager: SoundManager {
-    public enum Call: Equatable, Sendable {
-        case preloadSounds
-        case playSound(SoundEffect)
-        case startBackgroundMusic
-        case stopBackgroundMusic
-        case pauseBackgroundMusic
-        case resumeBackgroundMusic
-    }
-
-    public private(set) var calls: [Call] = []
-
-    /// The sound effects played, in order.
-    public var playedSounds: [SoundEffect] {
-        calls.compactMap {
-            if case .playSound(let sound) = $0 { return sound }
-            return nil
-        }
-    }
-
-    public init() {}
-    public func preloadSounds() { calls.append(.preloadSounds) }
-    public func playSound(_ sound: SoundEffect) { calls.append(.playSound(sound)) }
-    public func startBackgroundMusic() { calls.append(.startBackgroundMusic) }
-    public func stopBackgroundMusic() { calls.append(.stopBackgroundMusic) }
-    public func pauseBackgroundMusic() { calls.append(.pauseBackgroundMusic) }
-    public func resumeBackgroundMusic() { calls.append(.resumeBackgroundMusic) }
-}
-
 /// The app services that each `BrushingActivityViewModel` gets. The app target supplies the
 /// real sound manager and UIKit closures. The defaults are fakes for tests and previews.
 @MainActor
@@ -248,6 +198,8 @@ public final class BrushingActivityViewModel {
 
     // MARK: - Actions
 
+    /// Preloads the sounds, keeps the screen on, starts the countdown, and starts to watch for
+    /// the app going to the background, which pauses the brush.
     public func viewAppeared() {
         soundManager.preloadSounds()
         onSetIdleTimerDisabled?(true)
@@ -261,6 +213,8 @@ public final class BrushingActivityViewModel {
         }
     }
 
+    /// Stops the timer and the music, lets the screen turn off, and stops the background watch.
+    /// An incomplete brush is not saved.
     public func viewDisappeared() {
         stopTimer()
         onSetIdleTimerDisabled?(false)
@@ -272,6 +226,8 @@ public final class BrushingActivityViewModel {
         }
     }
 
+    /// Pauses or continues the brush, its timer, and its music. It does nothing outside
+    /// `.brushing`. A brush that reached its duration completes and is saved.
     public func pauseButtonTapped() {
         togglePause()
     }
@@ -296,6 +252,9 @@ public final class BrushingActivityViewModel {
         }
     }
 
+    /// Reads the events and album entries of the profile, asks for photo access, picks a photo,
+    /// and loads it. Then it maps the cloud identifier of the photo for the event. It writes
+    /// nothing. With no album or no photo, `state.photoStatus` becomes `.unavailable`.
     public func loadPhoto() async {
         let data = await loadPhotoData()
         backgroundImageData = data
@@ -344,6 +303,10 @@ public final class BrushingActivityViewModel {
     /// The view model calls this itself each time it changes the brushing state. A view can
     /// still forward `onChange(of: state.brushingState)` here: a call for a state that is
     /// already handled as `.completed` does nothing, so a brush is never saved two times.
+    ///
+    /// On `.completed` it saves the event and its tokens with `BrushSave.write` in one write
+    /// transaction, reschedules the reminders, and calls `onBrushingCompleted`. A failed save
+    /// is logged and sets `state.saveFailed`, and it calls nothing.
     public func handleBrushingStateChange(oldValue: BrushingState, newValue: BrushingState) {
         if newValue == .completed, handledBrushingState == .completed { return }
         handledBrushingState = newValue

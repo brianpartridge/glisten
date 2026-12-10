@@ -43,6 +43,7 @@ public final class ReminderSync {
     /// True between `appBecameActive()` and `appEnteredBackground()`.
     private(set) var isInForeground = false
 
+    /// Reads the profiles one time for the base fingerprint. It schedules nothing.
     public init(notificationScheduler: any NotificationScheduler) {
         self.notificationScheduler = notificationScheduler
         fingerprint = Fingerprint(profiles)

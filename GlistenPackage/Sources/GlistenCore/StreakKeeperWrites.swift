@@ -6,7 +6,8 @@
 import Foundation
 import SQLiteData
 
-/// The Streak Keeper purchase.
+/// The Streak Keeper purchase. The function runs inside the caller's write transaction and
+/// names its columns.
 public enum StreakKeeperWrites {
     /// The result of a redeem, computed in its transaction.
     public struct Redemption: Equatable, Sendable {
@@ -29,6 +30,10 @@ public enum StreakKeeperWrites {
     /// is linked to the first synthetic event. The database gives the ids. `log` is an argument,
     /// because this runs on the database queue. Returns the opportunity that was repaired and
     /// whether the gap day is now complete, so the caller needs no read after the write.
+    ///
+    /// - Throws: `RewardError.streakKeeperNotEligible` when there is no gap to repair,
+    ///   `RewardError.insufficientTokens` when the balance is less than the cost, or the
+    ///   database error. It writes nothing before it throws a `RewardError`.
     @discardableResult
     public static func redeem(
         for profileID: Profile.ID,
