@@ -404,7 +404,7 @@ struct PhotoIdentifierBackfillTests {
         #expect(await runner.appBecameActive() == 0)
     }
 
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func appBecameActiveRunsTheBackfill() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }

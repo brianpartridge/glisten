@@ -469,7 +469,7 @@ struct ProfileDetailViewModelRewardsShopTests {
         )
     }
 
-    @Test func restoreReadsTheEventsAgain() async throws {
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem())) func restoreReadsTheEventsAgain() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
         let profile = try #require(insertProfile(Profile.Draft(name: "Emma", birthday: testNow)))

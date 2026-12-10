@@ -20,7 +20,8 @@ private enum Fixed {
 }
 
 @MainActor
-@Suite(.dependencies {
+@Suite(.tags(.io), .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar

@@ -9,9 +9,6 @@ import Foundation
 import SQLiteData
 import UniformTypeIdentifiers
 
-// Too long. A later PR splits it. AGENTS.md "Lint" lists each such file.
-// swiftlint:disable file_length
-
 // MARK: - File type
 
 extension UTType {
@@ -107,8 +104,9 @@ public enum BackupPackageError: Error, LocalizedError, Equatable {
 /// A package is a folder that holds `Glisten.sqlite`, a copy of the main database, and
 /// `manifest.json`. A backup of a database writer uses `VACUUM INTO`. A safety backup inside
 /// a restore transaction uses the SQLite online backup API. The manifest is written last, so
-/// a package with no manifest is not complete.
-public enum BackupPackage { // swiftlint:disable:this type_body_length
+/// a package with no manifest is not complete. `BackupRetention.swift` holds the safety
+/// backups, the automatic backups, and the prune.
+public enum BackupPackage {
     public static let formatVersion = 1
     public static let pathExtension = "glistenbackup"
     public static let databaseFilename = "Glisten.sqlite"
@@ -154,24 +152,6 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         return "Glisten-\(formatter.string(from: date)).\(pathExtension)"
     }
 
-    /// For example `Glisten-Pre-Import-2026-11-10T10-40-00.000Z.glistenbackup`. The time is in
-    /// UTC with milliseconds, so the names sort in time order.
-    static func safetyBackupFilename(for date: Date, prefix: String = safetyBackupPrefix) -> String {
-        let stamp = ExportV2.dateString(from: date).replacingOccurrences(of: ":", with: "-")
-        return "\(prefix)\(stamp).\(pathExtension)"
-    }
-
-    /// The time in a name from `safetyBackupFilename(for:prefix:)`, or nil for another name.
-    static func backupDate(fromFilename name: String, prefix: String) -> Date? {
-        let suffix = ".\(pathExtension)"
-        guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return nil }
-        let stamp = name.dropFirst(prefix.count).dropLast(suffix.count)
-        guard let separator = stamp.firstIndex(of: "T") else { return nil }
-        let day = stamp[..<separator]
-        let time = stamp[separator...].replacingOccurrences(of: "-", with: ":")
-        return ExportV2.date(from: day + time)
-    }
-
     // MARK: Write
 
     /// Writes a backup of `database` to a new package at `packageURL`, with `VACUUM INTO`.
@@ -184,9 +164,10 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         to packageURL: URL,
         now: Date,
         appVersion: String,
-        appBuild: String
+        appBuild: String,
+        fileSystem: any FileSystem
     ) throws -> URL {
-        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
+        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild, fileSystem: fileSystem) { databaseURL in
             // GRDB call: SQLiteData and StructuredQueries have no `VACUUM INTO`.
             try database.vacuum(into: databaseURL.path)
         }
@@ -209,9 +190,10 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         to packageURL: URL,
         now: Date,
         appVersion: String,
-        appBuild: String
+        appBuild: String,
+        fileSystem: any FileSystem
     ) throws -> URL {
-        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild) { databaseURL in
+        try write(to: packageURL, now: now, appVersion: appVersion, appBuild: appBuild, fileSystem: fileSystem) { databaseURL in
             let copy = try DatabaseQueue(path: databaseURL.path)
             do {
                 // GRDB calls: SQLiteData has no online backup API. The backup must run
@@ -229,11 +211,10 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
             }
             // The switch to the rollback journal checkpoints the WAL file and deletes it, but
             // SQLite can leave the shared memory file. No connection is open, so remove both.
-            let fileManager = FileManager.default
             for suffix in ["-wal", "-shm"] {
                 let url = URL(filePath: databaseURL.path + suffix)
-                if fileManager.fileExists(atPath: url.path) {
-                    try fileManager.removeItem(at: url)
+                if fileSystem.fileExists(at: url) {
+                    try fileSystem.removeItem(at: url)
                 }
             }
         }
@@ -246,10 +227,10 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         now: Date,
         appVersion: String,
         appBuild: String,
+        fileSystem: any FileSystem,
         copyDatabase: (URL) throws -> Void
     ) throws -> URL {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: packageURL, withIntermediateDirectories: false)
+        try fileSystem.createDirectory(at: packageURL, withIntermediateDirectories: false)
         do {
             let databaseURL = packageURL.appending(path: databaseFilename)
             try copyDatabase(databaseURL)
@@ -278,15 +259,14 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
                 brushingEventCount: facts.events,
                 tokenLedgerEntryCount: facts.entries,
                 databaseFilename: databaseFilename,
-                databaseSHA256: try sha256(of: databaseURL)
+                databaseSHA256: try sha256(of: databaseURL, fileSystem: fileSystem)
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(manifest)
-                .write(to: packageURL.appending(path: manifestFilename), options: .atomic)
+            try fileSystem.write(encoder.encode(manifest), to: packageURL.appending(path: manifestFilename))
             return packageURL
         } catch {
-            try? fileManager.removeItem(at: packageURL)
+            try? fileSystem.removeItem(at: packageURL)
             throw error
         }
     }
@@ -298,27 +278,29 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
     /// The database is copied into a new folder in `workDir`, checked, migrated to the current
     /// schema, and read. The copy is removed before this function returns. Never open the copy
     /// with a `SyncEngine`.
-    static func stage(_ packageURL: URL, in workDir: URL) throws -> StagedBackup { // swiftlint:disable:this function_body_length
-        let manifest = try readManifest(in: packageURL)
+    static func stage( // swiftlint:disable:this function_body_length
+        _ packageURL: URL,
+        in workDir: URL,
+        fileSystem: any FileSystem
+    ) throws -> StagedBackup {
+        let manifest = try readManifest(in: packageURL, fileSystem: fileSystem)
 
-        let fileManager = FileManager.default
         let stagingDir = workDir.appending(path: "Staged-\(UUID().uuidString)")
-        try fileManager.createDirectory(at: stagingDir, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: stagingDir) }
+        try fileSystem.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        defer { try? fileSystem.removeItem(at: stagingDir) }
 
         let sourceURL = packageURL.appending(path: databaseFilename)
         let stagedURL = stagingDir.appending(path: databaseFilename)
-        guard fileManager.fileExists(atPath: sourceURL.path) else {
+        guard fileSystem.fileExists(at: sourceURL) else {
             throw BackupPackageError.damaged("It has no database.")
         }
         // `copyItem` keeps a symbolic link. A linked database would let the checks and the
         // migration below change the file that the link points to. Accept only a regular file.
-        let sourceValues = try sourceURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
-        guard sourceValues.isSymbolicLink != true, sourceValues.isRegularFile == true else {
+        guard try fileSystem.isRegularFile(at: sourceURL) else {
             throw BackupPackageError.damaged("Its database is not a regular file.")
         }
-        try fileManager.copyItem(at: sourceURL, to: stagedURL)
-        guard try sha256(of: stagedURL) == manifest.databaseSHA256.lowercased() else {
+        try fileSystem.copyItem(at: sourceURL, to: stagedURL)
+        guard try sha256(of: stagedURL, fileSystem: fileSystem) == manifest.databaseSHA256.lowercased() else {
             throw BackupPackageError.checksumMismatch
         }
 
@@ -370,14 +352,11 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
     }
 
     /// Decodes the manifest. A newer format version is reported before other fields are read.
-    static func readManifest(in packageURL: URL) throws -> BackupManifest {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: packageURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue
-        else {
+    static func readManifest(in packageURL: URL, fileSystem: any FileSystem) throws -> BackupManifest {
+        guard fileSystem.directoryExists(at: packageURL) else {
             throw BackupPackageError.notABackup
         }
-        guard let data = try? Data(contentsOf: packageURL.appending(path: manifestFilename)) else {
+        guard let data = try? fileSystem.contents(of: packageURL.appending(path: manifestFilename)) else {
             throw BackupPackageError.notABackup
         }
         guard let header = try? JSONDecoder().decode(VersionHeader.self, from: data) else {
@@ -483,8 +462,8 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
         )
     }
 
-    static func sha256(of url: URL) throws -> String {
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+    static func sha256(of url: URL, fileSystem: any FileSystem) throws -> String {
+        let data = try fileSystem.contents(of: url)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -538,187 +517,6 @@ public enum BackupPackage { // swiftlint:disable:this type_body_length
             ),
             in: db
         )
-    }
-
-    // MARK: Safety backups
-
-    /// Writes a safety backup of `database` into `directory`, then keeps only the newest
-    /// `keep` backups with the same prefix. A `keep` of nil prunes nothing.
-    ///
-    /// Throws `safetyBackupFailed` if the backup cannot be written. Then the caller must not
-    /// change the database.
-    static func writeSafetyBackup(
-        of database: any DatabaseWriter,
-        in directory: URL,
-        now: Date,
-        appVersion: String,
-        appBuild: String,
-        prefix: String = safetyBackupPrefix,
-        keep: Int? = safetyBackupLimit
-    ) throws -> URL {
-        try writeSafetyBackup(in: directory, now: now, prefix: prefix, keep: keep) { candidate in
-            try write(from: database, to: candidate, now: now, appVersion: appVersion, appBuild: appBuild)
-        }
-    }
-
-    /// Writes a safety backup of the main database of `db` into `directory`, with the same
-    /// names and pruning as `writeSafetyBackup(of:in:now:appVersion:appBuild:prefix:keep:)`.
-    ///
-    /// Call it inside the restore transaction, before the restore writes. Then no other write
-    /// can commit between the backup and the restore. If the restore throws, the transaction
-    /// rolls back and the backup file stays.
-    static func writeSafetyBackup(
-        of db: Database,
-        in directory: URL,
-        now: Date,
-        appVersion: String,
-        appBuild: String,
-        prefix: String = safetyBackupPrefix,
-        keep: Int? = safetyBackupLimit
-    ) throws -> URL {
-        try writeSafetyBackup(in: directory, now: now, prefix: prefix, keep: keep) { candidate in
-            try write(from: db, to: candidate, now: now, appVersion: appVersion, appBuild: appBuild)
-        }
-    }
-
-    /// Writes a safety backup of the committed data into `directory`, then runs `restore`,
-    /// both in one write transaction on the writer connection. Returns the backup URL.
-    ///
-    /// The transaction is `DEFERRED`. GRDB starts a plain `write` with `BEGIN IMMEDIATE`, and
-    /// the SQLite backup API returns `SQLITE_BUSY` while its source is in a write transaction.
-    /// A deferred transaction takes no write lock until its first write, so the backup can run
-    /// first. GRDB runs all writes on this one connection, one at a time, so no other write
-    /// can commit between the backup and the restore. A backup after the first write of the
-    /// transaction fails, so the backup can never hold restored rows.
-    ///
-    /// If the backup fails, nothing changes. If `restore` throws, the transaction rolls back
-    /// and the backup file stays.
-    static func restoreWithSafetyBackup(
-        of database: any DatabaseWriter,
-        in directory: URL,
-        now: Date,
-        appVersion: String,
-        appBuild: String,
-        restore: (Database) throws -> Void
-    ) throws -> URL {
-        // GRDB calls: `write` begins `IMMEDIATE`, and SQLiteData has no deferred
-        // transaction. See the reason above.
-        try database.writeWithoutTransaction { db in
-            var safetyBackup: URL?
-            try db.inTransaction(.deferred) {
-                safetyBackup = try writeSafetyBackup(
-                    of: db,
-                    in: directory,
-                    now: now,
-                    appVersion: appVersion,
-                    appBuild: appBuild
-                )
-                try restore(db)
-                return .commit
-            }
-            guard let safetyBackup else {
-                throw BackupPackageError.safetyBackupFailed("The restore did not run.")
-            }
-            return safetyBackup
-        }
-    }
-
-    private static func writeSafetyBackup(
-        in directory: URL,
-        now: Date,
-        prefix: String,
-        keep: Int?,
-        writePackage: (URL) throws -> URL
-    ) throws -> URL {
-        let fileManager = FileManager.default
-        let packageURL: URL
-        do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            // Two imports in one millisecond would have the same name. Move the time forward,
-            // so the names stay in time order.
-            var date = now
-            var candidate = directory.appending(path: safetyBackupFilename(for: date, prefix: prefix))
-            while fileManager.fileExists(atPath: candidate.path) {
-                date = date.addingTimeInterval(0.001)
-                candidate = directory.appending(path: safetyBackupFilename(for: date, prefix: prefix))
-            }
-            packageURL = try writePackage(candidate)
-        } catch {
-            throw BackupPackageError.safetyBackupFailed(error.localizedDescription)
-        }
-        if let keep {
-            try? pruneSafetyBackups(in: directory, keep: keep, prefix: prefix, keeping: packageURL)
-        }
-        return packageURL
-    }
-
-    /// Removes the oldest backups with `prefix` in `directory`, so only `keep` stay. Other
-    /// files are not touched.
-    ///
-    /// `newest` is never removed, and it uses one of the `keep` places. A clock that moved back
-    /// gives the new backup an older name, and a sort by name alone would remove it.
-    ///
-    /// Only complete packages use the `keep` places. An incomplete package, from an
-    /// interrupted write, is not counted, so it cannot push a complete backup out. It is
-    /// removed, because it cannot be restored.
-    static func pruneSafetyBackups(
-        in directory: URL,
-        keep: Int,
-        prefix: String = safetyBackupPrefix,
-        keeping newest: URL? = nil
-    ) throws {
-        let fileManager = FileManager.default
-        let keptName = newest?.lastPathComponent
-        let others = try backupNames(in: directory, prefix: prefix).filter { $0 != keptName }
-        var complete: [String] = []
-        for name in others {
-            if isComplete(directory.appending(path: name)) {
-                complete.append(name)
-            } else {
-                try fileManager.removeItem(at: directory.appending(path: name))
-            }
-        }
-        let othersToKeep = max(0, keep - (keptName == nil ? 0 : 1))
-        for name in complete.dropFirst(othersToKeep) {
-            try fileManager.removeItem(at: directory.appending(path: name))
-        }
-    }
-
-    /// The names of the backups with `prefix` in `directory`, newest first. An empty list when
-    /// the folder does not exist.
-    static func backupNames(in directory: URL, prefix: String) throws -> [String] {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: directory.path) else { return [] }
-        return try fileManager.contentsOfDirectory(atPath: directory.path)
-            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(".\(pathExtension)") }
-            .sorted(by: >)
-    }
-
-    // MARK: Automatic backups
-
-    /// True when `directory` has no automatic backup that is newer than
-    /// `automaticBackupInterval` before `now`.
-    ///
-    /// Only a complete package counts: it has a valid manifest and a database file. A package
-    /// that an interrupted write left has no manifest. A name with a time after `now` does not
-    /// count either, so a wrong clock cannot stop the backups for days.
-    static func isAutomaticBackupDue(in directory: URL, now: Date) -> Bool {
-        let names = (try? backupNames(in: directory, prefix: automaticBackupPrefix)) ?? []
-        let newest = names
-            .compactMap { name in
-                backupDate(fromFilename: name, prefix: automaticBackupPrefix).map { (name: name, date: $0) }
-            }
-            .filter { $0.date <= now }
-            .sorted { $0.date > $1.date }
-            .first { isComplete(directory.appending(path: $0.name)) }
-        guard let newest else { return true }
-        return now.timeIntervalSince(newest.date) >= automaticBackupInterval
-    }
-
-    /// True when the package has a valid manifest and its database file.
-    static func isComplete(_ packageURL: URL) -> Bool {
-        guard (try? readManifest(in: packageURL)) != nil else { return false }
-        return FileManager.default.fileExists(atPath: packageURL.appending(path: databaseFilename).path)
     }
 }
 

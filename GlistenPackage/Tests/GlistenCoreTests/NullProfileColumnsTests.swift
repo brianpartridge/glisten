@@ -135,7 +135,7 @@ struct NullProfileColumnsTests {
         }
     }
 
-    @Test
+    @Test(.tags(.io))
     func backupWithNullColumnsStagesAndRestores() throws {
         let folder = try TemporaryDirectory()
         defer { folder.remove() }
@@ -145,11 +145,12 @@ struct NullProfileColumnsTests {
             to: folder.url.appending(path: "Null.glistenbackup"),
             now: testNow,
             appVersion: "1.0",
-            appBuild: "1"
+            appBuild: "1",
+            fileSystem: RealFileSystem()
         )
         try database.write { db in try Profile.delete().execute(db) }
 
-        let staged = try BackupPackage.stage(package, in: folder.url)
+        let staged = try BackupPackage.stage(package, in: folder.url, fileSystem: RealFileSystem())
         try database.write { db in try BackupPackage.replaceAll(with: staged, in: db) }
 
         let profile = try #require(staged.profiles.first)

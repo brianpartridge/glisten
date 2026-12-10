@@ -56,7 +56,8 @@ private struct SyncedDatabase {
 // MARK: - Schema rules
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -231,7 +232,8 @@ struct SyncSchemaTests {
 // MARK: - Sync controller
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -284,7 +286,7 @@ struct SyncControllerTests {
         let backup = try #require(change.backupURL)
         #expect(backup.deletingLastPathComponent().lastPathComponent == "Account Change Backups")
         #expect(backup.lastPathComponent.hasPrefix(BackupPackage.accountChangeBackupPrefix))
-        let manifest = try BackupPackage.readManifest(in: backup)
+        let manifest = try BackupPackage.readManifest(in: backup, fileSystem: RealFileSystem())
         #expect(manifest.profileCount == 1)
         #expect(manifest.brushingEventCount == 1)
     }
@@ -492,7 +494,7 @@ struct SyncControllerTests {
         #expect(try counts(synced) == (0, 0))
         #expect(try await metadata(synced).isEmpty)
 
-        let staged = try BackupPackage.stage(backup, in: synced.directory.url.appending(path: "Work"))
+        let staged = try BackupPackage.stage(backup, in: synced.directory.url.appending(path: "Work"), fileSystem: RealFileSystem())
         try await synced.database.write { db in try BackupPackage.replaceAll(with: staged, in: db) }
 
         #expect(try counts(synced) == (1, 1))
@@ -584,8 +586,8 @@ struct SyncControllerTests {
         let removalBackup = try #require(controller.lastAccountChange?.removalBackupURL)
         #expect(removalBackup != promptBackup)
         #expect(removalBackup.lastPathComponent.hasPrefix(BackupPackage.accountChangeBackupPrefix))
-        #expect(try BackupPackage.readManifest(in: promptBackup).brushingEventCount == 1)
-        let manifest = try BackupPackage.readManifest(in: removalBackup)
+        #expect(try BackupPackage.readManifest(in: promptBackup, fileSystem: RealFileSystem()).brushingEventCount == 1)
+        let manifest = try BackupPackage.readManifest(in: removalBackup, fileSystem: RealFileSystem())
         #expect(manifest.profileCount == 1)
         #expect(manifest.brushingEventCount == 2)
     }
@@ -691,7 +693,8 @@ struct SyncControllerTests {
 
         let names = try BackupPackage.backupNames(
             in: controller.accountChangeBackupDirectory,
-            prefix: BackupPackage.accountChangeBackupPrefix
+            prefix: BackupPackage.accountChangeBackupPrefix,
+            fileSystem: RealFileSystem()
         )
         #expect(names.count == BackupPackage.safetyBackupLimit + 2)
     }
@@ -792,7 +795,8 @@ private final class BackupProbe: Sendable {
 }
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -965,7 +969,8 @@ struct SyncPauseTests {
         #expect(restoredIDs == [profileID])
         #expect(probe.recorded == [true])
         #expect(engine.isRunning)
-        #expect(try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix).count == 1)
+        let names = try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix, fileSystem: RealFileSystem())
+        #expect(names.count == 1)
 
         try await engine.syncChanges()
         let uploaded = try await metadata(synced)
@@ -1049,7 +1054,8 @@ struct SyncPauseTests {
 // MARK: - Safety backups inside the restore transaction
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -1102,7 +1108,8 @@ struct RestoreSafetyBackupTests {
     }
 
     private func stagedProfileIDs(_ package: URL, in synced: SyncedDatabase) throws -> Set<UUID> {
-        Set(try BackupPackage.stage(package, in: synced.directory.url.appending(path: "Work")).profiles.map(\.id))
+        let work = synced.directory.url.appending(path: "Work")
+        return Set(try BackupPackage.stage(package, in: work, fileSystem: RealFileSystem()).profiles.map(\.id))
     }
 
     private func liveProfileIDs(_ synced: SyncedDatabase) throws -> Set<UUID> {
@@ -1151,10 +1158,14 @@ struct RestoreSafetyBackupTests {
 
         try synced.database.writeWithoutTransaction { db in
             try db.inTransaction(.deferred) {
-                try BackupPackage.write(from: db, to: before, now: testNow, appVersion: "1.0", appBuild: "1")
+                try BackupPackage.write(
+                    from: db, to: before, now: testNow, appVersion: "1.0", appBuild: "1", fileSystem: RealFileSystem()
+                )
                 try Profile.insert { Profile(id: restoredID, name: "Restored", birthday: testBirthday) }.execute(db)
                 do {
-                    try BackupPackage.write(from: db, to: after, now: testNow, appVersion: "1.0", appBuild: "1")
+                    try BackupPackage.write(
+                        from: db, to: after, now: testNow, appVersion: "1.0", appBuild: "1", fileSystem: RealFileSystem()
+                    )
                 } catch {
                     afterError = error
                 }
@@ -1166,7 +1177,7 @@ struct RestoreSafetyBackupTests {
         #expect(!FileManager.default.fileExists(atPath: after.path))
         #expect(try stagedProfileIDs(before, in: synced) == [liveID])
         #expect(try liveProfileIDs(synced) == [liveID])
-        #expect(BackupPackage.isComplete(before))
+        #expect(BackupPackage.isComplete(before, fileSystem: RealFileSystem()))
         let files = try FileManager.default.contentsOfDirectory(atPath: before.path).sorted()
         #expect(files == [BackupPackage.databaseFilename, BackupPackage.manifestFilename])
         let databaseURL = before.appending(path: BackupPackage.databaseFilename)
@@ -1178,7 +1189,7 @@ struct RestoreSafetyBackupTests {
         let copy = try DatabaseQueue(path: databaseURL.path, configuration: configuration)
         defer { try? copy.close() }
         #expect(try copy.read { db in try String.fetchOne(db, sql: "PRAGMA integrity_check") } == "ok")
-        #expect(try BackupPackage.readManifest(in: before).migrations == GlistenSchema.migrationIdentifiers)
+        #expect(try BackupPackage.readManifest(in: before, fileSystem: RealFileSystem()).migrations == GlistenSchema.migrationIdentifiers)
     }
 
     /// A restore that fails after the safety backup rolls back. The database is unchanged, and
@@ -1203,7 +1214,7 @@ struct RestoreSafetyBackupTests {
 
         #expect(try liveProfileIDs(synced) == [liveID])
         let safety = synced.directory.url.appending(path: "Pre-Import Backups")
-        let names = try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix)
+        let names = try BackupPackage.backupNames(in: safety, prefix: BackupPackage.safetyBackupPrefix, fileSystem: RealFileSystem())
         let name = try #require(names.first)
         #expect(names.count == 1)
         #expect(try stagedProfileIDs(safety.appending(path: name), in: synced) == [liveID])
@@ -1213,7 +1224,8 @@ struct RestoreSafetyBackupTests {
 // MARK: - Metadatabase attach
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -1330,7 +1342,8 @@ struct MetadatabaseAttachTests {
 // MARK: - Backups of a synced database
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -1366,12 +1379,16 @@ struct BackupWithSyncTests {
         if inTransaction {
             try synced.database.writeWithoutTransaction { db in
                 try db.inTransaction(.deferred) {
-                    try BackupPackage.write(from: db, to: package, now: testNow, appVersion: "1.0", appBuild: "1")
+                    try BackupPackage.write(
+                        from: db, to: package, now: testNow, appVersion: "1.0", appBuild: "1", fileSystem: RealFileSystem()
+                    )
                     return .commit
                 }
             }
         } else {
-            try BackupPackage.write(from: synced.database, to: package, now: testNow, appVersion: "1.0", appBuild: "1")
+            try BackupPackage.write(
+                from: synced.database, to: package, now: testNow, appVersion: "1.0", appBuild: "1", fileSystem: RealFileSystem()
+            )
         }
 
         let copy = try DatabaseQueue(path: package.appending(path: BackupPackage.databaseFilename).path)
@@ -1383,7 +1400,7 @@ struct BackupWithSyncTests {
         let profiles = try copy.read { db in try Profile.fetchAll(db) }
         #expect(profiles.map(\.id) == [profileID])
 
-        let staged = try BackupPackage.stage(package, in: synced.directory.url.appending(path: "Work"))
+        let staged = try BackupPackage.stage(package, in: synced.directory.url.appending(path: "Work"), fileSystem: RealFileSystem())
         #expect(staged.profiles.map(\.id) == [profileID])
     }
 }
@@ -1432,7 +1449,7 @@ struct DebugMenuSyncTests {
         #expect(menu.state.statusMessage?.hasPrefix("Sync failed:") == true)
     }
 
-    @Test func runningSyncShowsTheAccountChange() async throws {
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem())) func runningSyncShowsTheAccountChange() async throws {
         let synced = try SyncedDatabase()
         defer { synced.remove() }
         let controller = SyncController(
@@ -1486,167 +1503,11 @@ struct OnboardingGuardTests {
 
 // MARK: - Automatic backups
 
-@MainActor
-@Suite(.dependencies {
-    $0.uuid = .incrementing
-    $0.date.now = testNow
-    $0.calendar = testCalendar
-    try $0.bootstrapDatabase()
-})
-struct AutomaticBackupTests {
-    private func write(in directory: URL, at now: Date) throws -> URL? {
-        try AutomaticBackup.writeIfDue(of: currentDatabase, in: directory, now: now, appVersion: "1.0", appBuild: "1")
-    }
-
-    @Test
-    func firstBackupIsWrittenAtOnce() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1007), name: "Emma", birthday: testBirthday))
-
-        let backup = try #require(try write(in: directory.url, at: testNow))
-
-        #expect(backup.lastPathComponent == "Glisten-Automatic-2026-11-10T10-40-00.000Z.glistenbackup")
-    }
-
-    @Test
-    func nextBackupWaitsFor24Hours() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1008), name: "Emma", birthday: testBirthday))
-        _ = try write(in: directory.url, at: testNow)
-
-        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
-        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(24 * 3600)) != nil)
-    }
-
-    @Test
-    func onlyTheNewestSevenAreKept() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1009), name: "Emma", birthday: testBirthday))
-        try Data("other".utf8).write(to: directory.url.appending(path: "Notes.txt"))
-
-        for day in 0..<9 {
-            _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
-        }
-
-        let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
-        #expect(names.count == 7)
-        #expect(names.first == "Glisten-Automatic-2026-11-18T10-40-00.000Z.glistenbackup")
-        #expect(names.last == "Glisten-Automatic-2026-11-12T10-40-00.000Z.glistenbackup")
-        #expect(FileManager.default.fileExists(atPath: directory.url.appending(path: "Notes.txt").path))
-    }
-
-    @Test
-    func noBackupWhenThereAreNoProfiles() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-
-        #expect(try write(in: directory.url, at: testNow) == nil)
-    }
-
-    /// A sync delete can commit before the observation reloads `profiles`. The cache still
-    /// has a profile, but the database has none. The empty backup must not be kept, and it
-    /// must not push out an older good backup.
-    @Test
-    func emptyDatabaseWithAStaleCacheKeepsTheOldBackups() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1010), name: "Emma", birthday: testBirthday))
-        for day in 0..<BackupPackage.automaticBackupLimit {
-            _ = try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600))
-        }
-        let before = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
-        #expect(before.count == BackupPackage.automaticBackupLimit)
-
-        // Delete all profiles, as a sync delete does.
-        @Dependency(\.defaultDatabase) var database
-        try database.write { db in try Profile.delete().execute(db) }
-        #expect(allProfiles().isEmpty)
-
-        let later = testNow.addingTimeInterval(Double(BackupPackage.automaticBackupLimit) * 24 * 3600)
-        #expect(try write(in: directory.url, at: later) == nil)
-
-        let after = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
-        #expect(after == before)
-    }
-
-    /// An interrupted write leaves a package with no manifest. It must not stop the backups.
-    @Test
-    func incompleteNewestBackupDoesNotStopBackups() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1011), name: "Emma", birthday: testBirthday))
-        _ = try write(in: directory.url, at: testNow)
-        let later = testNow.addingTimeInterval(24 * 3600)
-        let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
-            for: later.addingTimeInterval(-3600),
-            prefix: BackupPackage.automaticBackupPrefix
-        ))
-        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
-        try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
-
-        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
-        #expect(try write(in: directory.url, at: later) != nil)
-    }
-
-    /// An incomplete package must not use a retention place, so the limit keeps that many
-    /// complete backups. The prune removes the incomplete package.
-    @Test
-    func incompleteBackupDoesNotPushOutACompleteBackup() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1012), name: "Emma", birthday: testBirthday))
-        let limit = BackupPackage.automaticBackupLimit
-        for day in 0..<limit {
-            #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(day) * 24 * 3600)) != nil)
-        }
-        let partial = directory.url.appending(path: BackupPackage.safetyBackupFilename(
-            for: testNow.addingTimeInterval(Double(limit) * 24 * 3600 - 3600),
-            prefix: BackupPackage.automaticBackupPrefix
-        ))
-        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
-        try Data("partial".utf8).write(to: partial.appending(path: BackupPackage.databaseFilename))
-
-        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(Double(limit) * 24 * 3600)) != nil)
-
-        let names = try BackupPackage.backupNames(in: directory.url, prefix: BackupPackage.automaticBackupPrefix)
-        let complete = names.filter { BackupPackage.isComplete(directory.url.appending(path: $0)) }
-        #expect(complete.count == limit)
-        #expect(names.count == limit)
-        #expect(!names.contains(partial.lastPathComponent))
-    }
-
-    /// A backup whose name has a time after now, for example after a wrong clock, must not
-    /// stop the backups.
-    @Test
-    func futureBackupDoesNotStopBackups() throws {
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        insertProfile(Profile(id: UUID(-1013), name: "Emma", birthday: testBirthday))
-        _ = try write(in: directory.url, at: testNow.addingTimeInterval(5 * 24 * 3600))
-
-        #expect(try write(in: directory.url, at: testNow) != nil)
-        #expect(try write(in: directory.url, at: testNow.addingTimeInterval(23 * 3600)) == nil)
-    }
-
-    @Test
-    func filenameDateRoundTrips() throws {
-        let name = BackupPackage.safetyBackupFilename(for: testNow, prefix: BackupPackage.automaticBackupPrefix)
-        let date = try #require(BackupPackage.backupDate(fromFilename: name, prefix: BackupPackage.automaticBackupPrefix))
-        #expect(date == testNow)
-        #expect(BackupPackage.backupDate(
-            fromFilename: "Glisten-Automatic-garbage.glistenbackup",
-            prefix: BackupPackage.automaticBackupPrefix
-        ) == nil)
-    }
-}
-
 // MARK: - The uuid() default migration with sync
 
 @MainActor
-@Suite(.serialized, .dependencies {
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
