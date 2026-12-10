@@ -362,7 +362,9 @@ struct SyncControllerTests {
         #expect(prompt.keepButtonTitle == "Keep on This iPhone")
         let backup = try #require(prompt.backupURL)
         #expect(prompt.message.contains(backup.lastPathComponent))
-        #expect(prompt.message.contains("restore the backup"))
+        #expect(prompt.message.contains("Account Change Backups > \(backup.lastPathComponent)"))
+        #expect(prompt.message.contains("The backup file keeps a copy of the old data."))
+        #expect(!prompt.message.localizedCaseInsensitiveContains("restore"))
         #expect(prompt.message.contains("does not upload to a new account until it changes"))
         #expect(controller.lastAccountChange?.resolution == nil)
     }
@@ -380,6 +382,9 @@ struct SyncControllerTests {
         #expect(prompt.title == "Signed Out of iCloud")
         #expect(prompt.removeButtonTitle == "Remove from This iPhone")
         #expect(prompt.message.contains("Your data in iCloud does not change"))
+        #expect(prompt.message.contains("sign in to iCloud again"))
+        #expect(prompt.message.contains(try #require(prompt.backupURL).lastPathComponent))
+        #expect(!prompt.message.localizedCaseInsensitiveContains("restore"))
     }
 
     @Test
@@ -420,6 +425,7 @@ struct SyncControllerTests {
         #expect(prompt.backupURL == nil)
         #expect(prompt.message.contains("could not save a backup"))
         #expect(prompt.message.contains(try #require(prompt.backupError)))
+        #expect(!prompt.message.localizedCaseInsensitiveContains("restore"))
 
         controller.removeLocalDataButtonTapped()
 
