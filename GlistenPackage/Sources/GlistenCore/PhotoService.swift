@@ -36,19 +36,20 @@ public protocol PhotoService {
     func getAlbumTitle(for identifier: String) -> String?
     /// Whether the album with this local identifier is on this device.
     ///
-    /// Give `.notFound` only with full access. With limited access or no access, give
-    /// `.noAccess`, because the album list is not complete.
+    /// Give `.available` when the album is found, with full or limited access. Give
+    /// `.notFound` only with full access. Give `.noAccess` when the album is not found with
+    /// limited access, because the album list is not complete, and always with no access.
     ///
     /// Never use this to clear a stored identifier. The album can be on another device.
     func albumAvailability(for identifier: String) -> AlbumAvailability
     /// The local identifier of one photo of the album, for a brush.
     ///
     /// Choose a photo that is not in `viewedIdentifiers` first. If there is none, avoid the
-    /// newest half of `recentlyUsedIdentifiers`, which is in time order, oldest first. If that
-    /// leaves none, choose any photo. Returns `nil` when the album is not on this device or
-    /// has no photos.
+    /// last N entries of `recentlyUsedIdentifiers`, which is in time order, oldest first. N is
+    /// half the photo count of the album, and at least 1. If that leaves none, choose any
+    /// photo. Returns `nil` when the album is not on this device or has no photos.
     func getRandomPhotoIdentifier(from albumIdentifier: String, viewedIdentifiers: [String], recentlyUsedIdentifiers: [String]) -> String?
-    /// The image data of the photo, scaled to fill the target size in points. The data can
+    /// The image data of the photo, scaled to fill the target size in pixels. The data can
     /// come from iCloud Photos, so the call can take time. Returns `nil` when the photo is not
     /// on this device or the load fails.
     func loadImageData(for localIdentifier: String, targetWidth: Double, targetHeight: Double) async -> Data?
