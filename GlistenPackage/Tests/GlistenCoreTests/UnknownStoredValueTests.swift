@@ -100,7 +100,7 @@ func seedUnknownValueRows(_ value: UnknownStoredValue, in db: Database) throws {
     if value == .ledgerReason {
         try #sql("""
             UPDATE \(TokenLedgerEntry.self) SET \(quote: "reason") = \(bind: value.text)
-            WHERE \(quote: "id") = \(bind: changedEntryID.uuidString)
+            WHERE \(quote: "id") = \(bind: changedEntryID.uuidString.lowercased())
             """).execute(db)
     } else {
         try value.store(in: db)
@@ -445,7 +445,7 @@ struct UnknownStoredValueWriteTests {
             // With the unknown 5 tokens, the balance is exactly the cost.
             try #sql("""
                 UPDATE \(TokenLedgerEntry.self) SET \(quote: "amount") = \(bind: RewardItem.streakKeeper.cost - 5)
-                WHERE \(quote: "id") = \(bind: knownEntryID.uuidString)
+                WHERE \(quote: "id") = \(bind: knownEntryID.uuidString.lowercased())
                 """).execute(db)
         }
 
@@ -453,6 +453,125 @@ struct UnknownStoredValueWriteTests {
 
         #expect(storedTokenBalance(for: unknownValueProfileID) == 0)
         #expect(try database.read { db in try UnknownStoredValue.ledgerReason.storedTexts(in: db) }.contains("futureReason"))
+    }
+    /// The edit form holds the unknown value. A save that does not change the picker writes
+    /// the same text back.
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func theEditFormKeepsTheUnknownText(_ value: UnknownStoredValue) async throws {
+        try seed(value)
+        let profile = try #require(storedProfile(unknownValueProfileID))
+        let viewModel = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
+        #expect(viewModel.state.imageRevealStyle.rawValue == value.expectedProfile.imageRevealStyle.rawValue)
+        #expect(viewModel.state.tintColor.rawValue == value.expectedProfile.tintColor.rawValue)
+
+        viewModel.state.name = "Emma Rose"
+        await viewModel.saveButtonTapped()
+
+        #expect(storedProfile(unknownValueProfileID)?.name == "Emma Rose")
+        #expect(try await database.read { db in try value.storedTexts(in: db) } == [value.text])
+    }
+
+    /// A parent who picks a known value makes a real choice, and the save writes it.
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func aPickInTheEditFormReplacesTheUnknownText(_ value: UnknownStoredValue) async throws {
+        try seed(value)
+        let profile = try #require(storedProfile(unknownValueProfileID))
+        let viewModel = ProfileCreationViewModel(existingProfile: profile, dismiss: {})
+
+        viewModel.state.imageRevealStyle = .fade
+        viewModel.state.tintColor = .green
+        await viewModel.saveButtonTapped()
+
+        let picked = value == .revealStyle ? "Fade" : "Green"
+        #expect(try await database.read { db in try value.storedTexts(in: db) } == [picked])
+    }
+
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func aProfileUpdateWithTheStoredValuesKeepsTheText(_ value: UnknownStoredValue) throws {
+        try seed(value)
+        let profile = try #require(storedProfile(unknownValueProfileID))
+        var edit = ProfileEdit(profile)
+        edit.name = "Emma Rose"
+
+        let saved = try database.write { db in try ProfileWrites.update(id: unknownValueProfileID, with: edit, in: db) }
+
+        #expect(saved?.name == "Emma Rose")
+        #expect(try database.read { db in try value.storedTexts(in: db) } == [value.text])
+    }
+
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func aMilestoneRecordWriteKeepsTheText(_ value: UnknownStoredValue) throws {
+        try seed(value)
+
+        setMilestoneRecord(
+            StreakMilestoneCalculations.Record(milestone: 7, streakStart: .testDay(-7, hour: 0)),
+            for: unknownValueProfileID
+        )
+
+        #expect(milestoneRecord(for: unknownValueProfileID).milestone == 7)
+        #expect(try database.read { db in try value.storedTexts(in: db) } == [value.text])
+    }
+
+    /// A brush adds ledger entries. It does not change an entry that is already stored.
+    @Test
+    func aBrushKeepsAnUnknownLedgerReason() throws {
+        try seed(.ledgerReason)
+
+        let save = try saveBrush(
+            BrushingEvent.Draft(profileID: unknownValueProfileID, timestamp: .testDay(0, hour: 20)),
+            now: .testDay(0, hour: 20),
+            calendar: testCalendar
+        )
+
+        #expect(!save.ledgerEntries.isEmpty)
+        let reasons = try database.read { db in try UnknownStoredValue.ledgerReason.storedTexts(in: db) }
+        #expect(reasons.filter { $0 == "futureReason" }.count == 1)
+        #expect(storedTokenBalance(for: unknownValueProfileID) == 25 + save.ledgerEntries.map(\.amount).reduce(0, +))
+    }
+
+    #if DEBUG_MENU
+    @Test(arguments: UnknownStoredValue.profileColumns)
+    func theDebugDuplicateCopiesTheText(_ value: UnknownStoredValue) throws {
+        try seed(value)
+        let viewModel = DebugMenuViewModel(
+            navigationStore: NavigationStore(),
+            notificationScheduler: FakeNotificationScheduler(),
+            appVersion: "1.0",
+            buildNumber: "7",
+            dismiss: {}
+        )
+
+        viewModel.duplicateProfileButtonTapped(id: unknownValueProfileID)
+
+        #expect(viewModel.state.statusMessage == "Added Emma COPY.")
+        #expect(try database.read { db in try value.storedTexts(in: db) } == [value.text, value.text])
+    }
+    #endif
+}
+
+// MARK: - Legacy migration
+
+/// The legacy defaults JSON is older than any new case, so the migration keeps its old
+/// fallbacks for a text that it does not know.
+@MainActor
+@Suite(.dependencies {
+    let legacy = LegacyProfile(
+        id: UUID(-1), name: "Legacy", birthday: testBirthday, avatarImageData: nil,
+        selectedAlbumIdentifier: nil, imageRevealStyle: "Sparkle", tintColor: "Teal",
+        brushingEvents: [], brushingReminder: .default
+    )
+    $0.keyValueStore = FakeKeyValueStore(data: ["brushing.profiles": try JSONEncoder().encode([legacy])])
+    try $0.bootstrapDatabase()
+})
+struct UnknownStoredValueLegacyMigrationTests {
+    @Test
+    func theLegacyMigrationKeepsItsFallbacks() throws {
+        let profile = try #require(storedProfile(UUID(-1)))
+
+        #expect(profile.imageRevealStyle.isKnown)
+        #expect(profile.imageRevealStyle == .bubbles)
+        #expect(profile.tintColor.isKnown)
+        #expect(profile.tintColor == .blue)
     }
 }
 
@@ -570,5 +689,32 @@ struct UnknownStoredValueBackupTests {
 
         #expect(try database.read { db in try value.storedTexts(in: db) }.contains(value.text))
         #expect(allProfiles() == [value.expectedProfile])
+    }
+
+    /// A restore of a backup with the same unknown texts writes no row, so iCloud sync sends
+    /// nothing.
+    @Test(arguments: UnknownStoredValue.allCases)
+    func aRestoreOfTheSameUnknownTextsWritesNothing(_ value: UnknownStoredValue) throws {
+        let folder = try TemporaryDirectory()
+        defer { folder.remove() }
+        try database.write { db in try seedUnknownValueRows(value, in: db) }
+        let package = try writeBackup(in: folder, named: "Same")
+        try database.write { db in
+            try #sql("CREATE TEMP TABLE writeLog (tableName TEXT)").execute(db)
+            for table in GlistenSync.tableNames {
+                for kind in ["INSERT", "UPDATE", "DELETE"] {
+                    try #sql("""
+                        CREATE TEMP TRIGGER \(quote: "count_\(table)_\(kind)") AFTER \(raw: kind) ON \(quote: table)
+                        BEGIN INSERT INTO writeLog (tableName) VALUES ('\(raw: table)'); END
+                        """).execute(db)
+                }
+            }
+        }
+
+        try importBackup(package, in: folder)
+
+        let log = try database.read { db in try #sql("SELECT tableName FROM writeLog", as: String.self).fetchAll(db) }
+        #expect(log.isEmpty)
+        #expect(try database.read { db in try value.storedTexts(in: db) }.contains(value.text))
     }
 }
