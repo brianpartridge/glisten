@@ -358,15 +358,15 @@ struct ConfettiPiece: Identifiable {
     var opacity: Double
 }
 
-// `ProfileWrites.insertForPreview` is DEBUG only.
+// `PreviewSeeds` is DEBUG only.
 #if DEBUG
 /// Creates a brushing view model whose profile is saved in the preview database, so a
 /// completed brush can save its event.
 @MainActor
-private func makePreviewViewModel(profile draft: Profile.Draft) -> BrushingActivityViewModel {
+private func makePreviewViewModel(tintColor: ProfileColor = .blue) -> BrushingActivityViewModel {
+    // A preview uses an in-memory database. A failure must stop the preview.
     // swiftlint:disable:next force_try
-    try! bootstrapGlisten()
-    let profile = ProfileWrites.insertForPreview(draft)
+    let profile = try! PreviewSeeds.emmaForBrushing(tintColor: tintColor)
     return BrushingActivityViewModel(
         profile: profile,
         photoService: FakePhotoService(),
@@ -375,25 +375,21 @@ private func makePreviewViewModel(profile draft: Profile.Draft) -> BrushingActiv
 }
 
 #Preview {
-    @Previewable @State var viewModel = makePreviewViewModel(profile: Profile.Draft(name: "Emma", birthday: Date(), avatarImageData: nil))
+    @Previewable @State var viewModel = makePreviewViewModel()
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo") {
-    @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile.Draft(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
-    )
+    @Previewable @State var viewModel = makePreviewViewModel(tintColor: .pink)
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }
 }
 
 #Preview("No photo, dark") {
-    @Previewable @State var viewModel = makePreviewViewModel(
-        profile: Profile.Draft(name: "Emma", birthday: Date(), selectedAlbumIdentifier: nil, tintColor: .pink)
-    )
+    @Previewable @State var viewModel = makePreviewViewModel(tintColor: .pink)
     NavigationStack {
         BrushingActivityView(viewModel: viewModel)
     }

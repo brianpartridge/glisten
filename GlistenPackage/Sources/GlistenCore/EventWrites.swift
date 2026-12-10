@@ -53,21 +53,3 @@ public enum EventWrites {
         try BrushingEvent.find(id).delete().execute(db)
     }
 }
-
-#if DEBUG
-extension EventWrites {
-    /// Inserts events into `@Dependency(\.defaultDatabase)` in one transaction, for a preview.
-    /// The app target does not import SQLiteData, so a preview cannot open the transaction.
-    /// A failure is logged.
-    @MainActor
-    public static func insertForPreview(_ events: [BrushingEvent.Draft]) {
-        @Dependency(\.defaultDatabase) var database
-        @Dependency(\.glistenLog) var log
-        database.write(logging: log, "The preview event insert failed.") { db in
-            for event in events {
-                try insert(event, in: db)
-            }
-        }
-    }
-}
-#endif

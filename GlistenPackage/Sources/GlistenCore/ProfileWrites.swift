@@ -105,21 +105,3 @@ public struct ProfileEdit: Equatable, Sendable {
         )
     }
 }
-
-#if DEBUG
-extension ProfileWrites {
-    /// Inserts a profile into `@Dependency(\.defaultDatabase)`, for a preview, and returns the
-    /// stored profile. The app target does not import SQLiteData, so a preview cannot open the
-    /// transaction. A failure stops the preview, because the preview needs the profile.
-    @MainActor
-    @discardableResult
-    public static func insertForPreview(_ profile: Profile.Draft) -> Profile {
-        @Dependency(\.defaultDatabase) var database
-        do {
-            return try database.write { db in try insert(profile, in: db) }
-        } catch {
-            preconditionFailure("The preview profile insert failed: \(error)")
-        }
-    }
-}
-#endif

@@ -177,11 +177,15 @@ struct ProfileRowView: View {
     }
 }
 
+// `PreviewSeeds` is DEBUG only.
+#if DEBUG
 #Preview {
     @Previewable @State var viewModel = {
+        // A preview uses an in-memory database. A failure must stop the preview.
         // swiftlint:disable:next force_try
-        try! bootstrapGlisten()
+        try! PreviewSeeds.emmaAndAda()
         return ProfileListViewModel(navigationStore: NavigationStore(), makePhotoService: { FakePhotoService() })
     }()
     ProfileListView(viewModel: viewModel)
 }
+#endif

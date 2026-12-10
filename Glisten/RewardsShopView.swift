@@ -170,14 +170,14 @@ private struct RewardItemRow: View {
     }
 }
 
-// `ProfileWrites.insertForPreview` is DEBUG only.
+// `PreviewSeeds` is DEBUG only.
 #if DEBUG
 #Preview {
     @Previewable @State var viewModel = {
+        // A preview uses an in-memory database. A failure must stop the preview.
         // swiftlint:disable:next force_try
-        try! bootstrapGlisten()
-        let profile = ProfileWrites.insertForPreview(Profile.Draft(name: "Emma", birthday: Date(), tintColor: .pink))
-        return RewardsShopViewModel(profileId: profile.id)
+        let profileID = try! PreviewSeeds.emmaInPink()
+        return RewardsShopViewModel(profileId: profileID)
     }()
     RewardsShopView(viewModel: viewModel)
 }
