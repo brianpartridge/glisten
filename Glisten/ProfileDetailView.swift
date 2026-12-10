@@ -20,7 +20,7 @@ struct ProfileDetailView: View { // swiftlint:disable:this type_body_length
     @Environment(\.dismiss) private var dismiss
 
     private var tintColor: Color {
-        (ProfileColor(rawValue: viewModel.state.profileTintColorRawValue) ?? .blue).color
+        ProfileColor(rawValue: viewModel.state.profileTintColorRawValue).color
     }
 
     private var avatarImage: UIImage? {

@@ -452,7 +452,8 @@ public enum BackupPackage {
                 )
             }
         } catch {
-            // For example, an enum value that this version does not know, or a repeated album selection id.
+            // For example, a date that cannot be read, or a repeated album selection id. An enum text
+            // that this version does not know reads as `.unknown(text)`, so it does not stop the stage.
             throw BackupPackageError.damaged("Some of its data cannot be read by this version of Glisten.")
         }
     }

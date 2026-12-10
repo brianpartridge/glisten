@@ -8,35 +8,65 @@
 import SwiftUI
 import StructuredQueries
 
-/// Predefined color palette for profile customization
-public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable, QueryBindable {
-    case blue = "Blue"
-    case purple = "Purple"
-    case pink = "Pink"
-    case red = "Red"
-    case orange = "Orange"
-    case yellow = "Yellow"
-    case green = "Green"
-    case indigo = "Indigo"
-    case mint = "Mint"
-    case cyan = "Cyan"
+/// Predefined color palette for profile customization.
+///
+/// The text is stored in `profiles.tintColor`. See `StoredEnum` for an unknown value.
+public enum ProfileColor: StoredEnum, Codable, Identifiable, QueryBindable {
+    case blue
+    case purple
+    case pink
+    case red
+    case orange
+    case yellow
+    case green
+    case indigo
+    case mint
+    case cyan
+    /// A color of a newer app version. Only `init(rawValue:)` makes it.
+    case unknown(String)
+
+    public static let allCases: [ProfileColor] = [
+        .blue, .purple, .pink, .red, .orange, .yellow, .green, .indigo, .mint, .cyan
+    ]
+
+    /// The color that the app shows for an unknown value, and the color of a new profile.
+    public static let fallback: ProfileColor = .blue
+
+    /// The stored text. Do not change the text of a known case.
+    public var rawValue: String {
+        switch self {
+        case .blue: "Blue"
+        case .purple: "Purple"
+        case .pink: "Pink"
+        case .red: "Red"
+        case .orange: "Orange"
+        case .yellow: "Yellow"
+        case .green: "Green"
+        case .indigo: "Indigo"
+        case .mint: "Mint"
+        case .cyan: "Cyan"
+        case .unknown(let text): text
+        }
+    }
 
     public var id: String { rawValue }
 
-    /// Decodes a NULL column as `.blue`, the color of a new profile.
+    /// `self` when known, otherwise `fallback`. Use it only to show the color, never for a write.
+    public var resolved: ProfileColor {
+        isKnown ? self : Self.fallback
+    }
+
+    /// Decodes a NULL column as `fallback`, the color of a new profile.
     ///
     /// The `profiles` column allows NULL, and iCloud sync writes NULL for a record that lacks
-    /// the field. One such row must not make each read of the profiles fail. An unknown value
-    /// still throws. Issue #91.
+    /// the field. One such row must not make each read of the profiles fail (issue #91). An
+    /// unknown text gives `.unknown(text)` (issue #118).
     public init(decoder: inout some QueryDecoder) throws {
         guard let rawValue = try decoder.decode(String.self) else {
-            self = .blue
+            self = Self.fallback
             return
         }
-        guard let color = Self(rawValue: rawValue) else {
-            throw UnknownRawValueError(type: "ProfileColor")
-        }
-        self = color
+        self.init(rawValue: rawValue)
     }
 
     /// Returns the SwiftUI Color for this profile color
@@ -62,6 +92,8 @@ public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable,
             return Color.mint
         case .cyan:
             return Color.cyan
+        case .unknown:
+            return Self.fallback.color
         }
     }
 
@@ -89,6 +121,8 @@ public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable,
             return Color(red: 0.0, green: 0.78, blue: 0.75)
         case .cyan:
             return Color(red: 0.2, green: 0.68, blue: 0.9)
+        case .unknown:
+            return Self.fallback.displayColor
         }
     }
 
@@ -115,6 +149,8 @@ public enum ProfileColor: String, Codable, CaseIterable, Identifiable, Sendable,
             return "🩵"
         case .cyan:
             return "💙"
+        case .unknown:
+            return Self.fallback.emoji
         }
     }
 }

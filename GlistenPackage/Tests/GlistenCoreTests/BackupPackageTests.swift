@@ -479,13 +479,15 @@ struct BackupPackageTests {
         #expect(links.count == 2)
     }
 
+    /// A row that cannot be read is still rejected. An unknown enum text is not such a row:
+    /// see `UnknownStoredValueBackupTests`.
     @Test
-    func unknownEnumValueIsRejected() throws {
+    func aRowThatCannotBeReadIsRejected() throws {
         let folders = Folders(root: try TemporaryDirectory())
         defer { folders.root.remove() }
         seed()
         let package = try writeBackup(in: folders.root)
-        try tamper(package, sql: "UPDATE profiles SET imageRevealStyle = 'Sparkle'")
+        try tamper(package, sql: "UPDATE profiles SET birthday = 'not a date'")
 
         try expectRejected(
             package,
