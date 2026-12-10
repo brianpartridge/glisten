@@ -1612,3 +1612,50 @@ struct IDDefaultSyncTests {
         }
     }
 }
+
+// MARK: - Unknown stored values
+
+/// A newer app version can store an enum text that this version does not know. The engine
+/// reads the full row before it sends a change. Issue #118.
+@MainActor
+@Suite(.tags(.io), .serialized, .dependencies {
+    $0.fileSystem = RealFileSystem()
+    $0.uuid = .incrementing
+    $0.date.now = testNow
+    $0.calendar = testCalendar
+})
+struct UnknownStoredValueSyncTests {
+    private func makeEngine(in synced: SyncedDatabase) throws -> SyncEngine {
+        let controller = SyncController(
+            accountChangeBackupDirectory: synced.directory.url.appending(path: "Account Change Backups"),
+            appVersion: "1.0",
+            appBuild: "1"
+        )
+        return try #require(controller.start(database: synced.database, startImmediately: false))
+    }
+
+    private func metadata(_ synced: SyncedDatabase) async throws -> [SyncMetadata] {
+        try await synced.database.write { db in try SyncMetadata.fetchAll(db) }
+    }
+
+    /// The decode of the row fails, so the engine reports an issue and drops the pending
+    /// change. The row never uploads, and the stored text stays.
+    @Test(arguments: UnknownStoredValue.allCases)
+    func aRowWithAnUnknownValueDoesNotUpload(_ value: UnknownStoredValue) async throws {
+        let synced = try SyncedDatabase()
+        defer { synced.remove() }
+        try await synced.database.write { db in try seedUnknownValueRows(value, in: db) }
+        let engine = try makeEngine(in: synced)
+        try await engine.start()
+        defer { engine.stop() }
+
+        await withKnownIssue {
+            try await engine.syncChanges()
+        }
+
+        let unsent = try await metadata(synced).filter { !$0.hasLastKnownServerRecord }.map(\.recordType)
+        let table = value == .ledgerReason ? TokenLedgerEntry.tableName : Profile.tableName
+        #expect(unsent.contains(table))
+        #expect(try await synced.database.read { db in try value.storedTexts(in: db) }.contains(value.text))
+    }
+}
