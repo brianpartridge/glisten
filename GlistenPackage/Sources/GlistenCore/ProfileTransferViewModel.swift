@@ -117,6 +117,7 @@ public final class ProfileTransferViewModel {
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.calendar) private var calendar
     @ObservationIgnored @Dependency(\.glistenLog) private var log
+    @ObservationIgnored @Dependency(\.fileSystem) private var fileSystem
 
     /// - Parameters:
     ///   - notificationScheduler: Reschedules the brushing reminders after an import, so the
@@ -202,7 +203,7 @@ public final class ProfileTransferViewModel {
         let directory = workDirectory.appending(path: "Export-\(UUID().uuidString)", directoryHint: .isDirectory)
         let filename = BackupPackage.filename(for: now, calendar: calendar)
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try fileSystem.createDirectory(at: directory, withIntermediateDirectories: true)
             exportDirectory = directory
             let packageURL = try DataTransfer.writeBackup(
                 of: database,
@@ -211,7 +212,7 @@ public final class ProfileTransferViewModel {
                 appVersion: appVersion,
                 appBuild: appBuild
             )
-            state.profileCount = try BackupPackage.readManifest(in: packageURL).profileCount
+            state.profileCount = try BackupPackage.readManifest(in: packageURL, fileSystem: fileSystem).profileCount
             exportDocument = GlistenBackupDocument(packageURL: packageURL)
             exportFilename = filename
             state.activeDialog = .fileExporter
@@ -262,7 +263,7 @@ public final class ProfileTransferViewModel {
         state.isRestoring = true
         defer {
             if let restoreDirectory {
-                try? FileManager.default.removeItem(at: restoreDirectory)
+                try? fileSystem.removeItem(at: restoreDirectory)
             }
             state.importSummary = nil
             state.isRestoring = false
@@ -348,7 +349,7 @@ public final class ProfileTransferViewModel {
 
     private func preparePackageImport(from url: URL) throws {
         let directory = workDirectory.appending(path: "Picked-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try fileSystem.createDirectory(at: directory, withIntermediateDirectories: true)
         pickedDirectory = directory
         let copy = directory.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
         try copyPickedItem(url, copy)
@@ -384,7 +385,7 @@ public final class ProfileTransferViewModel {
 
     private func removeExportDirectory() {
         if let exportDirectory {
-            try? FileManager.default.removeItem(at: exportDirectory)
+            try? fileSystem.removeItem(at: exportDirectory)
         }
         exportDirectory = nil
         exportDocument = nil
@@ -392,7 +393,7 @@ public final class ProfileTransferViewModel {
 
     private func removePickedDirectory() {
         if let pickedDirectory {
-            try? FileManager.default.removeItem(at: pickedDirectory)
+            try? fileSystem.removeItem(at: pickedDirectory)
         }
         pickedDirectory = nil
     }

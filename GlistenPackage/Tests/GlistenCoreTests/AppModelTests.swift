@@ -111,7 +111,7 @@ struct AppModelTests {
 
     // MARK: - App state
 
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func appBecameActiveWritesABackupAndReschedules() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -126,7 +126,7 @@ struct AppModelTests {
         #expect(model.reminderSync.isInForeground)
     }
 
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func appBecameActiveWithNoProfilesWritesNoBackup() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -140,7 +140,7 @@ struct AppModelTests {
 
     /// The backup folder is a file, so the backup fails. The failure is logged, and the
     /// reminders are still rescheduled.
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func aFailedBackupIsLoggedAndTheRemindersStillReschedule() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -162,7 +162,7 @@ struct AppModelTests {
         #expect(scheduler.rescheduleAllCallCount == 1)
     }
 
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func appEnteredBackgroundLeavesTheForeground() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
