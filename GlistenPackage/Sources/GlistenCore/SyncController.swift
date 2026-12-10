@@ -148,11 +148,11 @@ public final class SyncController {
             let remove = kind == .signOut
                 ? """
                     \(removeButtonTitle): the data leaves this iPhone. Your data in iCloud does not \
-                    change. To get it back, sign in again or restore the backup.
+                    change. To get it back on this iPhone, sign in to iCloud again.
                     """
                 : """
                     \(removeButtonTitle): the data leaves this iPhone, and the data in the new \
-                    account comes down. To move the old data into the new account, restore the backup.
+                    account comes down. The backup file keeps a copy of the old data.
                     """
             let keep = """
                 \(keepButtonTitle): the data stays here. Data that synced to the old account does \
@@ -213,7 +213,7 @@ public final class SyncController {
         statusTask?.cancel()
     }
 
-    /// `Documents/Account Change Backups`. The Files app shows it, so a parent can restore it.
+    /// `Documents/Account Change Backups`. The Files app shows it, so a parent can find the backup.
     public nonisolated static var defaultAccountChangeBackupDirectory: URL {
         URL.documentsDirectory.appending(path: "Account Change Backups", directoryHint: .isDirectory)
     }
