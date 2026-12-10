@@ -10,7 +10,8 @@ import DependenciesTestSupport
 import SQLiteData
 @testable import GlistenCore
 
-@Suite(.dependencies {
+@Suite(.tags(.io), .dependencies {
+    $0.fileSystem = RealFileSystem()
     $0.uuid = .incrementing
     $0.date.now = testNow
     $0.calendar = testCalendar
@@ -305,7 +306,7 @@ struct ProfileTransferViewModelTests {
         let manifestURL = package.appending(path: BackupPackage.manifestFilename)
         var manifest = try JSONDecoder().decode(BackupManifest.self, from: Data(contentsOf: manifestURL))
         manifest.migrations.append("A future migration")
-        manifest.databaseSHA256 = try BackupPackage.sha256(of: databaseURL)
+        manifest.databaseSHA256 = try BackupPackage.sha256(of: databaseURL, fileSystem: RealFileSystem())
         try JSONEncoder().encode(manifest).write(to: manifestURL)
         let vm = makeVM(folders: folders)
 

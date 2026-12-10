@@ -188,6 +188,7 @@ public final class SyncController {
     private let appBuild: String
     @ObservationIgnored @Dependency(\.date.now) private var now
     @ObservationIgnored @Dependency(\.glistenLog) private var log
+    @ObservationIgnored @Dependency(\.fileSystem) private var fileSystem
     @ObservationIgnored nonisolated(unsafe) private var statusTask: Task<Void, Never>?
     /// The database that the engine syncs. The account change backup copies it.
     @ObservationIgnored private var database: (any DatabaseWriter)?
@@ -417,7 +418,8 @@ public final class SyncController {
                     appVersion: appVersion,
                     appBuild: appBuild,
                     prefix: BackupPackage.accountChangeBackupPrefix,
-                    keep: nil
+                    keep: nil,
+                    fileSystem: fileSystem
                 )
             } catch {
                 change.backupError = error.localizedDescription
@@ -490,7 +492,8 @@ public final class SyncController {
                     appVersion: appVersion,
                     appBuild: appBuild,
                     prefix: BackupPackage.accountChangeBackupPrefix,
-                    keep: nil
+                    keep: nil,
+                    fileSystem: fileSystem
                 )
             } catch {
                 lastAccountChange?.resolution = .removeFailed(error.localizedDescription)

@@ -101,7 +101,7 @@ struct TokenLedgerOverflowTests {
         #expect(try ledgerRows() == before)
     }
 
-    @Test
+    @Test(.tags(.io), .dependency(\.fileSystem, RealFileSystem()))
     func importAtTheLimitSucceeds() throws {
         let limit = ExportV2.maximumLedgerAmount
 
