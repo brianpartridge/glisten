@@ -190,7 +190,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It shows the version as "v<version> (<build>)".
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
-- It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export. "Force all rows to iCloud" is on that sheet. See "Developer snapshot and revert".
+- It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export. See "Developer snapshot and revert".
 - It shows the iCloud sync lines: the account status, the engine state ("Running", "Running, Syncing", or "Not Running"), the last sync end, a start error, and the last account change with its backup file. The engine state comes from the `isRunning` value of the engine, so an engine that exists but is stopped shows "Not Running". "Sync Now" sends the local changes, then fetches the remote changes. It is off when the engine is not running.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
@@ -551,7 +551,13 @@ Before a revert, do one of these on each other device that syncs the same iCloud
 - Make it online, open Glisten, and wait until the sync ends. The debug menu shows the time of the last sync end. Then keep Glisten closed on that device until the revert ends.
 - Or remove Glisten from that device first. Install it again after the revert.
 
-An offline device keeps its rows and its edits. When it comes online, it sends them. Its edits can then win over the snapshot, field by field, and an edit of a row that the revert deleted can add the row back. "Force all rows to iCloud" makes the snapshot win over each edit that is older than the revert, but not over an edit that is newer.
+An offline device keeps its rows and its edits. When it comes online, it sends them. Its edits can then win over the snapshot, field by field, and an edit of a row that the revert deleted can add the row back.
+
+#### Known gap: a change that was not fetched
+
+The revert is the diff restore. It skips a row that is equal to its live row. So a row that changed on the server, and that this device did not fetch, keeps the server value. The restore runs "Sync Now" first, so this gap is small when the other devices rule is obeyed.
+
+A write of each row cannot close the gap in SQLiteData 1.13.0, so the app has no "force all rows" option. A no-op update changes only the change time of the record, not the change time of each field. On a conflict, the engine compares each field with its last copy of the server record. An unchanged field counts as not edited, so the server value wins. Only a write to `SyncMetadata` could change this, and that is not allowed. For a full reset, use the zone reset below. Issue #95 has the decision.
 
 #### Take a snapshot
 
@@ -566,11 +572,10 @@ The backup needs no sync pause. The package copy reads one consistent snapshot i
 1. Obey the other devices rule.
 2. Put the package on the device in the Files app.
 3. Open the debug menu. Tap "Export and Import".
-4. Choose "Force all rows to iCloud". Leave it off for a normal revert. Turn it on when another device can have changes that this device did not fetch, or when the snapshot must win over each older edit. With it on, every row uploads again. See "Force all rows to iCloud" in "Backup packages".
-5. Tap "Restore from Backup" and pick the package. Read the confirmation: it names the profile count and the date of the backup. Tap "Replace".
-6. The restore first syncs. Then one write transaction writes a safety backup to `Pre-Import Backups` and makes the data equal the snapshot. The result message names the safety backup.
-7. Tap "Done". In the debug menu, tap "Sync Now" and check that the time of the last sync end changes.
-8. On each other device, open Glisten, tap "Sync Now" in the debug menu, and check the profiles, the events, and the token balances.
+4. Tap "Restore from Backup" and pick the package. Read the confirmation: it names the profile count and the date of the backup. Tap "Replace".
+5. The restore first syncs. Then one write transaction writes a safety backup to `Pre-Import Backups` and makes the data equal the snapshot. The result message names the safety backup.
+6. Tap "Done". In the debug menu, tap "Sync Now" and check that the time of the last sync end changes.
+7. On each other device, open Glisten, tap "Sync Now" in the debug menu, and check the profiles, the events, and the token balances.
 
 To undo a revert, restore the safety backup from `Pre-Import Backups` in the same way. Only the newest 5 safety backups are kept.
 
@@ -584,7 +589,7 @@ Facts from SQLiteData 1.13.0: all records are in the zone `co.pointfree.SQLiteDa
 2. On each device, tap "Sync Now" in the debug menu, and wait until the sync ends.
 3. In the CloudKit Console, open `iCloud.net.brianpartridge.Glisten`, Development, and sign in as the iCloud account of the devices. In the private database, delete the zone `co.pointfree.SQLiteData.defaultZone`.
 4. On each device, open Glisten and tap "Sync Now". Check that the profile list is empty. Do not add data on any device.
-5. Only when each device shows no profiles: on device A, restore the snapshot. Leave "Force all rows to iCloud" off. Each row is new, so each row uploads.
+5. Only when each device shows no profiles: on device A, restore the snapshot. Each row is new, so each row uploads.
 6. On device A, tap "Sync Now".
 7. On device B, tap "Sync Now". Check that the profile, event, and token counts are the same as on device A.
 
