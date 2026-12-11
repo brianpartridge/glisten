@@ -190,7 +190,7 @@ Debug menu (`#if DEBUG_MENU`, simulator and device):
 - It shows the version as "v<version> (<build>)".
 - It sets the brush duration with a segmented control: 5, 10, or 30 seconds, or Default. Default removes the stored value, so the brush uses `BrushingActivityViewModel.defaultBrushingDuration`. A stored value is kept across launches.
 - It sets the brush controls with a segmented control: Legacy or Floating (`BrushingControlStyleOverride`). Legacy removes the stored value. A stored value is kept across launches. Builds without the menu always use Legacy.
-- It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export.
+- It opens the backup and restore sheet. "Back Up All Data" writes a backup package. "Restore from Backup" reads a package or an old JSON export. See "Developer snapshot and revert".
 - It shows the iCloud sync lines: the account status, the engine state ("Running", "Running, Syncing", or "Not Running"), the last sync end, a start error, and the last account change with its backup file. The engine state comes from the `isRunning` value of the engine, so an engine that exists but is stopped shows "Not Running". "Sync Now" sends the local changes, then fetches the remote changes. It is off when the engine is not running.
 - It duplicates a profile and its events as "<name> COPY".
 - It schedules a test notification for a profile. It asks for permission, then fires after 3 seconds.
@@ -532,6 +532,72 @@ Manual steps for the owner (not done in code):
 2. Check that Xcode Cloud can sign with the new capabilities.
 3. For each schema change, follow "CloudKit schema deploy" below. A Production build cannot create record types or fields.
 4. Never reset the Development environment while a device with real data uses it. The reset deletes the zone, and then the engine deletes the local rows.
+
+### Developer snapshot and revert
+
+Issue #95. Customers have no backup or restore UI. iCloud sync is not a backup: a delete, a bad restore, or a deleted zone goes to every device. The automatic backups (`Documents/Automatic Backups`) are the safety net. A developer uses the debug menu to take a snapshot of all data and to revert all devices to it later. A parent who needs data back contacts support: the parent sends a backup from the Files app, or installs a TestFlight build with the debug menu.
+
+#### Environment rule
+
+- A Debug build from Xcode syncs to the CloudKit Development environment.
+- A TestFlight build syncs to the Production environment. Both TestFlight workflows set `GLISTEN_DEBUG_MENU=YES`, so a TestFlight build has the debug menu. To revert Production data, use such a TestFlight build. An App Store build has no debug menu.
+- Take the snapshot and do the revert in the same environment. A restore in the other environment copies the data into that environment.
+- Revert Production data only after the same steps work in Development.
+
+#### Other devices rule
+
+Before a revert, do one of these on each other device that syncs the same iCloud account:
+
+- Make it online, open Glisten, and wait until the sync ends. The debug menu shows the time of the last sync end. Then keep Glisten closed on that device until the revert ends.
+- Or remove Glisten from that device first. Install it again after the revert.
+
+An offline device keeps its rows and its edits. When it comes online, it sends them. Its edits can then win over the snapshot, field by field, and an edit of a row that the revert deleted can add the row back.
+
+#### Known gap: a change that was not fetched
+
+The revert is the diff restore. It skips a row that is equal to its live row. So a row that changed on the server, and that this device did not fetch, keeps the server value. The restore runs "Sync Now" first, so this gap is small when the other devices rule is obeyed.
+
+A write of each row cannot close the gap in SQLiteData 1.13.0, so the app has no "force all rows" option. A no-op update changes only the change time of the record, not the change time of each field. On a conflict, the engine compares each field with its last copy of the server record. An unchanged field counts as not edited, so the server value wins. Only a write to `SyncMetadata` could change this, and that is not allowed. For a full reset, use the zone reset below. Issue #95 has the decision.
+
+#### Take a snapshot
+
+1. Open the debug menu: a two-finger triple tap, or a one-finger triple tap in the simulator.
+2. Tap "Export and Import". Then tap "Back Up All Data".
+3. Save the `.glistenbackup` package in the Files app, or send it to the Mac with AirDrop. Keep a copy off the device.
+
+The backup needs no sync pause. The package copy reads one consistent snapshot in one read transaction.
+
+#### Revert to a snapshot
+
+1. Obey the other devices rule.
+2. Put the package on the device in the Files app.
+3. Open the debug menu. Tap "Export and Import".
+4. Tap "Restore from Backup" and pick the package. Read the confirmation: it names the profile count and the date of the backup. Tap "Replace".
+5. The restore first syncs. Then one write transaction writes a safety backup to `Pre-Import Backups` and makes the data equal the snapshot. The result message names the safety backup.
+6. Tap "Done". In the debug menu, tap "Sync Now" and check that the time of the last sync end changes.
+7. On each other device, open Glisten, tap "Sync Now" in the debug menu, and check the profiles, the events, and the token balances.
+
+To undo a revert, restore the safety backup from `Pre-Import Backups` in the same way. Only the newest 5 safety backups are kept.
+
+#### Zone reset (not tested)
+
+The zone reset is the strongest reset. It deletes the CloudKit zone, so each device removes its local rows. Then one device restores the snapshot, and the snapshot uploads as new records. Brian tests these steps with two devices in Development first. Do not use them in Production before that test passes, and update these steps with the result.
+
+Facts from SQLiteData 1.13.0: all records are in the zone `co.pointfree.SQLiteData.defaultZone` of the private database. When a device fetches the deletion of that zone, the engine deletes the local rows of the zone with no upload, and it saves the zone again. The reminders of the deleted profiles go away through `ReminderSync`.
+
+1. On device A, take a snapshot. Also keep the snapshot that you want to revert to. Copy both packages to the Mac.
+2. On each device, tap "Sync Now" in the debug menu, and wait until the sync ends.
+3. In the CloudKit Console, open `iCloud.net.brianpartridge.Glisten`, Development, and sign in as the iCloud account of the devices. In the private database, delete the zone `co.pointfree.SQLiteData.defaultZone`.
+4. On each device, open Glisten and tap "Sync Now". Check that the profile list is empty. Do not add data on any device.
+5. Only when each device shows no profiles: on device A, restore the snapshot. Each row is new, so each row uploads.
+6. On device A, tap "Sync Now".
+7. On device B, tap "Sync Now". Check that the profile, event, and token counts are the same as on device A.
+
+Things to check in the test, and to write here:
+
+- A device that is offline in step 3 and comes online after step 5. Does it fetch the zone deletion before it sends its own rows?
+- The time from the zone deletion to the empty profile list on each device.
+- The album identifiers. They are local to one device, so device B can show "Choose <name>'s album on this iPhone". That is expected.
 
 ### Navigation
 
