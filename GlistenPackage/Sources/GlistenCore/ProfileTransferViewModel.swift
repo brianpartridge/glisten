@@ -68,18 +68,11 @@ public final class ProfileTransferViewModel {
         /// sync before the restore runs. The screen turns off its buttons and cannot be
         /// dismissed, and the view model ignores each action that could change the restore.
         public var isRestoring: Bool = false
-        /// "Force all rows to iCloud". Off by default. It applies only to a package restore.
-        /// With it on, the restore writes each row, also a row that is equal to its live row.
-        public var forcesAllRows: Bool = false
 
         public let backUpButtonTitle = "Back Up All Data"
         public let importButtonTitle = "Restore from Backup"
         public let navigationTitle = "Back Up and Restore"
         public let importConfirmationTitle = "Replace All Data?"
-        public let forceAllRowsTitle = "Force all rows to iCloud"
-        public let forceAllRowsFooter = "Writes every row, also unchanged rows. Each field gets a change time "
-            + "of now, so the backup wins over every edit from another device that is older, also edits "
-            + "that did not sync yet. Every row uploads again."
 
         /// The message of the import confirmation.
         public var importConfirmationMessage: String {
@@ -91,16 +84,8 @@ public final class ProfileTransferViewModel {
             case .json:
                 "the file"
             }
-            let message = "This replaces all current data with \(profiles) from \(source). "
+            return "This replaces all current data with \(profiles) from \(source). "
                 + "Glisten saves a copy of the current data first."
-            guard forcesAllRows else { return message }
-            return switch summary.kind {
-            case .package:
-                message + "\n\nForce all rows to iCloud is on. Every row uploads, and the backup wins "
-                    + "over older edits on other devices."
-            case .json:
-                message + "\n\nForce all rows to iCloud does not apply to a JSON file."
-            }
         }
 
         public init() {}
@@ -240,12 +225,6 @@ public final class ProfileTransferViewModel {
         }
     }
 
-    /// Sets "Force all rows to iCloud". It does nothing while a restore runs.
-    public func forceAllRowsToggled(_ isOn: Bool) {
-        guard !state.isRestoring else { return }
-        state.forcesAllRows = isOn
-    }
-
     public func importButtonTapped() {
         guard !state.isRestoring else { return }
         state.activeDialog = .fileImporter
@@ -286,14 +265,11 @@ public final class ProfileTransferViewModel {
     /// It first runs `syncBeforeRestore`. A failed sync adds a warning, and the restore still
     /// runs. The restore writes a safety backup and replaces all rows in one write transaction.
     /// Then it reschedules all reminders. A failed restore changes no row and shows an error.
-    /// With `forcesAllRows` on, a package restore also writes each row that is equal to its
-    /// live row, so each row uploads to iCloud again.
     public func importConfirmed() async {
         guard !state.isRestoring, let pendingImport else { return }
         self.pendingImport = nil
         let restoreDirectory = pickedDirectory
         pickedDirectory = nil
-        let forcesAllRows = state.forcesAllRows
         state.isRestoring = true
         defer {
             if let restoreDirectory {
@@ -313,15 +289,12 @@ public final class ProfileTransferViewModel {
         do {
             // The sync engine keeps running. Each import writes its safety backup and the
             // restore in one write transaction, so no sync write can commit between them.
-            let result = try runImport(pendingImport, forcesAllRows: forcesAllRows)
+            let result = try runImport(pendingImport)
             notificationScheduler.rescheduleAll(readingFrom: database, log: log)
-            let forcedRows: Bool = if case .package = pendingImport { forcesAllRows } else { false }
             state.profileCount = result.profileCount
             let profiles = state.profileCount == 1 ? "1 profile" : "\(state.profileCount) profiles"
             state.resultMessage = "Restored \(profiles). The old data is saved in "
-                + "Pre-Import Backups as \(result.safetyBackup.lastPathComponent)."
-                + (forcedRows ? " Every row was written, so every row uploads to iCloud." : "")
-                + syncWarning
+                + "Pre-Import Backups as \(result.safetyBackup.lastPathComponent)." + syncWarning
             state.isError = false
         } catch {
             showError("Import failed: \(error.localizedDescription)")
@@ -360,9 +333,7 @@ public final class ProfileTransferViewModel {
 
     // MARK: - Private
 
-    /// `forcesAllRows` applies only to a package. A JSON import always writes only the rows
-    /// that differ.
-    private func runImport(_ pendingImport: PendingImport, forcesAllRows: Bool) throws -> DataTransfer.ImportResult {
+    private func runImport(_ pendingImport: PendingImport) throws -> DataTransfer.ImportResult {
         switch pendingImport {
         case .package(let url):
             try DataTransfer.importBackup(
@@ -372,8 +343,7 @@ public final class ProfileTransferViewModel {
                 safetyBackupDirectory: safetyBackupDirectory,
                 now: now,
                 appVersion: appVersion,
-                appBuild: appBuild,
-                forceAllRows: forcesAllRows
+                appBuild: appBuild
             )
         case .json(let data):
             try DataTransfer.importExport(

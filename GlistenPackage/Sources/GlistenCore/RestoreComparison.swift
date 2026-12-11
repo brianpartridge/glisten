@@ -95,20 +95,13 @@ enum RestoreComparison {
     /// `deleteRows`. The rows come from a copy that was migrated to the current schema, so a
     /// full-row upsert carries every column, as in `BackupPackage.replaceAll`. A selection of a
     /// profile that the restore deletes goes with that profile through the foreign key.
-    /// With `forceAllRows`, it also writes each staged row that is equal to its live row.
-    static func restoreAlbumSelections(
-        _ staged: [ProfileAlbumSelection],
-        forceAllRows: Bool = false,
-        in db: Database
-    ) throws {
+    static func restoreAlbumSelections(_ staged: [ProfileAlbumSelection], in db: Database) throws {
         // Read through the duplicate check: a repeated live id would trap in
         // `Dictionary(uniqueKeysWithValues:)`. A throw rolls the restore back.
         let live = Dictionary(uniqueKeysWithValues: try albumSelections(in: db).map { ($0.id, $0) })
         // Compare before `storedDate`: the comparison rounds each date to its millisecond.
         for var selection in staged {
-            if !forceAllRows, let current = live[selection.id], normalized(current) == normalized(selection) {
-                continue
-            }
+            if let current = live[selection.id], normalized(current) == normalized(selection) { continue }
             selection.createdAt = selection.createdAt.map(ExportV2.storedDate)
             try ProfileAlbumSelection.upsert { selection }.execute(db)
         }

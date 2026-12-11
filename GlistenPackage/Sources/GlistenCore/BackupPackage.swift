@@ -485,33 +485,27 @@ public enum BackupPackage {
     /// The rows come from a copy that was migrated to the current schema, so a full-row upsert
     /// carries every column, also columns that a later version adds. This is the one place
     /// where a full-row `@Table` upsert is correct.
-    ///
-    /// With `forceAllRows` ("Force all rows to iCloud" in the debug menu), it also writes each
-    /// staged row that is equal to its live row. In SQLiteData 1.13.0 each update of a synced
-    /// row gives the row a change time of now and queues it for upload. So the backup wins over
-    /// a change that another device made earlier, also one that is on the server and not
-    /// fetched yet. The cost: every row uploads again, and an older edit on another device loses.
-    static func replaceAll(with staged: StagedBackup, forceAllRows: Bool = false, in db: Database) throws {
+    static func replaceAll(with staged: StagedBackup, in db: Database) throws {
         let liveProfiles = Dictionary(uniqueKeysWithValues: try Profile.fetchAll(db).map { ($0.id, $0) })
         let liveEvents = Dictionary(uniqueKeysWithValues: try BrushingEvent.fetchAll(db).map { ($0.id, $0) })
         let liveEntries = Dictionary(uniqueKeysWithValues: try TokenLedgerEntry.fetchAll(db).map { ($0.id, $0) })
 
         // Compare before `storedDate`: the comparison rounds each date to its millisecond.
         for var profile in staged.profiles {
-            if !forceAllRows, let live = liveProfiles[profile.id], RestoreComparison.isEqual(live, profile) { continue }
+            if let live = liveProfiles[profile.id], RestoreComparison.isEqual(live, profile) { continue }
             profile.birthday = ExportV2.storedDate(profile.birthday)
             profile.celebratedStreakStart = profile.celebratedStreakStart.map(ExportV2.storedDate)
             try Profile.upsert { profile }.execute(db)
         }
-        try RestoreComparison.restoreAlbumSelections(staged.albumSelections, forceAllRows: forceAllRows, in: db)
+        try RestoreComparison.restoreAlbumSelections(staged.albumSelections, in: db)
         // Write all events before the ledger, because a ledger entry can link to an event.
         for var event in staged.events {
-            if !forceAllRows, let live = liveEvents[event.id], RestoreComparison.isEqual(live, event) { continue }
+            if let live = liveEvents[event.id], RestoreComparison.isEqual(live, event) { continue }
             event.timestamp = ExportV2.storedDate(event.timestamp)
             try BrushingEvent.upsert { event }.execute(db)
         }
         for var entry in staged.entries {
-            if !forceAllRows, let live = liveEntries[entry.id], RestoreComparison.isEqual(live, entry) { continue }
+            if let live = liveEntries[entry.id], RestoreComparison.isEqual(live, entry) { continue }
             entry.timestamp = ExportV2.storedDate(entry.timestamp)
             try TokenLedgerEntry.upsert { entry }.execute(db)
         }

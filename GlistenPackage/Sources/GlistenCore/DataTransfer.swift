@@ -118,10 +118,6 @@ public enum DataTransfer {
     /// replacement. So no sync write can commit between the backup and the restore, and the
     /// sync engine can keep running. If that backup fails, nothing changes. An error rolls the
     /// transaction back and leaves the database unchanged. The backup file then stays.
-    ///
-    /// With `forceAllRows`, the restore also writes each row that is equal to its live row, so
-    /// each row uploads to iCloud again and wins over older changes from other devices. See
-    /// `BackupPackage.replaceAll(with:forceAllRows:in:)`.
     @discardableResult
     public static func importBackup(
         at packageURL: URL,
@@ -130,8 +126,7 @@ public enum DataTransfer {
         safetyBackupDirectory: URL,
         now: Date,
         appVersion: String,
-        appBuild: String,
-        forceAllRows: Bool = false
+        appBuild: String
     ) throws -> ImportResult {
         @Dependency(\.fileSystem) var fileSystem
         let staged = try BackupPackage.stage(packageURL, in: workDir, fileSystem: fileSystem)
@@ -143,7 +138,7 @@ public enum DataTransfer {
             appBuild: appBuild,
             fileSystem: fileSystem
         ) { db in
-            try BackupPackage.replaceAll(with: staged, forceAllRows: forceAllRows, in: db)
+            try BackupPackage.replaceAll(with: staged, in: db)
         }
         return ImportResult(safetyBackup: safetyBackup, profileCount: staged.summary.profileCount)
     }
